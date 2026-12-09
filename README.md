@@ -25,11 +25,13 @@ The repo's earlier C++ commits (`TowerOfTheSorcerer/Character.cpp`, `Hero.cpp`, 
 
 ## Build / run
 
-The Rust crate lives in `rust/`. All cargo commands assume that working directory.
+The Rust crate lives in `rust/`. Run the commands below from that directory.
+[rustup](https://rustup.rs/) selects the pinned Rust 1.100.1 toolchain (with rustfmt and Clippy) automatically. The game uses Bevy 0.20's `2d` and `ui` feature collections; it does not compile the 3D or audio stacks. For native Linux builds, install the [Bevy system dependencies](https://github.com/bevyengine/bevy/blob/v0.20.1/docs/linux_dependencies.md) for your distribution.
 
-- `cargo run` — build and launch the game window (Bevy 2D, Metal-backed on macOS).
-- `cargo build` — compile only.
-- `cargo test` — run unit tests (combat formula, JSON loaders).
+- `cargo run --locked` — build and launch the game window (Bevy 2D, Metal-backed on macOS).
+- `cargo build --locked` — compile only.
+- `cargo test --locked` — run the tests without opening a window.
+- `cargo fmt --check` and `cargo clippy --locked --all-targets` — check formatting and lints.
 
 First Bevy compile takes several minutes; the dev profile is configured to fully optimize dependencies (`opt-level = 3` for deps, `1` for our crate) so incremental rebuilds of our own code stay fast.
 
@@ -73,7 +75,7 @@ rust/
 - **`AppState` (a Bevy `States` enum)** drives the game-flow state machine. The turn handler runs only `.run_if(in_state(AppState::Playing))`; `OnEnter(FloorCleared)` and `OnEnter(GameOver)` set the status text.
 - **`StatusMessage`** is a separate `Resource` for the UI banner — UI concerns don't leak into the game state.
 - **Pure-Rust action layer**: `game::action::step_player` takes plain `&mut` references and returns an `ActionResult` enum; the Bevy system in `game/mod.rs` is the only place that wires it to ECS. Combat tests call it without spinning up an `App`.
-- **Bevy 0.18 events**: this version renamed events to messages — `Event` → `Message`, `EventReader/Writer` → `MessageReader/Writer`, `add_event` → `add_message`. Use the new names.
+- **Buffered input**: `MoveIntent` is a Bevy `Message`, written by the keyboard system and read by the turn handler. Observer-triggered `Event`s are a separate API.
 - **Asset loading**: data files (`map.json`, `enemy_stats.json`, `sprite_atlas.json`) are `include_str!`-ed into the binary at compile time. Sprite PNGs in `assets/sprites/` are loaded at runtime via Bevy's `AssetServer`. Switch the data files to `AssetServer` only when hot-reload becomes worthwhile.
 - **Sprite atlas**: 32px source art is rendered at `TILE_PX = 64` (2× integer scale) with `ImagePlugin::default_nearest()` for crisp pixel-art. The `SpriteCatalog` resource is built in a Startup system before `spawn_camera_and_tiles` / `outfit_player`; both use `RenderSetup` SystemSet ordering to depend on it. Spritesheets are 4×4 grids of 32×32 frames (with `Environment-Stairs-Up.png` as a 1×1 exception); per-sheet grid dimensions live in `sprite_atlas.json`.
 - **Animations**: each atlas entry declares `frames: [[col, row], ...]` and `fps`. Monsters get a `SpriteAnimation` component at spawn that cycles their idle bobbing frames forever. The Player has a separate `player_walk` atlas entry; its frames are attached only during movement. `TileTransition` lerps the Player's `Transform` between tiles over `PLAYER_WALK_DURATION`, while `SpriteAnimation` cycles the walk frames. Both components are removed when the slide completes and the Player snaps back to its idle frame. Game logic stays instantaneous (`TilePos` snaps); the visual layer plays catch-up.
@@ -97,7 +99,7 @@ Concrete defaults this project commits to:
 - **`States` for game flow**, never ad-hoc `bool` flags on resources. Gate Update systems with `.run_if(in_state(...))`; do transition work in `OnEnter(...)` / `OnExit(...)`.
 - **Pure-Rust core.** `game::action` / `game::combat` take plain `&mut` and return enums; only the system in `game/mod.rs` translates between Bevy and the core. Tests run without a Bevy `App`.
 - **Data-driven.** Numeric tuning (enemy stats, item amounts, drop tables) lives in `assets/data/*.json`, loaded once via serde. Don't bake numbers into Rust unless they're truly invariants of the rules (e.g. the combat formula).
-- **Bevy 0.18 events are messages.** Use `Message`, `MessageReader`, `MessageWriter`, `add_message`. Don't search-and-replace from older tutorials.
+- **Buffered messages.** Use `Message`, `MessageReader`, `MessageWriter` and `add_message` for queued communication between systems.
 - **No backwards-compatibility shims.** This is a fresh codebase; if something has a better shape, change it everywhere.
 
 ## TODO / future work
