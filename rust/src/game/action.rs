@@ -25,6 +25,7 @@ impl TurnRules {
 pub enum GateOpening {
     One(Location),
     Pair([Location; 2]),
+    Prison([Location; 6]),
     KeyCache([Location; 5]),
 }
 
@@ -33,6 +34,7 @@ impl GateOpening {
         match self {
             Self::One(site) => std::slice::from_ref(site),
             Self::Pair(sites) => sites,
+            Self::Prison(sites) => sites,
             Self::KeyCache(sites) => sites,
         }
     }
@@ -130,7 +132,7 @@ pub fn step_player(
     // Phasing treats a solid tile as open ground for this step only.
     let can_phase = rules.no_clip
         && !vampire::blocks_phasing(tower.vampire, *player, site)
-        && !tower.blocks_upper_phasing(*player, site);
+        && !tower.blocks_story_phasing(*player, site);
     // F7 may put the hero on an adjacent wall. An unpaid booth is still
     // closed from *every* direction; phasing never earns a guard victory.
     if super::guard_cache::guard_behind_door(tower, site) {
@@ -216,6 +218,7 @@ pub fn step_player(
         Some(Tile::Stairs(_)) if tower.captain.awaiting_outro(site) => ActionResult::AwaitingThief,
         Some(Tile::Stairs(stair)) => match tower.landing(site) {
             Some(to) => {
+                super::late_thief::arrive(tower, to);
                 *player = to;
                 ActionResult::ChangedFloor { to }
             }

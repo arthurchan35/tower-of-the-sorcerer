@@ -54,6 +54,8 @@ pub enum StoryBeat {
     Tunnel,
     Farewell,
     UpperPassage,
+    JailedAgain,
+    DragonFarewell,
     StoneManHint,
     VampireIntro,
     VampireVictory,
@@ -132,6 +134,12 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::StoneManHint => {
                 "OLD MAN\nA Stone Man’s armor turns aside weak blows. Strengthen your attack before you try to fight one."
             }
+            Self::JailedAgain => {
+                "THIEF\nYou found me again! I’ll dig a way around the Dragon. Meet me back on floor 35."
+            }
+            Self::DragonFarewell => {
+                "THIEF\nThe tunnel is ready. Follow the loose stones around the Dragon. I’m off!"
+            }
             Self::UpperPassage => {
                 "THIEF\nThere’s no need to fight that thing. Give me a moment with these loose stones. The stairs are just beyond."
             }
@@ -162,6 +170,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
+            Self::JailedAgain => "The thief leaves for floor 35. You stay at the prison.",
+            Self::DragonFarewell => "The thief takes his leave. The tunnel stays open.",
             Self::UpperPassage => "The thief opens the passage to the stairs.",
             Self::StoneManHint => "The old man leaves you to prepare.",
             Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
@@ -263,6 +273,8 @@ impl PrisonBreak {
             | StoryBeat::ReadinessHint
             | StoryBeat::FindLetters
             | StoryBeat::LetterPassage
+            | StoryBeat::JailedAgain
+            | StoryBeat::DragonFarewell
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
             | StoryBeat::FireJarOffer
@@ -332,6 +344,8 @@ pub(super) fn confirm(
         StoryBeat::ReadinessHint => READINESS_GUIDE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
+        StoryBeat::JailedAgain => super::late_thief::JAIL,
+        StoryBeat::DragonFarewell => super::late_thief::FRIEND,
         StoryBeat::UpperPassage => tower.passage.thief,
         StoryBeat::FindLetters | StoryBeat::LetterPassage => LETTER_PASSAGE.thief,
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
@@ -367,6 +381,9 @@ pub(super) fn confirm(
         } else {
             Some(done(vec![]))
         };
+    }
+    if matches!(beat, StoryBeat::JailedAgain | StoryBeat::DragonFarewell) {
+        return super::late_thief::confirm(tower, *hero, beat).map(done);
     }
     if beat == StoryBeat::FireJarOffer {
         return Some(Confirmation {

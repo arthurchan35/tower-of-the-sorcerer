@@ -95,7 +95,9 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         tile,
         Tile::KnightVaultTrigger
             | Tile::LetterWall(LetterWall::Hidden)
-            | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger)
+            | Tile::Blocker(
+                Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody
+            )
     ) {
         return;
     }
@@ -103,6 +105,9 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
         .unwrap_or_else(|| fallback_color_sprite(tile));
+    if matches!(tile, Tile::Blocker(Blocker::Dragon)) {
+        sprite.custom_size = Some(Vec2::splat(3.0 * TILE_PX));
+    }
     if matches!(tile, Tile::Stairs(Stair::Down)) {
         // Reuse the bundled stair silhouette; descending steps run into shadow.
         sprite.flip_y = true;
@@ -139,6 +144,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         match enemy.id {
             18 => sprite.color = Color::srgb(0.65, 0.89, 1.0),
             19 => sprite.color = Color::srgb(1.0, 0.78, 0.59),
+            21 => sprite.color = Color::srgb(0.70, 0.78, 0.95),
             20 => sprite.color = Color::srgb(0.66, 0.88, 0.79),
             22 => sprite.color = Color::srgb(0.98, 0.52, 0.38),
             24 => sprite.color = Color::srgb(0.73, 0.78, 1.0),
@@ -194,7 +200,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
         | Tile::Blocker(
-            Blocker::VaultSidePassage
+            Blocker::ThiefWall
+            | Blocker::VaultSidePassage
             | Blocker::ConcealedMerchant
             | Blocker::ConcealedRedKey
             | Blocker::ConcealedHolyWater,
@@ -208,7 +215,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         }
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
-        Tile::Blocker(Blocker::MagicDoor) => "door_magic",
+        Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
+        Tile::Blocker(Blocker::Dragon) => "magic_dragon",
+        Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
@@ -244,6 +253,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
             20 => "high_mage",
+            21 => "skeleton_soldier",
             22 => "skeleton",
             24 => "skeleton_captain",
             _ => return None,
@@ -258,7 +268,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
         | Tile::Blocker(
-            Blocker::VaultSidePassage
+            Blocker::ThiefWall
+            | Blocker::VaultSidePassage
             | Blocker::ConcealedMerchant
             | Blocker::ConcealedRedKey
             | Blocker::ConcealedHolyWater,
@@ -271,13 +282,16 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
         Tile::KnightVaultTrigger
         | Tile::LetterWall(LetterWall::Hidden)
-        | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger) => Color::NONE,
+        | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody) => {
+            Color::NONE
+        }
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::GiantOctopus) => Color::srgb(0.76, 0.23, 0.49),
-        Tile::Blocker(Blocker::MagicDoor) => Color::srgb(0.25, 0.68, 0.62),
+        Tile::Blocker(Blocker::Dragon) => Color::srgb(0.78, 0.25, 0.16),
+        Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
         Tile::Story(
             StoryBeat::Ambush
@@ -291,6 +305,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Story(
             StoryBeat::Tunnel
             | StoryBeat::Farewell
+            | StoryBeat::JailedAgain
+            | StoryBeat::DragonFarewell
             | StoryBeat::UpperPassage
             | StoryBeat::LetterPassage
             | StoryBeat::FindLetters,

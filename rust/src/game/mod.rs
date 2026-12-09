@@ -7,6 +7,7 @@ mod guard_cache;
 mod guard_gate;
 mod knight_captain;
 mod knight_vault;
+mod late_thief;
 pub mod save_slot;
 pub mod stats;
 pub mod story;
@@ -261,6 +262,11 @@ fn describe(result: &ActionResult) -> String {
             "There is no way down here yet.".into()
         }
         ActionResult::BlockedBy { blocker } => match blocker {
+            Blocker::Dragon | Blocker::DragonBody => {
+                "The Magic Dragon blocks this chamber. Find another way around."
+            }
+            Blocker::DragonSeal => "The Dragon still seals this gate.",
+            Blocker::ThiefWall => "Solid stone. Try the thief’s old prison on floor 2.",
             Blocker::VaultSidePassage => "This side passage is not open yet.",
             Blocker::MagicDoor => "The magic door is sealed.",
             Blocker::IronDoor => "The iron door is shut.",
@@ -297,6 +303,7 @@ fn describe(result: &ActionResult) -> String {
                 );
                 match opened_gate {
                     Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
+                    Some(GateOpening::Prison(_)) => line.push_str(" All six iron cell doors open."),
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),
                     Some(GateOpening::KeyCache(_)) => {
                         line.push_str(" The west wall reveals one red and four yellow keys.");

@@ -3,12 +3,15 @@
 //! matching content revision. Nothing touched by staging belongs to the live run.
 use std::collections::BTreeMap;
 
+mod prison;
+
 #[cfg(any(test, not(feature = "dev-tools")))]
 use anyhow::Context;
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::game::late_thief;
 use crate::game::stats::MAX_SAVED_STAT;
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
@@ -30,7 +33,8 @@ const ORACLE: &str = "tower-f01-f27-v1";
 const SLIMES: &str = "tower-f01-f30-v1";
 const KNIGHT_CAPTAIN: &str = "tower-f01-f32-v1";
 const KNIGHT_VAULT: &str = "tower-f01-f33-v1";
-pub(super) const CONTENT: &str = "tower-f01-f34-v1";
+const GUARD_CACHE: &str = "tower-f01-f34-v1";
+pub(super) const CONTENT: &str = "tower-f01-f35-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,6 +74,8 @@ enum Cell {
     YellowKey,
     RedKey,
     MerchantTip,
+    JailedAgain,
+    DragonFarewell,
     Cross,
     RevealedWall,
 }
@@ -89,6 +95,8 @@ impl Cell {
             Some(Tile::Item(ItemKind::BLUE_GEM)) => Self::BlueGem,
             Some(Tile::Item(ItemKind::YellowKey)) => Self::YellowKey,
             Some(Tile::Item(ItemKind::RedKey)) => Self::RedKey,
+            Some(Tile::Story(StoryBeat::JailedAgain)) => Self::JailedAgain,
+            Some(Tile::Story(StoryBeat::DragonFarewell)) => Self::DragonFarewell,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
@@ -201,7 +209,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 34,
+            CONTENT => 35,
+            GUARD_CACHE => 34,
             KNIGHT_VAULT => 33,
             KNIGHT_CAPTAIN => 32,
             SLIMES => 30,
@@ -226,10 +235,17 @@ impl Checkpoint {
         self.validate_stats()?;
         let supports_market = supports_vampire || self.content == MARKET;
         let supports_cross = supports_market || self.content == CROSS;
-        let highest_floor = self
-            .cells
-            .iter()
-            .fold(self.hero.floor, |highest, d| highest.max(d.site.floor));
+        // The first visit leaves its only mark on F2. Don't skip the proof of
+        // the climb just because the hero is back downstairs.
+        let visited_dragon = self.hero.floor == 35
+            || self
+                .cells
+                .iter()
+                .any(|d| d.site.floor == 35 || d.site == late_thief::JAIL);
+        let highest_floor = self.cells.iter().fold(
+            if visited_dragon { 35 } else { self.hero.floor },
+            |highest, d| highest.max(d.site.floor),
+        );
         ensure!(
             highest_floor <= max_floor
                 && (supports_cross || !self.stats.has_cross)
@@ -274,6 +290,14 @@ impl Checkpoint {
             .passage
             .restore(&mut staged, StoryBeat::UpperPassage, &empty)?;
         LETTER_PASSAGE.restore(&mut staged, StoryBeat::LetterPassage, &empty)?;
+        let jail = prison::Progress::project(
+            &mut staged,
+            max_floor >= 35,
+            visited_dragon,
+            self.hero,
+            &changes,
+            &empty,
+        )?;
         let shield_door = staged.guard_gates.silver_shield.door();
         staged.guard_gates.validate_wings(&empty)?;
         let red_cache = staged.guard_gates.red_cache.door();
@@ -407,7 +431,10 @@ impl Checkpoint {
                 Some(Tile::Enemy(e)) => {
                     // Attack only increases on these routes. The Cross can multiply
                     // penetrating damage, but cannot bypass an enemy's armor.
-                    if (site.floor == 19 && e.id == 14) || matches!(site.floor, 31..=34) {
+                    if late_thief::GUARDS.contains(&site)
+                        || (site.floor == 19 && e.id == 14)
+                        || matches!(site.floor, 31..=34)
+                    {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
                         let attack =
@@ -530,12 +557,21 @@ impl Checkpoint {
             }
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
             ensure!(
+                !visited_dragon || reachable.contains(&late_thief::ENTRY),
+                "late thief before the first possible F35 arrival"
+            );
+            ensure!(
                 (self.hero.floor < 19 || reachable.contains(&self.hero))
                     && changes
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if knight_vault::SEALS.contains(s) && knight_vault::active(&staged) {
+                            if *s == late_thief::FRIEND && jail.friend_present() {
+                                // An actor occupies this cell; the entry next door was proven above.
+                                true
+                            } else if knight_vault::SEALS.contains(s)
+                                && knight_vault::active(&staged)
+                            {
                                 // The two projected doors aren't themselves standable.
                                 true
                             } else if cache_open && guard_cache::REWARDS.contains(s) {
@@ -572,6 +608,7 @@ impl Checkpoint {
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
         self.validate_hero(&staged)?;
+        jail.validate_and_migrate(&self, &baseline, &mut staged, &empty)?;
         if pre_shield {
             staged
                 .guard_gates

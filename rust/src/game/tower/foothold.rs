@@ -43,6 +43,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             32 => [5, 0],
             33 => [9, 10],
             34 => [1, 10],
+            35 => [5, 1],
             _ => return None,
         }
         .into(),
@@ -92,6 +93,12 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (35, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (35, 10, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (35, 3, 2) => (Environment, 27, Tile::Blocker(Blocker::ThiefWall)),
+        (35, 5, 8) => (Environment, 26, Tile::Blocker(Blocker::DragonSeal)),
+        (35, _, _) if crate::game::late_thief::is_secret(at) => (Environment, 12, Tile::SecretDoor),
+        (35, _, _) if crate::game::late_thief::masonry(at) => (Environment, 6, Tile::Wall),
         (34, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (34, 5, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (34, 1, 5) => (Environment, 25, Tile::Blocker(Blocker::ConcealedRedKey)),
@@ -127,7 +134,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 34 {
         guard_cache::validate_layout(floor)?;
     }
-    if matches!(id, 19..=34) {
+    if matches!(id, 19..=35) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

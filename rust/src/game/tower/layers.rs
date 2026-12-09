@@ -41,6 +41,11 @@ impl LayeredCell {
             // The authored F22 export contains two identical wall rows on this
             // one cell. Require exactly both; don't deduplicate arbitrary rows.
             22 => ([6, 2], [(Environment, 6); 2], Tile::Wall),
+            35 => (
+                [5, 5],
+                [(Enemy, 23), (Item, 15)],
+                Tile::Blocker(Blocker::Dragon),
+            ),
             _ => return None,
         };
         Some(Self {

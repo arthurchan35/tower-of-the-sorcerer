@@ -275,3 +275,5 @@ mod knight_vault;
 mod oracle;
 mod slime_gate;
 mod upper_corridors;
+
+mod late_rescue;
