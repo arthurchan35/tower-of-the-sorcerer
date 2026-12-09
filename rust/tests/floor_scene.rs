@@ -327,3 +327,65 @@ fn winning_the_last_guard_fight_removes_only_that_guard_and_its_gate() {
     assert!(opened.iter().all(|(at, id)| guarded.get(at) == Some(id)));
     assert_eq!(app.world().get::<TilePos>(hero), Some(&last));
 }
+
+#[test]
+fn captain_muster_reconciles_the_formation_and_victory_waits_for_confirmation() {
+    use Direction::{Down, Left, Right, Up};
+    use tower_of_the_sorcerer::{
+        app_state::AppState,
+        game::{captain::CaptainBeat::*, story::StoryBeat},
+    };
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.world_mut().insert_resource(CurrentFloor(10));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(5, 5));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    let play = |app: &mut App, intents: &[TurnIntent]| {
+        for &intent in intents {
+            app.world_mut().write_message(intent);
+        }
+        app.update();
+        app.update();
+    };
+    let state = |app: &App| *app.world().resource::<State<AppState>>().get();
+    play(&mut app, &[TurnIntent::Move(Up), TurnIntent::Confirm]);
+    assert_eq!(state(&app), AppState::Dialogue(StoryBeat::Captain(Muster)));
+    play(&mut app, &[TurnIntent::Confirm, TurnIntent::Move(Left)]);
+    let after = tile_entities(app.world_mut());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 6)));
+    assert_eq!(after[&TilePos::new(0, 0)], before[&TilePos::new(0, 0)]);
+    for (old, new) in [((0, 8), (4, 7)), ((1, 7), (5, 7)), ((9, 7), (5, 5))] {
+        assert!(!after.contains_key(&TilePos::new(old.0, old.1)));
+        assert!(after.contains_key(&TilePos::new(new.0, new.1)));
+    }
+    assert!(after.contains_key(&TilePos::new(5, 8)) && after.contains_key(&TilePos::new(5, 4)));
+    for key in [
+        Left, Up, Right, Right, Down, Down, Left, Left, Right, Up, Up, Up, Up, Up,
+    ] {
+        play(&mut app, &[TurnIntent::Move(key)]);
+    }
+    assert_eq!(
+        state(&app),
+        AppState::Dialogue(StoryBeat::Captain(Challenge))
+    );
+    play(&mut app, &[TurnIntent::Confirm]);
+    play(
+        &mut app,
+        &[
+            TurnIntent::Move(Up),
+            TurnIntent::Confirm,
+            TurnIntent::Move(Down),
+        ],
+    );
+    assert_eq!(state(&app), AppState::Dialogue(StoryBeat::Captain(Victory)));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 10)));
+    let dead = tile_entities(app.world_mut());
+    assert!(!dead.contains_key(&TilePos::new(5, 10)) && !dead.contains_key(&TilePos::new(5, 0)));
+    assert!(dead.contains_key(&TilePos::new(5, 4)));
+    play(&mut app, &[TurnIntent::Confirm, TurnIntent::Move(Down)]);
+    let reward = tile_entities(app.world_mut());
+    assert!(reward.contains_key(&TilePos::new(5, 0)) && reward.contains_key(&TilePos::new(1, 8)));
+    assert!(!reward.contains_key(&TilePos::new(5, 4)));
+    assert_eq!(reward[&TilePos::new(0, 0)], before[&TilePos::new(0, 0)]);
+}

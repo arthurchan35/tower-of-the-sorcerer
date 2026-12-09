@@ -1,3 +1,4 @@
+use super::captain::{CaptainBeat, CaptainContact};
 use super::combat::{CombatOutcome, resolve_combat};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
@@ -25,10 +26,13 @@ pub enum ActionResult {
     },
     Dialogue(StoryBeat),
     Bumped,
+    CaptainProtected,
+    AwaitingThief,
     Fought {
         at: TilePos,
         outcome: CombatOutcome,
         opened_gate: Option<Location>,
+        dialogue: Option<StoryBeat>,
     },
     PickedUp {
         at: TilePos,
@@ -85,7 +89,7 @@ pub fn step_player(
             ActionResult::Moved { to }
         }
         Some(Tile::Story(beat)) => {
-            if beat == StoryBeat::Ambush {
+            if beat.enters_tile() {
                 player.at = to;
             }
             ActionResult::Dialogue(beat)
@@ -110,6 +114,7 @@ pub fn step_player(
                 ActionResult::LockedDoor { color }
             }
         }
+        Some(Tile::Stairs(_)) if tower.captain.awaiting_outro(site) => ActionResult::AwaitingThief,
         Some(Tile::Stairs(stair)) => match tower.landing(site) {
             Some(to) => {
                 *player = to;
@@ -125,8 +130,15 @@ pub fn step_player(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            match tower.captain.contact(site, enemy.id) {
+                Some(CaptainContact::Protected) => return ActionResult::CaptainProtected,
+                Some(CaptainContact::Challenge) => {
+                    return ActionResult::Dialogue(StoryBeat::Captain(CaptainBeat::Challenge));
+                }
+                Some(CaptainContact::Fight) | None => {}
+            }
             let outcome = resolve_combat(stats, &enemy.stats, rules);
-            let opened_gate = if let CombatOutcome::PlayerWins {
+            let (opened_gate, dialogue) = if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
             } = outcome
@@ -136,12 +148,13 @@ pub fn step_player(
                 player.at = to;
                 tower.defeat_enemy(site, enemy.id)
             } else {
-                None
+                (None, None)
             };
             ActionResult::Fought {
                 at: to,
                 outcome,
                 opened_gate,
+                dialogue,
             }
         }
     }

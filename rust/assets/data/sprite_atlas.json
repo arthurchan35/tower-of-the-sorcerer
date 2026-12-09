@@ -131,6 +131,16 @@
       ],
       "fps": 2.0
     },
+    "skeleton_captain": {
+      "sheet": "Monster02-01.png",
+      "frames": [[0, 2], [1, 2]],
+      "fps": 2.0
+    },
+    "door_red": {
+      "sheet": "Event01-Door01.png",
+      "frames": [[2, 0]],
+      "fps": 0.0
+    },
     "skeleton_soldier": {
       "sheet": "Monster02-01.png",
       "frames": [

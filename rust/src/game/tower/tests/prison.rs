@@ -2,7 +2,7 @@ use super::*;
 use crate::game::story::{self, StoryBeat};
 
 impl Run {
-    fn confirm(&mut self, beat: StoryBeat) -> Option<Vec<Location>> {
+    pub(super) fn confirm(&mut self, beat: StoryBeat) -> Option<Vec<Location>> {
         story::confirm(&mut self.tower, &mut self.stats, &mut self.hero, beat)
     }
 }

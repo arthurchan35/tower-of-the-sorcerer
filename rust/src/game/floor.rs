@@ -88,6 +88,12 @@ pub enum ItemKind {
     Unimplemented,
 }
 
+impl ItemKind {
+    pub(super) const LARGE_POTION: Self = Self::Potion(500);
+    pub(super) const RED_GEM: Self = Self::AttackGem(3);
+    pub(super) const BLUE_GEM: Self = Self::DefenseGem(3);
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct EnemyTile {
     pub id: u32,
@@ -110,6 +116,7 @@ pub enum Blocker {
     Merchant,
     Shop,
     Notepad,
+    SilverShield,
 }
 
 #[derive(Clone, Copy, Debug)]

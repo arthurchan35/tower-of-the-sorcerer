@@ -104,7 +104,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         pos,
         TileSprite,
     ));
-    if matches!(tile, Tile::Story(StoryBeat::Ambush)) {
+    if matches!(tile, Tile::Story(beat) if beat.enters_tile()) {
         entity.insert(Visibility::Hidden);
     }
     if let Some((frames, fps)) = key.and_then(|k| catalog.animation(k))
@@ -145,8 +145,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Wall | Tile::SecretDoor => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
-        Tile::Door(DoorColor::Red) => return None,
+        Tile::Door(DoorColor::Red) => "door_red",
         Tile::Stairs(_) => "stairs_up",
+        Tile::Blocker(Blocker::SilverShield) => "iron_shield",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::MagicDoor) => "door_magic",
         Tile::Blocker(_) | Tile::Story(_) => return None,
@@ -180,6 +181,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             4 => "apprentice_mage",
             5 => "skeleton",
             6 => "skeleton_soldier",
+            8 => "skeleton_captain",
             _ => return None,
         },
     })
@@ -194,7 +196,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
         Tile::Blocker(Blocker::MagicDoor) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
-        Tile::Story(StoryBeat::Ambush) => Color::NONE,
+        Tile::Story(StoryBeat::Ambush | StoryBeat::Captain(_)) => Color::NONE,
+        Tile::Blocker(Blocker::SilverShield) => Color::srgb(0.7, 0.76, 0.82),
         Tile::Blocker(Blocker::Thief) | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell) => {
             Color::srgb(0.46, 0.30, 0.53)
         }

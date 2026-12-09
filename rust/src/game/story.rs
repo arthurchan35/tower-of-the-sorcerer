@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use super::captain::CaptainBeat;
 use super::{Blocker, Floor, Location, PlayerStats, Tile, TilePos, Tower};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -12,11 +13,20 @@ pub enum StoryBeat {
     Ambush,
     Tunnel,
     Farewell,
+    Captain(CaptainBeat),
 }
 
 impl StoryBeat {
+    pub fn enters_tile(self) -> bool {
+        matches!(
+            self,
+            Self::Ambush | Self::Captain(CaptainBeat::Muster | CaptainBeat::Outro)
+        )
+    }
+
     pub fn dialogue(self) -> &'static str {
         match self {
+            Self::Captain(beat) => beat.dialogue(),
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
             }
@@ -31,6 +41,7 @@ impl StoryBeat {
 
     pub(super) fn aftermath(self) -> &'static str {
         match self {
+            Self::Captain(beat) => beat.aftermath(),
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
@@ -113,15 +124,15 @@ pub(super) fn confirm(
     let wall = script.in_prison(script.tunnel_wall);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat),
         StoryBeat::Ambush => script.ambush,
         StoryBeat::Tunnel => thief,
         StoryBeat::Farewell => exit,
     };
-    let in_range = match beat {
-        StoryBeat::Ambush => hero.at == site.at,
-        StoryBeat::Tunnel | StoryBeat::Farewell => {
-            (hero.at.col - site.at.col).abs() + (hero.at.row - site.at.row).abs() == 1
-        }
+    let in_range = if beat.enters_tile() {
+        hero.at == site.at
+    } else {
+        (hero.at.col - site.at.col).abs() + (hero.at.row - site.at.row).abs() == 1
     };
     if hero.floor != site.floor
         || !in_range
@@ -131,6 +142,7 @@ pub(super) fn confirm(
     }
     tower.clear(site);
     Some(match beat {
+        StoryBeat::Captain(_) => unreachable!(),
         StoryBeat::Ambush => {
             stats.health = script.weakened.health;
             stats.attack = script.weakened.attack;

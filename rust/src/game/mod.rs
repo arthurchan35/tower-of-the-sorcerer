@@ -1,4 +1,5 @@
 pub mod action;
+pub mod captain;
 pub mod combat;
 pub mod floor;
 mod guard_gate;
@@ -125,6 +126,7 @@ fn advance_turn(
                 at,
                 outcome: CombatOutcome::PlayerWins { .. },
                 opened_gate,
+                dialogue,
             } => {
                 feedback.changed.write(TileChanged(Location {
                     floor: location.floor,
@@ -132,6 +134,10 @@ fn advance_turn(
                 }));
                 if let Some(door) = opened_gate {
                     feedback.changed.write(TileChanged(door));
+                }
+                if let Some(beat) = dialogue {
+                    feedback.next_state.set(AppState::Dialogue(beat));
+                    break;
                 }
             }
             ActionResult::ChangedFloor { .. } => break,
@@ -157,6 +163,8 @@ fn describe(result: &ActionResult) -> String {
     match result {
         ActionResult::Dialogue(_) => "Press Enter to continue.".into(),
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
+        ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
+        ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
@@ -190,6 +198,7 @@ fn describe(result: &ActionResult) -> String {
             Blocker::OldMan => "The old man blocks the way.",
             Blocker::Merchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
+            Blocker::SilverShield => "The silver shield is not available yet.",
             Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),
@@ -197,6 +206,7 @@ fn describe(result: &ActionResult) -> String {
             at,
             outcome,
             opened_gate,
+            ..
         } => match outcome {
             CombatOutcome::PlayerWins {
                 gold_gained,
