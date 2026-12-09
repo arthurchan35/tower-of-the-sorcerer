@@ -4,10 +4,11 @@ use anyhow::{Context, Result, bail, ensure};
 use bevy::prelude::Resource;
 use serde::Deserialize;
 
+use super::story::{PrisonBreak, StoryBeat};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{self, EnemyStats, ResourceKind, map_info::MapResourceInfo};
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Deserialize)]
 pub struct Location {
     pub floor: i32,
     pub at: TilePos,
@@ -34,6 +35,7 @@ struct Link {
 #[derive(Resource)]
 pub struct Tower {
     pub start: Location,
+    pub(super) prison: PrisonBreak,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
 }
@@ -43,20 +45,21 @@ impl Tower {
         let placements = data::load_map(include_str!("../../assets/data/map.json"))?;
         let stats = data::load_enemy_stats(include_str!("../../assets/data/enemy_stats.json"))?;
         let links = serde_json::from_str(include_str!("../../assets/data/floor_links.json"))?;
-        Self::load(links, &placements, &stats)
+        Self::load(links, &placements, &stats, PrisonBreak::bundled()?)
     }
 
     fn load(
         config: FloorLinks,
         placements: &[MapResourceInfo],
         stats: &HashMap<u32, EnemyStats>,
+        prison: PrisonBreak,
     ) -> Result<Self> {
         let mut starts = HashMap::new();
         let mut floors = HashMap::new();
         for id in config.floors {
             ensure!(!floors.contains_key(&id), "duplicate floor {id}");
-            let (floor, start) =
-                read_floor(id, placements, stats).with_context(|| format!("reading floor {id}"))?;
+            let (floor, start) = read_floor(id, placements, stats, prison.ambush)
+                .with_context(|| format!("reading floor {id}"))?;
             floors.insert(id, floor);
             starts.insert(id, start);
         }
@@ -72,6 +75,7 @@ impl Tower {
                 floor: link.floor,
                 at: TilePos::new(link.at[0], link.at[1]),
             };
+            ensure!(link.floor != link.to, "same-floor stair at {from:?}");
             let marker = starts
                 .get(&link.to)
                 .with_context(|| format!("unknown destination floor {}", link.to))?;
@@ -95,8 +99,10 @@ impl Tower {
                 "duplicate link at {from:?}"
             );
         }
+        prison.validate(&floors)?;
         Ok(Self {
             start,
+            prison,
             floors,
             links,
         })
@@ -104,6 +110,13 @@ impl Tower {
 
     pub fn floor(&self, id: i32) -> &Floor {
         &self.floors[&id]
+    }
+
+    pub(super) fn set(&mut self, site: Location, tile: Tile) {
+        self.floors
+            .get_mut(&site.floor)
+            .expect("loaded floor")
+            .set(site.at, tile);
     }
 
     pub(super) fn clear(&mut self, site: Location) {
@@ -122,6 +135,7 @@ fn read_floor(
     id: i32,
     placements: &[MapResourceInfo],
     stats: &HashMap<u32, EnemyStats>,
+    ambush: Location,
 ) -> Result<(Floor, TilePos)> {
     let mut floor = Floor::default();
     let mut start = None;
@@ -138,7 +152,7 @@ fn read_floor(
                 continue;
             }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
-            (ResourceKind::Actor, 32) => Tile::Blocker(Blocker::OldMan),
+            (ResourceKind::Actor, 3 | 32) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 33) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
@@ -146,6 +160,9 @@ fn read_floor(
             (ResourceKind::Environment, 6) => Tile::Wall,
             (ResourceKind::Environment, 7) => Tile::Stairs(Stair::Up),
             (ResourceKind::Environment, 8) => Tile::Stairs(Stair::Down),
+            (ResourceKind::Environment, 10) if ambush == (Location { floor: id, at }) => {
+                Tile::Story(StoryBeat::Ambush)
+            }
             (ResourceKind::Environment, 11) => Tile::Blocker(Blocker::IronDoor),
             (ResourceKind::Item, 1) => Tile::Item(ItemKind::YellowKey),
             (ResourceKind::Item, 2) => Tile::Item(ItemKind::BlueKey),

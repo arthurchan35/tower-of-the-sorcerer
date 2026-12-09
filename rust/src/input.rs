@@ -1,23 +1,40 @@
 use bevy::prelude::*;
 
-use crate::game::Direction;
+use crate::{
+    app_state::AppState,
+    game::{Direction, GameTurn},
+};
 
 #[derive(Clone, Copy, Debug, Message)]
-pub struct MoveIntent(pub Direction);
+pub enum TurnIntent {
+    Move(Direction),
+    Confirm,
+}
 
 pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<MoveIntent>()
-            .add_systems(Update, keyboard_to_move_intent);
+        app.add_message::<TurnIntent>()
+            .add_systems(Update, keyboard_input.before(GameTurn));
     }
 }
 
-pub fn keyboard_to_move_intent(
+fn keyboard_input(
+    state: Res<State<AppState>>,
     keys: Res<ButtonInput<KeyCode>>,
-    mut writer: MessageWriter<MoveIntent>,
+    mut writer: MessageWriter<TurnIntent>,
 ) {
+    match state.get() {
+        AppState::Dialogue(_) => {
+            if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+                writer.write(TurnIntent::Confirm);
+            }
+            return;
+        }
+        AppState::GameOver => return,
+        AppState::Playing => {}
+    }
     let dir = if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {
         Direction::Up
     } else if keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS) {
@@ -29,5 +46,5 @@ pub fn keyboard_to_move_intent(
     } else {
         return;
     };
-    writer.write(MoveIntent(dir));
+    writer.write(TurnIntent::Move(dir));
 }

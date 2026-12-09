@@ -2,16 +2,25 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
+use super::story::StoryBeat;
 use crate::data::EnemyStats;
+use serde::Deserialize;
 
 pub const GRID_SIZE: i32 = 11;
 
 /// Integer tile coordinate within a single floor. Origin is bottom-left,
 /// columns and rows run `0..GRID_SIZE`.
-#[derive(Clone, Copy, Component, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Component, Debug, Eq, Hash, PartialEq, Deserialize)]
+#[serde(from = "[i32; 2]")]
 pub struct TilePos {
     pub col: i32,
     pub row: i32,
+}
+
+impl From<[i32; 2]> for TilePos {
+    fn from([col, row]: [i32; 2]) -> Self {
+        Self { col, row }
+    }
 }
 
 impl TilePos {
@@ -95,6 +104,7 @@ pub enum Tile {
     Door(DoorColor),
     Stairs(Stair),
     Blocker(Blocker),
+    Story(StoryBeat),
     Item(ItemKind),
     Enemy(EnemyTile),
 }

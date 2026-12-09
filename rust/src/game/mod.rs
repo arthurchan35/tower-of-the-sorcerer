@@ -2,6 +2,7 @@ pub mod action;
 pub mod combat;
 pub mod floor;
 pub mod stats;
+pub mod story;
 pub mod tower;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
@@ -15,7 +16,7 @@ pub use stats::PlayerStats;
 pub use tower::{Location, Tower};
 
 use crate::app_state::AppState;
-use crate::input::MoveIntent;
+use crate::input::TurnIntent;
 
 #[derive(Component)]
 pub struct Player;
@@ -24,7 +25,7 @@ pub struct Player;
 pub struct CurrentFloor(pub i32);
 
 #[derive(Message)]
-pub struct TileCleared(pub TilePos);
+pub struct TileChanged(pub Location);
 
 #[derive(Default, Resource)]
 pub struct StatusMessage(pub String);
@@ -44,14 +45,13 @@ impl Plugin for GamePlugin {
             .insert_resource(CurrentFloor(tower.start.floor))
             .insert_resource(tower)
             .init_resource::<StatusMessage>()
-            .add_message::<TileCleared>()
+            .add_message::<TileChanged>()
             .add_systems(Startup, setup_player.in_set(GameSetup))
             .add_systems(
                 Update,
                 advance_turn
                     .in_set(GameTurn)
-                    .after(crate::input::keyboard_to_move_intent)
-                    .run_if(in_state(AppState::Playing)),
+                    .run_if(not(in_state(AppState::GameOver))),
             );
     }
 }
@@ -64,16 +64,17 @@ fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<St
 #[derive(SystemParam)]
 struct TurnFeedback<'w> {
     status: ResMut<'w, StatusMessage>,
-    cleared: MessageWriter<'w, TileCleared>,
+    changed: MessageWriter<'w, TileChanged>,
+    state: Res<'w, State<AppState>>,
+    next_state: ResMut<'w, NextState<AppState>>,
 }
 
 fn advance_turn(
-    mut intents: MessageReader<MoveIntent>,
+    mut intents: MessageReader<TurnIntent>,
     mut tower: ResMut<Tower>,
     mut current: ResMut<CurrentFloor>,
     mut feedback: TurnFeedback,
     #[cfg(feature = "dev-tools")] tools: Option<Res<crate::dev_tools::DevTools>>,
-    mut next_state: ResMut<NextState<AppState>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
     if intents.is_empty() {
@@ -92,7 +93,23 @@ fn advance_turn(
     #[cfg(not(feature = "dev-tools"))]
     let rules = TurnRules::STANDARD;
     for intent in intents.read() {
-        let result = step_player(&mut tower, &mut next_stats, &mut location, intent.0, rules);
+        let dir = match (feedback.state.get(), *intent) {
+            (AppState::Dialogue(beat), TurnIntent::Confirm) => {
+                if let Some(changes) =
+                    story::confirm(&mut tower, &mut next_stats, &mut location, *beat)
+                {
+                    feedback
+                        .changed
+                        .write_batch(changes.into_iter().map(TileChanged));
+                    feedback.status.0 = beat.aftermath().into();
+                }
+                feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Playing, TurnIntent::Move(dir)) => dir,
+            _ => continue,
+        };
+        let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
         feedback.status.0 = describe(&result);
         match result {
             ActionResult::OpenedDoor { at, .. }
@@ -101,17 +118,24 @@ fn advance_turn(
                 at,
                 outcome: CombatOutcome::PlayerWins { .. },
             } => {
-                feedback.cleared.write(TileCleared(at));
+                feedback.changed.write(TileChanged(Location {
+                    floor: location.floor,
+                    at,
+                }));
             }
             ActionResult::ChangedFloor { .. } => break,
+            ActionResult::Dialogue(beat) => {
+                feedback.next_state.set(AppState::Dialogue(beat));
+                break;
+            }
             _ => {}
         }
         if next_stats.health <= 0 {
-            next_state.set(AppState::GameOver);
+            feedback.next_state.set(AppState::GameOver);
             break;
         }
     }
-    // Do not send buffered old-floor input to the new floor on the next frame.
+    // A scene cut or modal consumes the remainder of the old input batch.
     intents.clear();
     current.set_if_neq(CurrentFloor(location.floor));
     pos.set_if_neq(location.at);
@@ -120,6 +144,7 @@ fn advance_turn(
 
 fn describe(result: &ActionResult) -> String {
     match result {
+        ActionResult::Dialogue(_) => "Press Enter to continue.".into(),
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {

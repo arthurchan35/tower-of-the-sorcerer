@@ -1,7 +1,11 @@
+use std::collections::HashSet;
+
 use bevy::prelude::*;
 
+use crate::game::story::StoryBeat;
+
 use crate::game::{
-    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Stair, Tile, TileCleared,
+    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Stair, Tile, TileChanged,
     TilePos, Tower,
 };
 
@@ -43,48 +47,71 @@ pub fn spawn_board(mut commands: Commands) {
 }
 
 /// A floor change replaces the entire tile layer, including different tiles at
-/// identical coordinates. Normal turns remove only the tile actually cleared.
+/// identical coordinates. Same-floor turns reconcile only changed cells.
 pub fn sync_floor_tiles(
     mut commands: Commands,
     tower: Res<Tower>,
     current: Res<CurrentFloor>,
     catalog: Res<SpriteCatalog>,
     tiles: Query<(Entity, &TilePos), With<TileSprite>>,
-    mut cleared: MessageReader<TileCleared>,
+    mut changed: MessageReader<TileChanged>,
 ) {
-    if !current.is_changed() {
-        for TileCleared(at) in cleared.read() {
-            if let Some((entity, _)) = tiles.iter().find(|(_, pos)| *pos == at) {
+    let floor = tower.floor(current.0);
+    if current.is_changed() {
+        changed.clear();
+        for (entity, _) in &tiles {
+            commands.entity(entity).despawn();
+        }
+        for (at, tile) in floor.iter() {
+            spawn_tile(&mut commands, &catalog, at, tile);
+        }
+    } else {
+        // Reconcile the final board once per changed cell even after a batched turn.
+        let cells: HashSet<_> = changed
+            .read()
+            .filter(|m| m.0.floor == current.0)
+            .map(|m| m.0.at)
+            .collect();
+        if cells.is_empty() {
+            return;
+        }
+        for (entity, pos) in &tiles {
+            if cells.contains(pos) {
                 commands.entity(entity).despawn();
             }
         }
-        return;
-    }
-    cleared.clear();
-    for (entity, _) in &tiles {
-        commands.entity(entity).despawn();
-    }
-    for (pos, tile) in tower.floor(current.0).iter() {
-        let key = tile_atlas_key(tile);
-        let mut sprite = key
-            .and_then(|k| catalog.make_sprite(k, TILE_PX))
-            .unwrap_or_else(|| fallback_color_sprite(tile));
-        if matches!(tile, Tile::Stairs(Stair::Down)) {
-            // Reuse the bundled stair silhouette; descending steps run into shadow.
-            sprite.flip_y = true;
-            sprite.color = Color::srgb(0.62, 0.78, 1.0);
-        }
-        let mut entity = commands.spawn((
-            sprite,
-            Transform::from_translation(tile_to_world(pos)),
-            pos,
-            TileSprite,
-        ));
-        if let Some((frames, fps)) = key.and_then(|k| catalog.animation(k)) {
-            if frames.len() > 1 && fps > 0.0 {
-                entity.insert(SpriteAnimation::new(frames, fps));
+        for at in cells {
+            if let Some(tile) = floor.get(at) {
+                spawn_tile(&mut commands, &catalog, at, tile);
             }
         }
+    }
+}
+
+fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, tile: &Tile) {
+    let key = tile_atlas_key(tile);
+    let mut sprite = key
+        .and_then(|k| catalog.make_sprite(k, TILE_PX))
+        .unwrap_or_else(|| fallback_color_sprite(tile));
+    if matches!(tile, Tile::Stairs(Stair::Down)) {
+        // Reuse the bundled stair silhouette; descending steps run into shadow.
+        sprite.flip_y = true;
+        sprite.color = Color::srgb(0.62, 0.78, 1.0);
+    }
+    let mut entity = commands.spawn((
+        sprite,
+        Transform::from_translation(tile_to_world(pos)),
+        pos,
+        TileSprite,
+    ));
+    if matches!(tile, Tile::Story(StoryBeat::Ambush)) {
+        entity.insert(Visibility::Hidden);
+    }
+    if let Some((frames, fps)) = key.and_then(|k| catalog.animation(k))
+        && frames.len() > 1
+        && fps > 0.0
+    {
+        entity.insert(SpriteAnimation::new(frames, fps));
     }
 }
 
@@ -117,13 +144,13 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
         Tile::Wall => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
-        Tile::Door(DoorColor::Blue) => return None,
+        Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) => return None,
         Tile::Stairs(_) => "stairs_up",
-        Tile::Blocker(_) => return None,
+        Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
             ItemKind::YellowKey => "yellow_key",
-            ItemKind::BlueKey => return None,
+            ItemKind::BlueKey => "blue_key",
             ItemKind::RedKey => return None,
             ItemKind::Potion(amount) => {
                 if *amount <= 200 {
@@ -156,7 +183,10 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
-        Tile::Blocker(Blocker::Thief) => Color::srgb(0.46, 0.30, 0.53),
+        Tile::Story(StoryBeat::Ambush) => Color::NONE,
+        Tile::Blocker(Blocker::Thief) | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell) => {
+            Color::srgb(0.46, 0.30, 0.53)
+        }
         Tile::Blocker(Blocker::OldMan) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Blocker(Blocker::Merchant) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),

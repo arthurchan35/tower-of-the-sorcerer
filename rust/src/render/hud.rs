@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::app_state::AppState;
 use crate::game::{CurrentFloor, Player, PlayerStats, StatusMessage};
 
 #[derive(Component)]
@@ -8,7 +9,29 @@ pub struct StatsLabel;
 #[derive(Component)]
 pub struct StatusLabel;
 
+#[derive(Component)]
+pub struct DialogueLabel;
+
 pub fn spawn_hud(mut commands: Commands) {
+    commands.spawn((
+        DialogueLabel,
+        Text::new(""),
+        TextFont {
+            font_size: FontSize::Px(19.0),
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 0.95, 0.83)),
+        BackgroundColor(Color::srgba(0.08, 0.07, 0.10, 0.97)),
+        Visibility::Hidden,
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(8.0),
+            right: Val::Percent(8.0),
+            bottom: Val::Px(55.0),
+            padding: UiRect::all(Val::Px(16.0)),
+            ..default()
+        },
+    ));
     commands
         .spawn(Node {
             position_type: PositionType::Absolute,
@@ -65,6 +88,24 @@ pub fn sync_status(status: Res<StatusMessage>, mut q: Query<&mut Text, With<Stat
     }
     let Ok(mut text) = q.single_mut() else { return };
     **text = status.0.clone();
+}
+
+pub fn sync_dialogue(
+    state: Res<State<AppState>>,
+    mut label: Query<(&mut Text, &mut Visibility), With<DialogueLabel>>,
+) {
+    if !state.is_changed() {
+        return;
+    }
+    let Ok((mut text, mut visibility)) = label.single_mut() else {
+        return;
+    };
+    if let AppState::Dialogue(beat) = state.get() {
+        **text = format!("{}\n[Enter] Continue", beat.dialogue());
+        *visibility = Visibility::Visible;
+    } else {
+        *visibility = Visibility::Hidden;
+    }
 }
 
 pub fn announce_game_over(mut status: ResMut<StatusMessage>) {

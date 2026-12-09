@@ -47,6 +47,7 @@ impl Plugin for RenderPlugin {
                 animation::animate_sprites.after(animation::tick_player_walk),
                 hud::sync_stats,
                 hud::sync_status,
+                hud::sync_dialogue,
             )
                 .after(GameTurn),
         )

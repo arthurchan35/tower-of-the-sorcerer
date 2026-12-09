@@ -4,7 +4,7 @@ use std::{collections::HashMap, time::Duration};
 use bevy::{asset::AssetPlugin, prelude::*, state::app::StatesPlugin};
 use tower_of_the_sorcerer::{
     game::{CurrentFloor, Direction, GamePlugin, Player, TilePos, Tower},
-    input::{InputPlugin, MoveIntent},
+    input::{InputPlugin, TurnIntent},
     render::{
         RenderPlugin,
         animation::{SpriteAnimation, TileTransition},
@@ -31,8 +31,7 @@ fn singleton<F: bevy::ecs::query::QueryFilter>(world: &mut World) -> Entity {
     world.query_filtered::<Entity, F>().single(world).unwrap()
 }
 
-#[test]
-fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_input() {
+fn game() -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
         .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -43,6 +42,12 @@ fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_
         .init_resource::<ButtonInput<KeyCode>>()
         .add_plugins((GamePlugin, InputPlugin, RenderPlugin));
     app.update();
+    app
+}
+
+#[test]
+fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_input() {
+    let mut app = game();
     let fixed = |world: &mut World| {
         [
             singleton::<With<Player>>(world),
@@ -55,9 +60,11 @@ fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_
     let scene = fixed(app.world_mut());
     let hero = scene[0];
     let first_tiles = tile_entities(app.world_mut());
-    app.world_mut().write_message(MoveIntent(Direction::Up));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
     app.update();
-    app.world_mut().write_message(MoveIntent(Direction::Left));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Left));
     app.update();
     let after_key = tile_entities(app.world_mut());
     assert!(!after_key.contains_key(&TilePos::new(4, 1)));
@@ -72,8 +79,10 @@ fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_
     app.world_mut().entity_mut(hero).insert(TilePos::new(1, 10));
     app.update();
     assert!(app.world().get::<TileTransition>(hero).is_some());
-    app.world_mut().write_message(MoveIntent(Direction::Left));
-    app.world_mut().write_message(MoveIntent(Direction::Down));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Left));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Down));
     app.update();
 
     for (floor, landing) in [(2, TilePos::new(0, 9)), (1, TilePos::new(1, 10))] {
@@ -98,8 +107,92 @@ fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_
         app.update();
         assert_eq!(app.world().get::<TilePos>(hero), Some(&landing));
         if floor == 2 {
-            app.world_mut().write_message(MoveIntent(Direction::Up));
+            app.world_mut()
+                .write_message(TurnIntent::Move(Direction::Up));
             app.update();
+        }
+    }
+}
+
+#[test]
+fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_tiles() {
+    use Direction::{Left, Up};
+    use tower_of_the_sorcerer::{
+        app_state::AppState,
+        game::{PlayerStats, story::StoryBeat},
+        render::hud::DialogueLabel,
+    };
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let label = singleton::<With<DialogueLabel>>(app.world_mut());
+
+    app.world_mut().insert_resource(CurrentFloor(3));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(4, 1));
+    for intent in [
+        TurnIntent::Move(Up),
+        TurnIntent::Confirm,
+        TurnIntent::Move(Left),
+    ] {
+        app.world_mut().write_message(intent);
+    }
+    app.update();
+    app.world_mut().write_message(TurnIntent::Move(Left));
+    app.update();
+    assert_eq!(
+        app.world().resource::<State<AppState>>().get(),
+        &AppState::Dialogue(StoryBeat::Ambush)
+    );
+    assert_eq!(
+        app.world().get::<Visibility>(label),
+        Some(&Visibility::Visible)
+    );
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 3);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(4, 2)));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 1000);
+
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.press(KeyCode::Enter);
+    keys.press(KeyCode::ArrowLeft);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.update();
+    assert_eq!(
+        app.world().get::<Visibility>(label),
+        Some(&Visibility::Hidden)
+    );
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 2);
+    let cell = TilePos::new(2, 3);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&cell));
+    assert_eq!(
+        app.world().get::<Transform>(hero).unwrap().translation,
+        tile_to_world(cell).with_z(1.0)
+    );
+    assert!(app.world().get::<TileTransition>(hero).is_none());
+
+    let prison = tile_entities(app.world_mut());
+    app.world_mut().write_message(TurnIntent::Move(Up));
+    app.update();
+    app.update();
+    assert_eq!(
+        app.world().resource::<State<AppState>>().get(),
+        &AppState::Dialogue(StoryBeat::Tunnel)
+    );
+    app.world_mut().write_message(TurnIntent::Confirm);
+    app.world_mut().write_message(TurnIntent::Move(Left));
+    app.update();
+    app.update();
+    let after = tile_entities(app.world_mut());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&cell));
+    let old = TilePos::new(2, 4);
+    let wall = TilePos::new(1, 4);
+    let exit = TilePos::new(0, 2);
+    assert!(prison.contains_key(&old) && prison.contains_key(&wall) && !prison.contains_key(&exit));
+    assert!(!after.contains_key(&old) && !after.contains_key(&wall) && after.contains_key(&exit));
+    for (at, id) in after {
+        if at != exit {
+            assert_eq!(prison.get(&at), Some(&id));
         }
     }
 }

@@ -1,6 +1,7 @@
 use super::combat::{CombatOutcome, resolve_combat};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
+use super::story::StoryBeat;
 use super::tower::{Location, Tower};
 
 /// The normal rules are the only public configuration in the standard build.
@@ -20,6 +21,7 @@ impl TurnRules {
 #[derive(Clone, Debug)]
 pub enum ActionResult {
     Moved { to: TilePos },
+    Dialogue(StoryBeat),
     Bumped,
     Fought { at: TilePos, outcome: CombatOutcome },
     PickedUp { at: TilePos, item: ItemKind },
@@ -58,6 +60,12 @@ pub fn step_player(
         None => {
             player.at = to;
             ActionResult::Moved { to }
+        }
+        Some(Tile::Story(beat)) => {
+            if beat == StoryBeat::Ambush {
+                player.at = to;
+            }
+            ActionResult::Dialogue(beat)
         }
         Some(Tile::Wall) => ActionResult::Bumped,
         Some(Tile::Door(color)) => {
