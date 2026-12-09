@@ -139,6 +139,9 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         match enemy.id {
             18 => sprite.color = Color::srgb(0.65, 0.89, 1.0),
             19 => sprite.color = Color::srgb(1.0, 0.78, 0.59),
+            20 => sprite.color = Color::srgb(0.66, 0.88, 0.79),
+            22 => sprite.color = Color::srgb(0.98, 0.52, 0.38),
+            24 => sprite.color = Color::srgb(0.73, 0.78, 1.0),
             _ => {}
         }
     }
@@ -240,6 +243,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             16 => "vampire",
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
+            20 => "high_mage",
+            22 => "skeleton",
+            24 => "skeleton_captain",
             _ => return None,
         },
     })

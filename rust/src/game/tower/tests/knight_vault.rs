@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::sync::OnceLock;
 
 const OLD: &str = "tower-f01-f32-v1";
-fn floor32() -> Value {
+pub(super) fn floor32() -> Value {
     static SLOT: OnceLock<Value> = OnceLock::new();
     SLOT.get_or_init(|| {
         let mut r = supplies();
@@ -65,6 +65,30 @@ fn enter(r: &mut Run) {
     );
     assert_eq!((r.hero, r.stats), (TRIGGER, stats));
     sealed(r, true);
+}
+
+/// A genuine end-of-slice F33 slot, reconstructed from ordinary turns.
+pub(super) fn sword_slot() -> Value {
+    static SLOT: OnceLock<Value> = OnceLock::new();
+    SLOT.get_or_init(|| {
+        let mut r = at_trigger();
+        r.follow("D L R2 L D2 L R2 L D3");
+        assert_eq!(
+            (
+                r.hero,
+                r.stats.health,
+                r.stats.attack,
+                r.stats.defense,
+                r.stats.gold
+            ),
+            (SWORD, 504, 124, 135, 981)
+        );
+        assert_eq!((r.stats.yellow_keys, r.stats.blue_keys), (2, 1));
+        let mut slot = save(&r);
+        slot["content"] = json!("tower-f01-f33-v1");
+        slot
+    })
+    .clone()
 }
 
 #[test]
@@ -124,12 +148,10 @@ fn two_doors_resume_the_exact_four_fights_and_award_one_cumulative_sword_upgrade
         (r.hero, r.stats.health, r.stats.attack, r.stats.gold),
         (SWORD, 504, 124, 981)
     );
-    r.follow("U7 L2 U2 L7");
+    r.follow("U7 L2 U2 L6");
     assert_eq!(r.hero, loc(33, 1, 10));
-    assert!(matches!(
-        r.step(Left),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(34, 1, 10)));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(33, 1, 10)));
     assert_eq!(
         (
             r.stats.health,

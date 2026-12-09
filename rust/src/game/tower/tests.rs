@@ -269,6 +269,7 @@ mod red_cache;
 
 mod vampire_chapter;
 
+mod guard_cache;
 mod knight_supplies;
 mod knight_vault;
 mod oracle;

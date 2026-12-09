@@ -664,3 +664,6 @@ mod knight_captain;
 
 #[path = "floor_scene/knight_vault.rs"]
 mod knight_vault;
+
+#[path = "floor_scene/guard_cache.rs"]
+mod guard_cache;
