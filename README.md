@@ -37,6 +37,13 @@ The Rust crate lives in `rust/`. Run the commands below from that directory.
 - `cargo test --locked` — run the tests without opening a window.
 - `cargo fmt --check` and `cargo clippy --locked --all-targets` — check formatting and lints.
 
+### Developer controls (opt-in)
+
+Run `cargo run --locked --features dev-tools` for a test build. The bottom badge shows both controls; each starts **off** on every launch. The normal build has no badge or developer key bindings.
+
+- **F6 — Invulnerability:** winning fights cost no HP, even if they would ordinarily be lethal. You still need enough attack to damage the enemy, and a win awards the usual gold once.
+- **F7 — No-clip:** walk through walls, colored doors and currently blocking NPCs/iron doors without altering them or spending keys. Step onto open ground before switching it off. Board edges still block movement; monsters, items and stairs still resolve normally.
+
 First Bevy compile takes several minutes; the dev profile is configured to fully optimize dependencies (`opt-level = 3` for deps, `1` for our crate) so incremental rebuilds of our own code stay fast.
 
 ## Rust crate layout
@@ -63,7 +70,7 @@ rust/
     │   ├── combat.rs       resolve_combat with the canonical max(0, atk-def) formula
     │   ├── floor.rs        Floor (one sparse map), Tile, TilePos (Component), DoorColor, ItemKind
     │   ├── tower.rs        run-local floor maps and validated, directed stair links
-    │   ├── action.rs       step_player(tower, stats, location, dir) -> ActionResult
+    │   ├── action.rs       step_player(tower, stats, location, dir, rules) -> ActionResult
     │   └── mod.rs          GamePlugin, GameSetup SystemSet, Player marker, StatusMessage resource
     ├── input.rs            InputPlugin, MoveIntent message, keyboard system
     └── render/             Bevy 2D rendering layer (the only Bevy-coupled code besides input + plugins)

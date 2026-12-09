@@ -99,6 +99,12 @@ pub enum Tile {
     Enemy(EnemyTile),
 }
 
+impl Tile {
+    pub(crate) fn can_phase_through(&self) -> bool {
+        matches!(self, Self::Wall | Self::Door(_) | Self::Blocker(_))
+    }
+}
+
 /// Sparse tile map for one floor — empty positions are walkable open ground.
 #[derive(Default)]
 pub struct Floor {

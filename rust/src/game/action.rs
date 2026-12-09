@@ -3,6 +3,20 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, Stair, Tile, TilePos
 use super::stats::PlayerStats;
 use super::tower::{Location, Tower};
 
+/// The normal rules are the only public configuration in the standard build.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TurnRules {
+    pub(crate) invulnerable: bool,
+    pub(crate) no_clip: bool,
+}
+
+impl TurnRules {
+    pub const STANDARD: Self = Self {
+        invulnerable: false,
+        no_clip: false,
+    };
+}
+
 #[derive(Clone, Debug)]
 pub enum ActionResult {
     Moved { to: TilePos },
@@ -24,6 +38,7 @@ pub fn step_player(
     stats: &mut PlayerStats,
     player: &mut Location,
     dir: Direction,
+    rules: TurnRules,
 ) -> ActionResult {
     let to = player.at.step(dir);
     let site = Location {
@@ -34,7 +49,12 @@ pub fn step_player(
         return ActionResult::Bumped;
     }
 
-    match tower.floor(player.floor).get(to).copied() {
+    // Phasing treats a solid tile as open ground for this step only.
+    let tile = tower
+        .floor(player.floor)
+        .get(to)
+        .filter(|tile| !(rules.no_clip && tile.can_phase_through()));
+    match tile.copied() {
         None => {
             player.at = to;
             ActionResult::Moved { to }
@@ -70,7 +90,7 @@ pub fn step_player(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
-            let outcome = resolve_combat(stats, &enemy.stats);
+            let outcome = resolve_combat(stats, &enemy.stats, rules);
             if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,

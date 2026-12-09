@@ -1,6 +1,6 @@
 use crate::data::EnemyStats;
 
-use super::stats::PlayerStats;
+use super::{PlayerStats, TurnRules};
 
 #[derive(Clone, Copy, Debug)]
 pub enum CombatOutcome {
@@ -16,12 +16,16 @@ pub enum CombatOutcome {
 /// Deterministic turn-based combat: hero strikes first, both sides apply
 /// `max(0, atk - def)` per round until one HP reaches 0. The hero takes one
 /// fewer counter-attack than the number of hits required to kill the enemy.
-pub fn resolve_combat(player: &PlayerStats, enemy: &EnemyStats) -> CombatOutcome {
+pub fn resolve_combat(player: &PlayerStats, enemy: &EnemyStats, rules: TurnRules) -> CombatOutcome {
     let player_dmg = (player.attack - enemy.defense).max(0);
     if player_dmg == 0 {
         return CombatOutcome::Impossible;
     }
-    let enemy_dmg = (enemy.attack - player.defense).max(0);
+    let enemy_dmg = if rules.invulnerable {
+        0
+    } else {
+        (enemy.attack - player.defense).max(0)
+    };
     let hits_to_kill = (enemy.health + player_dmg - 1) / player_dmg;
     let hp_lost = enemy_dmg.saturating_mul(hits_to_kill - 1);
 
@@ -54,7 +58,7 @@ mod tests {
             defense: 1,
             gold: 1,
         };
-        match resolve_combat(&p, &e) {
+        match resolve_combat(&p, &e, TurnRules::STANDARD) {
             CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
@@ -79,7 +83,10 @@ mod tests {
             defense: 100,
             gold: 0,
         };
-        assert!(matches!(resolve_combat(&p, &e), CombatOutcome::Impossible));
+        assert!(matches!(
+            resolve_combat(&p, &e, TurnRules::STANDARD),
+            CombatOutcome::Impossible
+        ));
     }
 
     #[test]
@@ -97,7 +104,8 @@ mod tests {
             defense: 5,
             gold: 999,
         };
-        let CombatOutcome::PlayerDies { hp_needed } = resolve_combat(&p, &e) else {
+        let CombatOutcome::PlayerDies { hp_needed } = resolve_combat(&p, &e, TurnRules::STANDARD)
+        else {
             panic!("expected PlayerDies");
         };
         assert!(hp_needed > 0);
