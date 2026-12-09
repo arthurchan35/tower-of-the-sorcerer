@@ -11,8 +11,8 @@ mod layers;
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
 use super::story::{
-    BLUE_KEY_MERCHANT, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak, STONE_MAN_GUIDE, StoryBeat,
-    ThiefPassage,
+    BLUE_KEY_MERCHANT, BUNDLE_MERCHANT, BUNDLE_YELLOWS, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak,
+    STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use super::{GateOpening, guard_cache, knight_captain, knight_vault, vampire};

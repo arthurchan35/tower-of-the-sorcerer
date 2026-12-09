@@ -24,23 +24,30 @@ fn ledger(r: &Run) -> (i32, i32, i32, i32, u32, u32, u32) {
     )
 }
 
+/// Ordinary F33-era backtracking route to the southwest merchant, still
+/// before F34 and before the F2 blue prison door on this run.
+pub(super) fn early_storefront() -> Run {
+    let old = sword_slot();
+    let mut r = load(old.clone()).unwrap();
+    let mut modern = old;
+    modern["content"] = json!(checkpoint::CONTENT);
+    assert_eq!(save(&r), modern, "old F33 checkpoint imported losslessly");
+
+    r.follow("U7 L2 U2 R3"); // leave the sword room for the previous floors
+    assert_eq!(r.hero, loc(32, 10, 9));
+    r.follow("L U L9 D R U R4 D2 R2 D2 R2 U R D"); // NW gems and eastern potion
+    assert_eq!((r.hero, r.stats.health), (loc(32, 10, 6), 920));
+    r.follow("L3 U2 L2 D7 L5 R U3 L R3 D"); // both Veterans and their keys
+    assert_eq!((r.hero, r.stats.health), (loc(32, 3, 3), 500));
+    r.follow("L2 D3 R3 U4 L5 U3 R U R U R D L2 D2 L D6 R D"); // F31 NW and SW
+    assert_eq!((r.hero, r.stats.health), (loc(31, 1, 0), 430));
+    r
+}
+
 fn entry_slot() -> Value {
     static SLOT: OnceLock<Value> = OnceLock::new();
     SLOT.get_or_init(|| {
-        let old = sword_slot();
-        let mut r = load(old.clone()).unwrap();
-        let mut modern = old;
-        modern["content"] = json!(checkpoint::CONTENT);
-        assert_eq!(save(&r), modern, "old F33 checkpoint imported losslessly");
-
-        r.follow("U7 L2 U2 R3"); // leave the sword room for the previous floors
-        assert_eq!(r.hero, loc(32, 10, 9));
-        r.follow("L U L9 D R U R4 D2 R2 D2 R2 U R D"); // NW gems and eastern potion
-        assert_eq!((r.hero, r.stats.health), (loc(32, 10, 6), 920));
-        r.follow("L3 U2 L2 D7 L5 R U3 L R3 D"); // both Veterans and their keys
-        assert_eq!((r.hero, r.stats.health), (loc(32, 3, 3), 500));
-        r.follow("L2 D3 R3 U4 L5 U3 R U R U R D L2 D2 L D6 R D"); // F31 NW and SW
-        assert_eq!((r.hero, r.stats.health), (loc(31, 1, 0), 430));
+        let mut r = early_storefront();
         r.follow("U L U4 R5 U5");
         // Retrace the real cleared stairs to the F17 east vault.
         for leg in [

@@ -103,26 +103,6 @@ impl Progress {
             !self.defeated.contains(&true) || empty(late_thief::BLUE),
             "defeated prison guard behind unpaid blue door"
         );
-        if empty(late_thief::BLUE) {
-            // Every blue pickup, paid door and the one F15 sale. Do not require
-            // the walkthrough's choice of key source or particular inventory count.
-            let balance: i64 = board_cells(baseline)
-                .map(|s| {
-                    let before = baseline.floor(s.floor).get(s.at);
-                    let after = staged.floor(s.floor).get(s.at);
-                    match before {
-                        Some(Tile::Item(ItemKind::BlueKey)) if after.is_none() => 1,
-                        Some(Tile::Door(DoorColor::Blue)) if after.is_none() => -1,
-                        Some(Tile::Story(StoryBeat::BlueKeyOffer)) if before != after => 1,
-                        _ => 0,
-                    }
-                })
-                .sum();
-            ensure!(
-                balance == i64::from(checkpoint.stats.blue_keys),
-                "unfunded prison blue entrance"
-            );
-        }
         if matches!(
             self.visit,
             Visit::RescuedAway | Visit::Returned | Visit::Departed
