@@ -94,10 +94,11 @@ pub fn step_player(
     }
 
     // Phasing treats a solid tile as open ground for this step only.
+    let can_phase = rules.no_clip && !vampire::blocks_phasing(tower.vampire, *player, site);
     let tile = tower
         .floor(player.floor)
         .get(to)
-        .filter(|tile| !(rules.no_clip && tile.can_phase_through()));
+        .filter(|tile| !(can_phase && tile.can_phase_through()));
     match tile.copied() {
         None => {
             player.at = to;
@@ -110,7 +111,7 @@ pub fn step_player(
                 };
             }
             // A paid door stays open. A hero may have gone back and lost HP since paying.
-            if let Some(refusal) = vampire_refusal(tower, stats, rules) {
+            if let Some(refusal) = vampire_refusal(tower, stats) {
                 return refusal;
             }
             player.at = to;
@@ -138,7 +139,7 @@ pub fn step_player(
         Some(Tile::Door(color)) => {
             if site == vampire::DOOR
                 && stats.red_keys > 0
-                && let Some(refusal) = vampire_refusal(tower, stats, rules)
+                && let Some(refusal) = vampire_refusal(tower, stats)
             {
                 return refusal;
             }
@@ -234,9 +235,8 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     }
 }
 
-// Use the same resolver (including the Cross) before spending the key and before sealing the trap.
-fn vampire_refusal(tower: &Tower, stats: &PlayerStats, rules: TurnRules) -> Option<ActionResult> {
-    let hp_needed = match vampire::preview(tower, stats, rules) {
+fn vampire_refusal(tower: &Tower, stats: &PlayerStats) -> Option<ActionResult> {
+    let hp_needed = match vampire::preview(tower, stats) {
         CombatOutcome::PlayerWins { .. } => return None,
         CombatOutcome::Impossible => None,
         CombatOutcome::PlayerDies { hp_needed } => Some(hp_needed),
