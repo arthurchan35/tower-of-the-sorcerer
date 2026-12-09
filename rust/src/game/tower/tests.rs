@@ -264,4 +264,5 @@ mod foothold;
 mod silver_sword;
 mod supplies;
 
+mod fire_jar;
 mod red_cache;

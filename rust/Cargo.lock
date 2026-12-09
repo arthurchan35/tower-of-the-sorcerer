@@ -5141,6 +5141,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bevy",
+ "fastrand",
+ "getrandom",
  "serde",
  "serde_json",
  "serde_repr",

@@ -1,6 +1,7 @@
 pub mod action;
 pub mod captain;
 pub mod combat;
+mod fire_jar;
 pub mod floor;
 mod guard_gate;
 pub mod save_slot;
@@ -112,7 +113,7 @@ fn advance_turn(
                     feedback
                         .changed
                         .write_batch(confirmation.changes.into_iter().map(TileChanged));
-                    feedback.status.0 = confirmation.status.into();
+                    feedback.status.0 = confirmation.status;
                 }
                 feedback.next_state.set(AppState::Playing);
                 break;

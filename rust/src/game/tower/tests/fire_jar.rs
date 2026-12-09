@@ -1,0 +1,148 @@
+use super::*;
+use crate::game::{fire_jar::SITE, tower::checkpoint::Checkpoint};
+use serde_json::{Value, json};
+
+fn snapshot(run: &Run) -> Value {
+    serde_json::to_value(Checkpoint::capture(&run.tower, run.hero, run.stats).unwrap()).unwrap()
+}
+
+fn stage(slot: Value) -> anyhow::Result<Run> {
+    let (tower, hero, stats) = serde_json::from_value::<Checkpoint>(slot)?.stage()?;
+    Ok(Run { tower, hero, stats })
+}
+
+#[test]
+fn upgraded_f20_route_visits_repeatable_jar_and_returns_to_the_still_locked_seal() {
+    let mut run = super::red_cache::after_red_cache();
+    let prep = snapshot(&run);
+    assert_eq!(prep["content"], "tower-f01-f20-v3");
+    run = stage(prep).unwrap();
+    let initial = run.stats;
+    run.follow("D R D R4 U2 L U L9 U7 R U R3 D R U L D6 R D3 U3 L U2 R U4 R U R4 D3 L2 D7 L2 U L D U2 R3 D2 R2 D L9 R4 U");
+    assert_eq!((run.hero, run.stats), (loc(12, 5, 1), initial));
+    let board = snapshot(&run)["cells"].clone();
+    for _ in 0..2 {
+        let before = run.stats;
+        assert!(matches!(
+            run.step(Up),
+            ActionResult::Dialogue(StoryBeat::FireJarOffer)
+        ));
+        assert_eq!((run.hero, run.stats), (loc(12, 5, 1), before));
+        assert!(run.confirm(StoryBeat::FireJarOffer).unwrap().is_empty());
+        let save = snapshot(&run);
+        assert_eq!(
+            save["cells"], board,
+            "a purchase must not create quest or tile state"
+        );
+        let purchased = run.stats;
+        run = stage(save).unwrap();
+        assert_eq!(
+            run.stats, purchased,
+            "restart must not reroll or erase the gift"
+        );
+        assert_eq!(
+            run.tower.floor(12).get(SITE.at),
+            Some(&Tile::Story(StoryBeat::FireJarOffer))
+        );
+    }
+    let paid = run.stats;
+    run.follow("D L5 R9 L2 U2 L3 D3 R D R2 U7 R2 U3 L5 D3 L D2 R D4 U R U2 L U6 R U L U L4 D6 R9 D R D2 L4 U L D");
+    assert_eq!((run.hero, run.stats), (loc(20, 5, 1), paid));
+    assert!(matches!(
+        run.step(Up),
+        ActionResult::BlockedBy {
+            blocker: Blocker::VampireSeal
+        }
+    ));
+    assert_eq!(run.stats.red_keys, 1);
+    let mut forged = snapshot(&run);
+    forged["cells"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "site": SITE, "value": "empty" }));
+    assert!(stage(forged).is_err(), "a shop cannot be removed by a save");
+}
+
+#[test]
+fn only_the_exact_floor12_actor_can_open_a_jar_offer() {
+    let mut run = Run::new();
+    let before = run.stats;
+    for invalid in [loc(4, 5, 1), loc(12, 4, 1), SITE] {
+        run.hero = invalid;
+        assert!(run.confirm(StoryBeat::FireJarOffer).is_none());
+    }
+    assert!(
+        run.tower
+            .floor(4)
+            .iter()
+            .any(|(_, t)| *t == Tile::Blocker(Blocker::Shop))
+    );
+    assert_eq!(
+        run.tower.floor(12).get([10, 10].into()),
+        Some(&Tile::Blocker(Blocker::ConcealedMerchant))
+    );
+    assert_eq!(run.stats, before);
+    run.hero = loc(12, 5, 1);
+    run.tower.clear(SITE);
+    assert!(run.confirm(StoryBeat::FireJarOffer).is_none());
+}
+
+#[test]
+fn missing_displaced_fractional_or_colliding_jar_source_rows_are_rejected() {
+    let placements = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
+    let original: Vec<_> = placements.into_iter().filter(|m| m.level == 12).collect();
+    let index = original
+        .iter()
+        .position(|m| {
+            m.kind == ResourceKind::Actor
+                && m.id == 16
+                && TilePos::from_origin_centered(m.point.x, m.point.y) == SITE.at
+        })
+        .unwrap();
+    let jar = original[index];
+    let properties = properties();
+    let enemies =
+        data::load_enemy_stats(include_str!("../../../../assets/data/enemy_stats.json")).unwrap();
+    let load = |rows: &[MapResourceInfo]| {
+        read_floor(
+            12,
+            rows,
+            &enemies,
+            &properties,
+            PrisonBreak::bundled().unwrap().ambush,
+            CaptainChapter::bundled().unwrap().trap(),
+            ThiefPassage::bundled().unwrap().thief,
+        )
+    };
+    assert!(load(&original).is_ok());
+    for row in [
+        None,
+        Some(MapResourceInfo { id: 15, ..jar }),
+        Some(MapResourceInfo {
+            kind: ResourceKind::Item,
+            ..jar
+        }),
+        Some(MapResourceInfo {
+            point: data::map_info::Point {
+                x: jar.point.x + 0.2,
+                ..jar.point
+            },
+            ..jar
+        }),
+        Some(MapResourceInfo {
+            point: data::map_info::Point {
+                y: jar.point.y - 1.0,
+                ..jar.point
+            },
+            ..jar
+        }),
+    ] {
+        let mut altered = original.clone();
+        altered.remove(index);
+        altered.extend(row);
+        assert!(load(&altered).is_err());
+    }
+    let mut duplicate = original;
+    duplicate.push(jar);
+    assert!(load(&duplicate).is_err());
+}
