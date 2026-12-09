@@ -93,7 +93,8 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     // In particular an unrevealed letter looks exactly like empty ground.
     if matches!(
         tile,
-        Tile::LetterWall(LetterWall::Hidden)
+        Tile::KnightVaultTrigger
+            | Tile::LetterWall(LetterWall::Hidden)
             | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger)
     ) {
         return;
@@ -121,6 +122,25 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     ) {
         // Reuse bundled equipment silhouettes; a cooler tint marks the silver tier.
         sprite.color = Color::srgb(0.70, 0.87, 1.0);
+    }
+    if matches!(
+        tile,
+        Tile::Item(ItemKind::Weapon {
+            kind: Weapon::KnightSword,
+            ..
+        })
+    ) {
+        // The gilded tier still reads as a sword with the existing bundled art.
+        sprite.color = Color::srgb(1.0, 0.77, 0.34);
+    }
+    // Use distinct, animated silhouettes from the bundled sheets while the
+    // upper-floor-specific artwork is unavailable.
+    if let Tile::Enemy(enemy) = tile {
+        match enemy.id {
+            18 => sprite.color = Color::srgb(0.65, 0.89, 1.0),
+            19 => sprite.color = Color::srgb(1.0, 0.78, 0.59),
+            _ => {}
+        }
     }
     let mut entity = commands.spawn((
         sprite,
@@ -171,13 +191,18 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
         | Tile::Blocker(
-            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
+            Blocker::VaultSidePassage
+            | Blocker::ConcealedMerchant
+            | Blocker::ConcealedRedKey
+            | Blocker::ConcealedHolyWater,
         ) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedRedGate) => "door_red",
         Tile::Stairs(_) => "stairs_up",
-        Tile::Lava | Tile::LetterWall(LetterWall::Hidden) => return None,
+        Tile::Lava | Tile::KnightVaultTrigger | Tile::LetterWall(LetterWall::Hidden) => {
+            return None;
+        }
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::MagicDoor) => "door_magic",
@@ -213,6 +238,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             10 => "great_bat",
             11 => "high_mage",
             16 => "vampire",
+            18 => "skeleton_soldier",
+            19 => "skeleton_captain",
             _ => return None,
         },
     })
@@ -225,7 +252,10 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
         | Tile::Blocker(
-            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
+            Blocker::VaultSidePassage
+            | Blocker::ConcealedMerchant
+            | Blocker::ConcealedRedKey
+            | Blocker::ConcealedHolyWater,
         ) => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
@@ -233,7 +263,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.85, 0.25, 0.25)
         }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
-        Tile::LetterWall(LetterWall::Hidden)
+        Tile::KnightVaultTrigger
+        | Tile::LetterWall(LetterWall::Hidden)
         | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger) => Color::NONE,
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),

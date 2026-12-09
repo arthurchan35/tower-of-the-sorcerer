@@ -15,7 +15,7 @@ use super::story::{
     ThiefPassage,
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
-use super::{knight_captain, vampire};
+use super::{GateOpening, knight_captain, knight_vault, vampire};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
 };
@@ -187,8 +187,11 @@ impl Tower {
         &mut self,
         site: Location,
         enemy_id: u32,
-    ) -> (Option<Location>, Option<StoryBeat>) {
+    ) -> (Option<GateOpening>, Option<StoryBeat>) {
         self.clear(site);
+        if let Some(pair) = knight_vault::victory(self, site, enemy_id) {
+            return (Some(GateOpening::Pair(pair)), None);
+        }
         if let Some(beat) = vampire::victory(self, site, enemy_id) {
             return (None, Some(beat));
         }
@@ -200,7 +203,10 @@ impl Tower {
             .guard_gates
             .iter_mut()
             .find_map(|gate| gate.record_victory(&mut self.floors, site, enemy_id));
-        (guard_change.or(captain_door), dialogue)
+        (
+            guard_change.or(captain_door).map(GateOpening::One),
+            dialogue,
+        )
     }
 
     pub(super) fn confirm_captain(
@@ -224,7 +230,7 @@ impl Tower {
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
     pub(super) fn blocks_upper_phasing(&self, from: Location, site: Location) -> bool {
-        (site.floor == LETTER_EXIT.floor
+        knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -270,7 +276,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if (22..=32).contains(&id) {
+        if (22..=33).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid upper corridor placement"
@@ -324,6 +330,19 @@ fn read_floor(
                         | (32, Enemy, 21)
                 ),
                 "unexpected upper-wing placement at {at:?}"
+            );
+        }
+        if id == 33 {
+            use ResourceKind::{Actor, Enemy, Environment, Item};
+            ensure!(
+                matches!(
+                    (m.kind, m.id),
+                    (Actor, 1)
+                        | (Environment, 1 | 2 | 6)
+                        | (Enemy, 13 | 18..=20 | 22)
+                        | (Item, 1 | 5)
+                ) || (m.kind, m.id, at) == (Item, 28, knight_vault::SWORD.at),
+                "unexpected vault-floor placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {
@@ -384,18 +403,24 @@ fn read_floor(
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
             (ResourceKind::Item, 32) => Tile::Blocker(Blocker::SacredSword),
-            (ResourceKind::Item, id @ (24 | 26)) => Tile::Item(ItemKind::Weapon {
-                kind: if id == 24 {
-                    super::Weapon::IronSword
-                } else {
-                    super::Weapon::SilverSword
-                },
-                attack_bonus: properties
-                    .get(&(m.kind, m.id))
-                    .and_then(|p| p.attack_bonus)
-                    .filter(|&bonus| bonus > 0)
-                    .with_context(|| format!("missing or invalid AttackBonus for sword {id}"))?,
-            }),
+            (ResourceKind::Item, item_id @ (24 | 26 | 28))
+                if item_id != 28 || knight_vault::SWORD == (Location { floor: id, at }) =>
+            {
+                Tile::Item(ItemKind::Weapon {
+                    kind: match item_id {
+                        24 => super::Weapon::IronSword,
+                        26 => super::Weapon::SilverSword,
+                        _ => super::Weapon::KnightSword,
+                    },
+                    attack_bonus: properties
+                        .get(&(m.kind, m.id))
+                        .and_then(|p| p.attack_bonus)
+                        .filter(|&bonus| bonus > 0)
+                        .with_context(|| {
+                            format!("missing or invalid AttackBonus for sword {item_id}")
+                        })?,
+                })
+            }
             (ResourceKind::Item, id @ (25 | 27)) => Tile::Item(ItemKind::Shield {
                 kind: if id == 25 {
                     super::Shield::IronShield

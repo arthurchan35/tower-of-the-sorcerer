@@ -529,6 +529,7 @@
       "ID": 28,
       "Name": "Knight Sword",
       "Info": "+40 Attack",
+      "AttackBonus": 40,
       "Path": "Items/Item-Equipment-Sword-3",
       "IconPath": "Icons/Item-Equipment-Sword-3"
     },

@@ -9,6 +9,7 @@ pub(super) const MAX_SAVED_STAT: i32 = 1_000_000;
 pub enum Weapon {
     IronSword,
     SilverSword,
+    KnightSword,
 }
 
 impl Weapon {
@@ -16,6 +17,7 @@ impl Weapon {
         match self {
             Self::IronSword => "Iron Sword",
             Self::SilverSword => "Silver Sword",
+            Self::KnightSword => "Knight Sword",
         }
     }
 }

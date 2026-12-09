@@ -4,7 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
-use super::{knight_captain, vampire};
+use super::{knight_captain, knight_vault, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -20,6 +20,22 @@ impl TurnRules {
     };
 }
 
+/// The cells that changed when one guard formation released its seal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GateOpening {
+    One(Location),
+    Pair([Location; 2]),
+}
+
+impl GateOpening {
+    pub fn cells(&self) -> &[Location] {
+        match self {
+            Self::One(site) => std::slice::from_ref(site),
+            Self::Pair(sites) => sites,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum ActionResult {
     Moved {
@@ -29,6 +45,13 @@ pub enum ActionResult {
     Scene {
         beat: StoryBeat,
         changes: Vec<Location>,
+    },
+    VaultEntered {
+        sealed: bool,
+        changes: [Location; 3],
+    },
+    VaultRefused {
+        hp_needed: Option<i64>,
     },
     KnightRefused {
         hp_needed: Option<i32>,
@@ -43,7 +66,7 @@ pub enum ActionResult {
     Fought {
         at: TilePos,
         outcome: CombatOutcome,
-        opened_gate: Option<Location>,
+        opened_gate: Option<GateOpening>,
         dialogue: Option<StoryBeat>,
     },
     PickedUp {
@@ -115,6 +138,7 @@ pub fn step_player(
             player.at = to;
             ActionResult::Moved { to }
         }
+        Some(Tile::KnightVaultTrigger) => knight_vault::enter(tower, stats, player),
         Some(Tile::Story(StoryBeat::KnightCharge)) if site == knight_captain::TRIGGER => {
             knight_captain::enter(tower, stats, player)
         }

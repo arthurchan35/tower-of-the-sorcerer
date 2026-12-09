@@ -128,7 +128,7 @@ pub(super) fn after_silver_shield() -> Run {
     assert!(door_closed(&run));
     run.step(Right);
     assert!(matches!(run.step(Right), ActionResult::Fought {
-        outcome: CombatOutcome::PlayerWins { hp_lost: 756, gold_gained: 22 }, opened_gate: Some(door), ..
+        outcome: CombatOutcome::PlayerWins { hp_lost: 756, gold_gained: 22 }, opened_gate: Some(GateOpening::One(door)), ..
     } if door == loc(11,1,7)));
     run.follow("L U3");
     assert_eq!(run.hero, loc(11, 1, 9));

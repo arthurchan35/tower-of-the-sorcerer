@@ -33,7 +33,7 @@ fn ledger(r: &Run, hp: i32, gold: i32, yellow: u32, blue: u32) {
     );
 }
 
-fn supplies() -> Run {
+pub(super) fn supplies() -> Run {
     let mut r = load(floor30_slot()).unwrap();
     ledger(&r, 1719, 561, 3, 0);
     assert!(matches!(r.step(Up),ActionResult::ChangedFloor{to} if to == loc(31,5,9)));
@@ -90,11 +90,9 @@ fn normal_supplies_pay_real_fights_and_the_captain_charges_once_without_moving_t
     r = load(done).unwrap();
     r.follow("D U U9 R4");
     assert_eq!(r.hero, loc(32, 9, 10));
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
-    r.follow("L4 D10 L U9");
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(33,9,10)));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(32,10,9)));
+    r.follow("L U L4 D10 L U9");
     assert_eq!(r.hero, loc(30, 5, 9));
     ledger(&r, 1794, 821, 3, 1);
     restore(&mut r);
@@ -165,7 +163,7 @@ fn optional_sage_and_side_fights_are_not_tolls_or_free_stat_upgrades() {
     ));
     r.step(Left);
     assert!(
-        matches!(r.step(Left),ActionResult::Fought{opened_gate:Some(s),..} if s == loc(32,1,2))
+        matches!(r.step(Left),ActionResult::Fought{opened_gate:Some(GateOpening::One(s)),..} if s == loc(32,1,2))
     );
 }
 

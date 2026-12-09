@@ -51,7 +51,7 @@ pub(super) fn after_red_key_supplies() -> Run {
     ));
     assert_eq!(run.hero, before);
     assert!(matches!(run.step(Right), ActionResult::Fought {
-        outcome: CombatOutcome::PlayerWins { hp_lost: 336, .. }, opened_gate: Some(site), ..
+        outcome: CombatOutcome::PlayerWins { hp_lost: 336, .. }, opened_gate: Some(GateOpening::One(site)), ..
     } if site == loc(8, 9, 7)));
     assert!(!gate_present(&run));
     run.follow("L U2");
@@ -180,7 +180,7 @@ fn only_wins_against_both_authored_guards_count_in_either_order() {
         run.tower.set(second_site, real_guard);
         run.hero = center;
         assert!(
-            matches!(run.step(second), ActionResult::Fought { opened_gate: Some(site), .. } if site == loc(8, 9, 7))
+            matches!(run.step(second), ActionResult::Fought { opened_gate: Some(GateOpening::One(site)), .. } if site == loc(8, 9, 7))
         );
         assert!(!gate_present(&run));
     }

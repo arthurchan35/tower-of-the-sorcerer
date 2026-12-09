@@ -41,6 +41,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             30 => [5, 1],
             31 => [5, 9],
             32 => [5, 0],
+            33 => [9, 10],
             _ => return None,
         }
         .into(),
@@ -90,6 +91,13 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (33, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (33, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (33, 3, 8) => (Actor, 29, Tile::Blocker(Blocker::OldMan)),
+        (33, 10, 8) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
+        (33, 7, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        (33, 9, 6) => (Environment, 24, Tile::KnightVaultTrigger),
+        (33, 8, 1) => (Environment, 23, Tile::Blocker(Blocker::VaultSidePassage)),
         _ => return None,
     })
 }
@@ -109,7 +117,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             "occupied Knight Captain lookout"
         );
     }
-    if matches!(id, 19..=32) {
+    if id == 33 {
+        knight_vault::validate_layout(floor)?;
+    }
+    if matches!(id, 19..=33) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);
@@ -180,6 +191,17 @@ pub(super) fn reachable(
             reachable.extend(reachable_from(tower, vampire::BOSS, max_floor));
         }
         _ => {}
+    }
+    if max_floor >= 33 && knight_vault::active(tower) {
+        ensure!(
+            reachable.contains(&knight_vault::MOUTH)
+                && knight_vault::inside(hero)
+                && knight_vault::survival(tower, stats).is_ok(),
+            "unreachable or unwinnable active Knight Sword vault"
+        );
+        // The paired doors sever the ordinary flood fill; the square the hero
+        // actually stepped on is the only new seed, never the treasury beyond.
+        reachable.extend(reachable_from(tower, knight_vault::TRIGGER, max_floor));
     }
     Ok(reachable)
 }
