@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use super::{stats::Weapon, story::StoryBeat};
+use super::{
+    stats::{Shield, Weapon},
+    story::StoryBeat,
+};
 use crate::data::EnemyStats;
 use serde::Deserialize;
 
@@ -77,6 +80,10 @@ pub enum ItemKind {
         kind: Weapon,
         attack_bonus: i32,
     },
+    Shield {
+        kind: Shield,
+        defense_bonus: i32,
+    },
     /// Items whose effect we haven't implemented yet (e.g. teleporters).
     Unimplemented,
 }
@@ -97,6 +104,7 @@ pub enum Stair {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Blocker {
     IronDoor,
+    MagicDoor,
     Thief,
     OldMan,
     Merchant,

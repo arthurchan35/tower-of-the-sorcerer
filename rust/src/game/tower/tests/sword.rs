@@ -1,51 +1,30 @@
 use super::*;
 use crate::game::{CombatOutcome, Weapon};
 
-#[test]
-fn the_thiefs_sword_hint_pays_off_on_an_ordinary_run() {
+/// Ordinary play from the fresh start, with an optional real trip back to the prison door.
+pub(super) fn after_first_bat(open_prison_blue_door: bool) -> Run {
     let mut run = super::prison::after_escape();
-    let route = |run: &mut Run, steps: &[(Direction, usize)]| {
-        for &(dir, count) in steps {
-            run.walk(dir, count);
-        }
-    };
-
-    // Four yellow keys, one blue key, and one large potion on F3.
-    route(
-        &mut run,
-        &[
-            (Right, 3),
-            (Up, 8),
-            (Left, 1),
-            (Right, 2),
-            (Up, 2),
-            (Down, 1),
-            (Left, 1),
-        ],
-    );
+    run.follow("R3 U8 L R2 U2 D L");
     assert_eq!(
         (run.stats.health, run.stats.yellow_keys, run.stats.blue_keys),
         (900, 4, 1)
     );
+    if open_prison_blue_door {
+        run.follow("D9 L4 U8 R U R");
+        assert_eq!(run.hero, loc(2, 2, 10));
+        assert_eq!(run.stats.blue_keys, 0);
+        run.follow("L D L D9 R3 U9");
+        assert_eq!(run.hero, loc(3, 4, 9));
+    }
 
-    route(&mut run, &[(Down, 3), (Right, 3), (Down, 6), (Right, 3)]);
+    run.follow("D3 R3 D6 R3");
     assert_eq!(run.hero, loc(4, 10, 1));
     assert_eq!((run.stats.health, run.stats.yellow_keys), (826, 3));
-    route(&mut run, &[(Up, 3), (Left, 10), (Down, 4)]);
+    run.follow("U3 L10 D4");
     assert_eq!(run.hero, loc(5, 1, 0));
     assert_eq!((run.stats.health, run.stats.yellow_keys), (752, 1));
 
-    route(
-        &mut run,
-        &[
-            (Right, 4),
-            (Up, 5),
-            (Right, 5),
-            (Down, 2),
-            (Left, 3),
-            (Down, 3),
-        ],
-    );
+    run.follow("R4 U5 R5 D2 L3 D3");
     assert_eq!(run.hero, loc(5, 7, 0));
     let before = run.stats;
     assert_eq!(
@@ -87,10 +66,7 @@ fn the_thiefs_sword_hint_pays_off_on_an_ordinary_run() {
 
     // The increased attack actually changes a subsequent fight: the bat
     // (35 HP / 38 ATK / 3 DEF) lands two counterattacks, rather than four.
-    route(
-        &mut run,
-        &[(Left, 3), (Up, 3), (Right, 3), (Up, 2), (Left, 5), (Up, 1)],
-    );
+    run.follow("L3 U3 R3 U2 L5 U");
     assert!(matches!(
         run.step(Up),
         ActionResult::Fought {
@@ -103,6 +79,13 @@ fn the_thiefs_sword_hint_pays_off_on_an_ordinary_run() {
     ));
     assert_eq!((run.stats.health, run.stats.gold), (598, 17));
     assert_eq!(run.hero, loc(5, 5, 7));
+
+    run
+}
+
+#[test]
+fn the_thiefs_sword_hint_pays_off_on_an_ordinary_run() {
+    let mut run = after_first_bat(false);
 
     // Revisit through both new return links without respawning the secret or sword.
     run.hero = loc(5, 1, 0);

@@ -136,6 +136,7 @@ pub(super) fn confirm(
             stats.attack = script.weakened.attack;
             stats.weapon = None;
             stats.defense = script.weakened.defense;
+            stats.shield = None;
             *hero = script.cell;
             tower.set(thief, Tile::Story(StoryBeat::Tunnel));
             vec![site, thief]

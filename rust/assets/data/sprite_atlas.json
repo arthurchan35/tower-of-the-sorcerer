@@ -170,6 +170,16 @@
       "frames": [[1, 0]],
       "fps": 0.0
     },
+    "door_magic": {
+      "sheet": "Event01-Door01.png",
+      "frames": [[3, 0]],
+      "fps": 0.0
+    },
+    "red_key": {
+      "sheet": "Item01-01.png",
+      "frames": [[2, 0]],
+      "fps": 0.0
+    },
     "blue_key": {
       "sheet": "Item01-01.png",
       "frames": [[1, 0]],
@@ -223,6 +233,11 @@
           0
         ]
       ],
+      "fps": 0.0
+    },
+    "iron_shield": {
+      "sheet": "Item01-05.png",
+      "frames": [[3, 0]],
       "fps": 0.0
     },
     "iron_sword": {

@@ -133,6 +133,15 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
                 stats.weapon = Some(kind);
             }
         }
+        ItemKind::Shield {
+            kind,
+            defense_bonus,
+        } => {
+            if stats.shield != Some(kind) {
+                stats.defense += defense_bonus;
+                stats.shield = Some(kind);
+            }
+        }
         ItemKind::Unimplemented => {}
     }
 }

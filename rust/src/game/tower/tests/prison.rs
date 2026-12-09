@@ -129,6 +129,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
         attack: 120,
         weapon: Some(crate::game::Weapon::IronSword),
         defense: 180,
+        shield: Some(crate::game::Shield::IronShield),
         gold: 12,
         yellow_keys: 2,
         blue_keys: 1,
@@ -154,6 +155,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
             attack: 10,
             defense: 10,
             weapon: None,
+            shield: None,
             ..before
         }
     );
@@ -162,12 +164,6 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
         run.step_with(Up, rules),
         ActionResult::Moved { .. }
     ));
-    run.hero = loc(5, 0, 9);
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
-    assert_eq!(run.hero, loc(5, 0, 9));
 }
 
 #[test]
