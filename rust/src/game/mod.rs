@@ -106,14 +106,19 @@ fn advance_turn(
     for intent in intents.read() {
         let dir = match (feedback.state.get(), *intent) {
             (AppState::Dialogue(beat), TurnIntent::Confirm) => {
-                if let Some(changes) =
+                if let Some(confirmation) =
                     story::confirm(&mut tower, &mut next_stats, &mut location, *beat)
                 {
                     feedback
                         .changed
-                        .write_batch(changes.into_iter().map(TileChanged));
-                    feedback.status.0 = beat.aftermath().into();
+                        .write_batch(confirmation.changes.into_iter().map(TileChanged));
+                    feedback.status.0 = confirmation.status.into();
                 }
+                feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
+                feedback.status.0 = "You leave the offer for later.".into();
                 feedback.next_state.set(AppState::Playing);
                 break;
             }
@@ -170,6 +175,7 @@ fn advance_turn(
 
 fn describe(result: &ActionResult) -> String {
     match result {
+        ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
         ActionResult::Dialogue(_) => "Press Enter to continue.".into(),
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
@@ -237,7 +243,7 @@ fn describe(result: &ActionResult) -> String {
                     at.col, at.row
                 );
                 if opened_gate.is_some() {
-                    line.push_str(" The magic door opens.");
+                    line.push_str(" A guard seal opens.");
                 }
                 line
             }

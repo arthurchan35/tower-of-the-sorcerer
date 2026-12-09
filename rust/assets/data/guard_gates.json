@@ -4,6 +4,12 @@
     "enemy_id": 7,
     "guards": [[8, 6], [10, 6]]
   },
+  "red_cache": {
+    "door": { "floor": 14, "at": [0, 8] },
+    "enemy_id": 13,
+    "guards": [[1, 9], [2, 10], [0, 10]],
+    "effect": "reveal_red_key"
+  },
   "silver_shield": {
     "door": { "floor": 11, "at": [1, 7] },
     "enemy_id": 11,

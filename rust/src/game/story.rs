@@ -13,6 +13,13 @@ pub(super) const STONE_MAN_GUIDE: Location = Location {
     at: TilePos { col: 2, row: 9 },
 };
 
+pub(super) const BLUE_KEY_MERCHANT: Location = Location {
+    floor: 15,
+    at: TilePos { col: 10, row: 0 },
+};
+
+const BLUE_KEY_PRICE: i32 = 200;
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StoryBeat {
     Ambush,
@@ -20,6 +27,8 @@ pub enum StoryBeat {
     Farewell,
     UpperPassage,
     StoneManHint,
+    BlueKeyOffer,
+    BlueKeyTip,
     Captain(CaptainBeat),
 }
 
@@ -31,11 +40,19 @@ impl StoryBeat {
         )
     }
 
+    pub fn is_offer(self) -> bool {
+        matches!(self, Self::BlueKeyOffer)
+    }
+
     pub fn dialogue(self) -> &'static str {
         match self {
             Self::Captain(beat) => beat.dialogue(),
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
+            }
+            Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
+            Self::BlueKeyTip => {
+                "MERCHANT\nThere’s a Cross hidden higher in the tower. Against Orcs and the Vampire, it doubles the damage you deal."
             }
             Self::StoneManHint => {
                 "OLD MAN\nA Stone Man’s armor turns aside weak blows. Strengthen your attack before you try to fight one."
@@ -60,6 +77,8 @@ impl StoryBeat {
             Self::Farewell => "The thief leaves. The passage is clear.",
             Self::UpperPassage => "The thief opens the passage to the stairs.",
             Self::StoneManHint => "The old man leaves you to prepare.",
+            Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
+            Self::BlueKeyTip => "The merchant takes his leave.",
         }
     }
 }
@@ -145,7 +164,11 @@ impl PrisonBreak {
                 tower.clear(exit);
                 vec![exit]
             }
-            StoryBeat::Captain(_) | StoryBeat::UpperPassage | StoryBeat::StoneManHint => {
+            StoryBeat::Captain(_)
+            | StoryBeat::UpperPassage
+            | StoryBeat::StoneManHint
+            | StoryBeat::BlueKeyOffer
+            | StoryBeat::BlueKeyTip => {
                 unreachable!()
             }
         }
@@ -165,6 +188,11 @@ impl PrisonBreak {
     }
 }
 
+pub(super) struct Confirmation {
+    pub changes: Vec<Location>,
+    pub status: &'static str,
+}
+
 /// Confirm the live encounter exactly once. Return changed cells for the view;
 /// a cross-floor capture uses the same scene cut as ordinary stairs.
 pub(super) fn confirm(
@@ -172,12 +200,17 @@ pub(super) fn confirm(
     stats: &mut PlayerStats,
     hero: &mut Location,
     beat: StoryBeat,
-) -> Option<Vec<Location>> {
+) -> Option<Confirmation> {
+    let done = |changes| Confirmation {
+        changes,
+        status: beat.aftermath(),
+    };
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
-        StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat),
+        StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
+        StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::UpperPassage => tower.passage.thief,
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
         StoryBeat::Ambush => script.ambush,
@@ -195,12 +228,25 @@ pub(super) fn confirm(
     {
         return None;
     }
-    if beat == StoryBeat::StoneManHint {
+    if beat == StoryBeat::BlueKeyOffer {
+        if stats.gold < BLUE_KEY_PRICE {
+            return Some(Confirmation {
+                changes: vec![],
+                status: "You need 200 gold for the blue key.",
+            });
+        }
+        stats.gold -= BLUE_KEY_PRICE;
+        stats.blue_keys += 1;
+        // The actor stays for a separate conversation. The board itself records the sale.
+        tower.set(site, Tile::Story(StoryBeat::BlueKeyTip));
+        return Some(done(vec![site]));
+    }
+    if matches!(beat, StoryBeat::StoneManHint | StoryBeat::BlueKeyTip) {
         tower.clear(site);
-        return Some(vec![site]);
+        return Some(done(vec![site]));
     }
     if beat == StoryBeat::UpperPassage {
-        return tower.passage.open(tower);
+        return tower.passage.open(tower).map(done);
     }
     if beat == StoryBeat::Ambush {
         stats.health = script.weakened.health;
@@ -210,7 +256,7 @@ pub(super) fn confirm(
         stats.shield = None;
         *hero = script.cell;
     }
-    Some(script.change_board(tower, beat))
+    Some(done(script.change_board(tower, beat)))
 }
 
 // Both the dialogue and a restored checkpoint must open the same two cells.

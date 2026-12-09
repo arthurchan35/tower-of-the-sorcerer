@@ -10,7 +10,7 @@ mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGates;
-use super::story::{PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
+use super::story::{BLUE_KEY_MERCHANT, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
@@ -171,15 +171,14 @@ impl Tower {
     ) -> (Option<Location>, Option<StoryBeat>) {
         self.clear(site);
         let (captain_door, dialogue) = self.captain.record_victory(site, enemy_id);
-        let door = self
-            .guard_gates
-            .iter_mut()
-            .find_map(|gate| gate.record_victory(site, enemy_id))
-            .or(captain_door);
-        if let Some(door) = door {
+        if let Some(door) = captain_door {
             self.clear(door);
         }
-        (door, dialogue)
+        let guard_change = self
+            .guard_gates
+            .iter_mut()
+            .find_map(|gate| gate.record_victory(&mut self.floors, site, enemy_id));
+        (guard_change.or(captain_door), dialogue)
     }
 
     pub(super) fn confirm_captain(
@@ -236,6 +235,13 @@ fn read_floor(
             (ResourceKind::Actor, 1) => {
                 ensure!(start.replace(at).is_none(), "duplicate player marker");
                 continue;
+            }
+            (ResourceKind::Actor, 11) if BLUE_KEY_MERCHANT == (Location { floor: id, at }) => {
+                ensure!(
+                    m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
+                    "off-grid blue-key merchant"
+                );
+                Tile::Story(StoryBeat::BlueKeyOffer)
             }
             (ResourceKind::Actor, 14) if thief_passage == (Location { floor: id, at }) => {
                 Tile::Story(StoryBeat::UpperPassage)
@@ -312,6 +318,12 @@ fn read_floor(
     }
     if let Some(cell) = layered {
         cell.finish(&mut floor)?;
+    }
+    if id == BLUE_KEY_MERCHANT.floor {
+        ensure!(
+            floor.get(BLUE_KEY_MERCHANT.at) == Some(&Tile::Story(StoryBeat::BlueKeyOffer)),
+            "missing blue-key merchant"
+        );
     }
     if id == STONE_MAN_GUIDE.floor {
         ensure!(

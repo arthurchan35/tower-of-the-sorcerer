@@ -596,3 +596,6 @@ fn hidden_cross_changes_sprite_before_it_changes_possession_or_gear() {
     assert_eq!(app.world().get::<TilePos>(hero), Some(&at));
     assert_eq!(tile_entities(app.world_mut()), after);
 }
+
+#[path = "floor_scene/market.rs"]
+mod market;
