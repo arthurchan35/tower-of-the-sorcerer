@@ -23,6 +23,10 @@ The repo's earlier C++ commits (`TowerOfTheSorcerer/Character.cpp`, `Hero.cpp`, 
 - Items: red gem +atk, blue gem +def, potions +HP, weapons/shields permanently set higher equipped stats, specials trigger scripted effects.
 - Movement: arrow keys or WASD (one tile per press; turn-based).
 
+### Current playable slice
+
+You start on floor 1. Its upper-left stair takes you to floor 2; stepping onto the down stair there returns you beside the floor-1 stair. Opened doors, consumed pickups, defeated enemies, and hero stats persist for the current run (not across restarts). Floor 2 is an early slice, not a completed level: its up stair does not yet lead to floor 3, and its six iron doors and three NPCs are solid placeholders until their events are implemented. The blue door still requires a blue key; none is granted on arrival.
+
 ## Build / run
 
 The Rust crate lives in `rust/`. Run the commands below from that directory.
@@ -44,19 +48,22 @@ rust/
 ├── Cargo.toml              dev profile tuned for fast incremental rebuilds
 ├── assets/data/
 │   ├── map.json            tile placements per floor
+│   ├── floor_links.json    enabled floors and directed stair landings
+│   ├── enemy_stats.json    combat stats keyed by monster ID
 │   └── properties.json     resource catalog (env / item / actor / enemy)
 └── src/
     ├── lib.rs              re-exports the modules
     ├── main.rs             builds the App, adds DefaultPlugins + game/input/render plugins
-    ├── app_state.rs        AppState States enum (Playing / FloorCleared / GameOver)
+    ├── app_state.rs        AppState States enum (Playing / GameOver)
     ├── data/               serde structs + loaders, no Bevy types
     │   ├── map_info.rs     MapResourceInfo, load_map, filter_floor
     │   └── resource_info.rs ResourceInfo, ResourceKind, load_properties
     ├── game/               pure game logic + GamePlugin
-    │   ├── stats.rs        PlayerStats (Component), EnemyStats, floor1_enemy_stats
+    │   ├── stats.rs        PlayerStats (Component)
     │   ├── combat.rs       resolve_combat with the canonical max(0, atk-def) formula
-    │   ├── floor.rs        Floor (Resource), Tile, TilePos (Component), DoorColor, ItemKind
-    │   ├── action.rs       step_player(floor, stats, pos, dir) -> ActionResult
+    │   ├── floor.rs        Floor (one sparse map), Tile, TilePos (Component), DoorColor, ItemKind
+    │   ├── tower.rs        run-local floor maps and validated, directed stair links
+    │   ├── action.rs       step_player(tower, stats, location, dir) -> ActionResult
     │   └── mod.rs          GamePlugin, GameSetup SystemSet, Player marker, StatusMessage resource
     ├── input.rs            InputPlugin, MoveIntent message, keyboard system
     └── render/             Bevy 2D rendering layer (the only Bevy-coupled code besides input + plugins)
@@ -70,19 +77,19 @@ rust/
 ### Architectural conventions
 
 - **Three plugins compose the App**: `GamePlugin` (state + logic), `InputPlugin` (keyboard → `MoveIntent`), `RenderPlugin` (sprites + HUD + state transitions). `main.rs` only wires them in.
-- **Player is an entity** with a `Player` marker, `PlayerStats`, and `TilePos` components. Game systems query for it via `Single<(&mut TilePos, &mut PlayerStats), With<Player>>`. There is exactly one Player entity at a time.
-- **The floor map is a `Resource`** (`HashMap<TilePos, Tile>`), not a swarm of tile entities — gives O(1) tile lookup for action dispatch. Tile entities exist only at the render layer (one `Sprite` per tile, despawned when the corresponding map entry is removed).
-- **`AppState` (a Bevy `States` enum)** drives the game-flow state machine. The turn handler runs only `.run_if(in_state(AppState::Playing))`; `OnEnter(FloorCleared)` and `OnEnter(GameOver)` set the status text.
+- **Player is an entity** with a `Player` marker, `PlayerStats`, and `TilePos` components. It survives floor changes; its position snaps to the authored landing. There is exactly one Player entity at a time.
+- **The tower is a run-local resource** with one sparse tile map per enabled floor. `CurrentFloor` selects the active one. The renderer replaces the tile layer on a floor change; an ordinary pickup, door or fight removes only its own sprite.
+- **`AppState` (a Bevy `States` enum)** drives the game-flow state machine. The turn handler runs only `.run_if(in_state(AppState::Playing))`; stairs keep the game in `Playing` while `OnEnter(GameOver)` announces the end.
 - **`StatusMessage`** is a separate `Resource` for the UI banner — UI concerns don't leak into the game state.
 - **Pure-Rust action layer**: `game::action::step_player` takes plain `&mut` references and returns an `ActionResult` enum; the Bevy system in `game/mod.rs` is the only place that wires it to ECS. Combat tests call it without spinning up an `App`.
 - **Buffered input**: `MoveIntent` is a Bevy `Message`, written by the keyboard system and read by the turn handler. Observer-triggered `Event`s are a separate API.
-- **Asset loading**: data files (`map.json`, `enemy_stats.json`, `sprite_atlas.json`) are `include_str!`-ed into the binary at compile time. Sprite PNGs in `assets/sprites/` are loaded at runtime via Bevy's `AssetServer`. Switch the data files to `AssetServer` only when hot-reload becomes worthwhile.
-- **Sprite atlas**: 32px source art is rendered at `TILE_PX = 64` (2× integer scale) with `ImagePlugin::default_nearest()` for crisp pixel-art. The `SpriteCatalog` resource is built in a Startup system before `spawn_camera_and_tiles` / `outfit_player`; both use `RenderSetup` SystemSet ordering to depend on it. Spritesheets are 4×4 grids of 32×32 frames (with `Environment-Stairs-Up.png` as a 1×1 exception); per-sheet grid dimensions live in `sprite_atlas.json`.
+- **Asset loading**: data files (`map.json`, `floor_links.json`, `enemy_stats.json`, `sprite_atlas.json`) are `include_str!`-ed into the binary at compile time. Sprite PNGs in `assets/sprites/` are loaded at runtime via Bevy's `AssetServer`. Switch the data files to `AssetServer` only when hot-reload becomes worthwhile.
+- **Sprite atlas**: 32px source art is rendered at `TILE_PX = 64` (2× integer scale) with `ImagePlugin::default_nearest()` for crisp pixel-art. The `SpriteCatalog` resource is built in a Startup system before the player is outfitted and the active tiles are rendered. Spritesheets are 4×4 grids of 32×32 frames (with `Environment-Stairs-Up.png` as a 1×1 exception); per-sheet grid dimensions live in `sprite_atlas.json`.
 - **Animations**: each atlas entry declares `frames: [[col, row], ...]` and `fps`. Monsters get a `SpriteAnimation` component at spawn that cycles their idle bobbing frames forever. The Player has a separate `player_walk` atlas entry; its frames are attached only during movement. `TileTransition` lerps the Player's `Transform` between tiles over `PLAYER_WALK_DURATION`, while `SpriteAnimation` cycles the walk frames. Both components are removed when the slide completes and the Player snaps back to its idle frame. Game logic stays instantaneous (`TilePos` snaps); the visual layer plays catch-up.
 
-### Floor-1 enemy stats
+### Enabling another stair
 
-`game::stats::floor1_enemy_stats` is a hand-written table for the six monster IDs that appear on floor 1. `properties.json` only carries names/info/icons — numerical stats are not in it. Future floors will need their stat tables added similarly (or a single data file grown to include stats).
+`assets/data/floor_links.json` opts floors in explicitly. Each link identifies an exact source stair by floor and tile, and a destination floor. Omitting `landing` uses that floor's player marker; an explicit `[col, row]` overrides it. For the descent from 2 to 1, the chosen landing is the free tile `[1, 10]` beside the stair. The loader rejects links from non-stairs or into occupied/off-board landings, and refuses unknown placements on enabled floors rather than turning them into empty ground. Stairs without a link stay visible but refuse travel.
 
 ### Coordinate system
 
@@ -106,7 +113,7 @@ Concrete defaults this project commits to:
 
 - **Add artwork for tiles not yet in the atlas.** Floor 1 entities have real sprites (`rust/assets/sprites/`, mapped via `assets/data/sprite_atlas.json`). `render::tiles::tile_atlas_key` returns `None` for tiles we don't have keys for yet (blue/red doors/keys, NPCs). Those fall back to colored squares via `fallback_color_sprite`. When new floors need them, add the catalog entry + atlas key.
 - **Polish the HUD to match the screenshot reference.** Current HUD is a top-anchored row; the reference has left/right side panels (Tower / HP / ATK / DEF / GOLD on the left; weapon / shield / character portrait on the right).
-- **Multi-floor progression.** `FLOOR_TO_PLAY` is hard-coded to 1; stairs end the run. Adding floor 2+ needs an `OnEnter(AppState::FloorCleared)` handler that swaps the `Floor` resource for the next floor's tile set and repositions the Player.
+- **Further floor progression.** Implement floor 2's NPC and iron-door events, then validate floor 3's content and add its connections. Map placements for later floors alone do not make those floors playable.
 - **Implement the unhandled item kinds.** `ItemKind::Unimplemented` covers items whose effect we haven't wired up (e.g. the teleport scepter). When floor coverage demands them, expand `ItemKind` and `apply_item`.
 - **Asset hot-reload.** Floor and property JSON are baked in via `include_str!`. Migrate to `AssetServer` once edit-and-see-the-change becomes worthwhile (no rebuild needed; Bevy can watch the file and re-trigger the load system).
 - **Cyan / magic doors.** Floor 1 only uses yellow doors, but `properties.json` defines magic doors that open after defeating specific enemies. Needs a per-floor "guard list → door entity" wiring once we get to floors that have them.

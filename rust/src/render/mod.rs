@@ -6,7 +6,7 @@ pub mod tiles;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::game::GameSetup;
+use crate::game::{CurrentFloor, GameSetup, GameTurn};
 
 /// Side length of one rendered tile in pixels. Source spritesheets are 32 px;
 /// 64 keeps the scaling at an integer multiple (2×) for crisp pixel art when
@@ -29,7 +29,7 @@ impl Plugin for RenderPlugin {
                 sprite_catalog::load_sprite_catalog
                     .in_set(RenderSetup)
                     .after(GameSetup),
-                tiles::spawn_camera_and_tiles.after(RenderSetup),
+                tiles::spawn_board,
                 tiles::outfit_player.after(RenderSetup),
                 hud::spawn_hud,
             ),
@@ -37,15 +37,19 @@ impl Plugin for RenderPlugin {
         .add_systems(
             Update,
             (
-                tiles::despawn_cleared_tiles,
-                animation::start_player_walk,
-                animation::tick_player_walk.after(animation::start_player_walk),
+                tiles::sync_floor_tiles,
+                (
+                    animation::snap_player.run_if(resource_changed::<CurrentFloor>),
+                    animation::start_player_walk.run_if(not(resource_changed::<CurrentFloor>)),
+                )
+                    .before(animation::tick_player_walk),
+                animation::tick_player_walk,
                 animation::animate_sprites.after(animation::tick_player_walk),
                 hud::sync_stats,
                 hud::sync_status,
-            ),
+            )
+                .after(GameTurn),
         )
-        .add_systems(OnEnter(AppState::FloorCleared), hud::announce_floor_cleared)
         .add_systems(OnEnter(AppState::GameOver), hud::announce_game_over);
     }
 }

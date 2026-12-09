@@ -74,17 +74,33 @@ pub struct EnemyTile {
     pub stats: EnemyStats,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stair {
+    Up,
+    Down,
+}
+
+/// Solid placeholders until the corresponding floor events are implemented.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Blocker {
+    IronDoor,
+    Thief,
+    OldMan,
+    Merchant,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Tile {
     Wall,
     Door(DoorColor),
-    StairsUp,
+    Stairs(Stair),
+    Blocker(Blocker),
     Item(ItemKind),
     Enemy(EnemyTile),
 }
 
 /// Sparse tile map for one floor — empty positions are walkable open ground.
-#[derive(Default, Resource)]
+#[derive(Default)]
 pub struct Floor {
     tiles: HashMap<TilePos, Tile>,
 }

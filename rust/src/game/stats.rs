@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-#[derive(Clone, Copy, Component, Debug)]
+#[derive(Clone, Copy, Component, Debug, Eq, PartialEq)]
 pub struct PlayerStats {
     pub health: i32,
     pub attack: i32,

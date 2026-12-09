@@ -1,0 +1,207 @@
+use super::*;
+use crate::game::{ActionResult, Direction, PlayerStats, step_player};
+use Direction::{Down, Left, Right, Up};
+
+struct Run {
+    tower: Tower,
+    hero: Location,
+    stats: PlayerStats,
+}
+
+impl Run {
+    fn new() -> Self {
+        let tower = Tower::bundled().unwrap();
+        Self {
+            hero: tower.start,
+            stats: PlayerStats::default(),
+            tower,
+        }
+    }
+
+    fn step(&mut self, dir: Direction) -> ActionResult {
+        step_player(&mut self.tower, &mut self.stats, &mut self.hero, dir)
+    }
+
+    fn walk(&mut self, dir: Direction, count: usize) {
+        for _ in 0..count {
+            self.step(dir);
+        }
+    }
+}
+
+fn loc(floor: i32, col: i32, row: i32) -> Location {
+    Location {
+        floor,
+        at: TilePos::new(col, row),
+    }
+}
+
+#[test]
+fn authored_route_returns_to_a_cleared_first_floor_without_resetting_the_hero() {
+    let mut run = Run::new();
+    assert_eq!(run.hero, loc(1, 5, 0));
+    run.step(Up);
+    assert!(matches!(
+        run.step(Left),
+        ActionResult::PickedUp {
+            item: ItemKind::YellowKey,
+            ..
+        }
+    ));
+    assert_eq!(run.stats.yellow_keys, 1);
+    run.step(Right);
+    assert!(matches!(
+        run.step(Up),
+        ActionResult::OpenedDoor {
+            color: DoorColor::Yellow,
+            ..
+        }
+    ));
+    assert_eq!(run.stats.yellow_keys, 0);
+    run.step(Up);
+    run.walk(Right, 5);
+    run.walk(Up, 7);
+    run.walk(Left, 9);
+    let earned = run.stats;
+    assert_eq!(earned.gold, 4);
+
+    assert!(matches!(run.step(Left), ActionResult::ChangedFloor { .. }));
+    assert_eq!(run.hero, loc(2, 0, 9));
+    assert_eq!(run.stats, earned);
+    run.walk(Down, 8);
+    assert!(matches!(
+        run.step(Down),
+        ActionResult::UnlinkedStair { stair: Stair::Up }
+    ));
+    assert_eq!(run.hero, loc(2, 0, 1));
+    assert_eq!(run.stats, earned);
+    run.walk(Up, 9);
+    assert_eq!(run.hero, loc(1, 1, 10));
+    for at in [TilePos::new(4, 1), TilePos::new(5, 2), TilePos::new(2, 10)] {
+        assert!(run.tower.floor(1).get(at).is_none(), "respawned at {at:?}");
+    }
+    assert!(matches!(run.step(Right), ActionResult::Moved { .. }));
+    assert_eq!(run.stats, earned);
+}
+
+#[test]
+fn an_upper_floor_pickup_stays_consumed_on_the_next_ascent() {
+    let mut run = Run::new();
+    run.hero = loc(1, 1, 10);
+    // Test fixture in the accessible corridor; shipping F2 pickups remain behind gates.
+    let at = TilePos::new(0, 8);
+    run.tower
+        .floors
+        .get_mut(&2)
+        .unwrap()
+        .set(at, Tile::Item(ItemKind::Potion(7)));
+    run.step(Left);
+    assert!(matches!(
+        run.step(Down),
+        ActionResult::PickedUp {
+            item: ItemKind::Potion(7),
+            ..
+        }
+    ));
+    run.walk(Up, 2);
+    assert_eq!(run.hero, loc(1, 1, 10));
+    run.step(Left);
+    assert!(matches!(run.step(Down), ActionResult::Moved { .. }));
+    assert_eq!(run.stats.health, PlayerStats::default().health + 7);
+}
+
+#[test]
+fn upper_floor_preserves_named_blockers_guard_stats_and_key_rules() {
+    let mut run = Run::new();
+    let floor = run.tower.floor(2);
+    assert_eq!(
+        floor
+            .iter()
+            .filter(|(_, tile)| matches!(tile, Tile::Wall))
+            .count(),
+        39
+    );
+    assert_eq!(
+        floor
+            .iter()
+            .filter(|(_, tile)| matches!(tile, Tile::Blocker(Blocker::IronDoor)))
+            .count(),
+        6
+    );
+    assert_eq!(
+        floor
+            .iter()
+            .filter(|(_, tile)| matches!(tile, Tile::Enemy(EnemyTile { id: 21, .. })))
+            .count(),
+        2
+    );
+    assert_eq!(
+        floor
+            .iter()
+            .filter(|(_, tile)| matches!(tile, Tile::Item(ItemKind::Potion(500))))
+            .count(),
+        3
+    );
+    assert_eq!(
+        floor
+            .iter()
+            .filter(|(_, tile)| matches!(tile, Tile::Item(ItemKind::YellowKey)))
+            .count(),
+        3
+    );
+    let initial = run.stats;
+    for (at, blocker) in [
+        (TilePos::new(8, 6), Blocker::IronDoor),
+        (TilePos::new(2, 4), Blocker::Thief),
+        (TilePos::new(10, 7), Blocker::OldMan),
+        (TilePos::new(10, 4), Blocker::Merchant),
+    ] {
+        let before = loc(2, at.col - 1, at.row);
+        run.hero = before;
+        assert!(matches!(run.step(Right), ActionResult::BlockedBy { blocker: b } if b == blocker));
+        assert_eq!(run.hero, before);
+    }
+    run.hero = loc(2, 1, 10);
+    assert!(matches!(
+        run.step(Right),
+        ActionResult::LockedDoor {
+            color: DoorColor::Blue
+        }
+    ));
+    assert_eq!(run.hero, loc(2, 1, 10));
+    run.hero = loc(2, 4, 9);
+    assert!(matches!(
+        run.step(Right),
+        ActionResult::Fought {
+            outcome: crate::game::CombatOutcome::Impossible,
+            ..
+        }
+    ));
+    assert_eq!(run.hero, loc(2, 4, 9));
+    assert_eq!(run.stats, initial);
+}
+
+#[test]
+fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
+    let map = data::load_map(include_str!("../../../assets/data/map.json")).unwrap();
+    let stats =
+        data::load_enemy_stats(include_str!("../../../assets/data/enemy_stats.json")).unwrap();
+    for (at, to, landing) in [
+        ([5, 0], 2, None),            // source is not a stair
+        ([0, 10], 3, None),           // no supported destination floor
+        ([0, 10], 2, Some([2, 10])),  // blue door
+        ([0, 10], 2, Some([11, 10])), // off board
+    ] {
+        let links = FloorLinks {
+            start_floor: 1,
+            floors: vec![1, 2],
+            stairs: vec![Link {
+                floor: 1,
+                at,
+                to,
+                landing,
+            }],
+        };
+        assert!(Tower::load(links, &map, &stats).is_err());
+    }
+}
