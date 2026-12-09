@@ -41,10 +41,7 @@ const PLAYER_WALK_DURATION: f32 = 0.18;
 
 /// Tick `SpriteAnimation` timers and update each sprite's atlas index. Does
 /// not touch `TextureAtlas::layout` — only the frame index changes.
-pub fn animate_sprites(
-    time: Res<Time>,
-    mut q: Query<(&mut SpriteAnimation, &mut Sprite)>,
-) {
+pub fn animate_sprites(time: Res<Time>, mut q: Query<(&mut SpriteAnimation, &mut Sprite)>) {
     let dt = time.delta_secs();
     for (mut anim, mut sprite) in &mut q {
         if anim.frame_indices.len() <= 1 || !anim.seconds_per_frame.is_finite() {
@@ -88,7 +85,9 @@ pub fn start_player_walk(
     });
     if existing.is_none() {
         if let Some((frames, fps)) = catalog.animation("player_walk") {
-            commands.entity(entity).insert(SpriteAnimation::new(frames, fps));
+            commands
+                .entity(entity)
+                .insert(SpriteAnimation::new(frames, fps));
         }
     }
 }

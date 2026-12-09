@@ -83,7 +83,10 @@ pub fn load_sprite_catalog(
     let mut entries = HashMap::new();
     for (key, entry) in atlas.entries {
         let Some(s) = sheets.get(&entry.sheet) else {
-            warn!("sprite_atlas: entry {key:?} references unknown sheet {:?}", entry.sheet);
+            warn!(
+                "sprite_atlas: entry {key:?} references unknown sheet {:?}",
+                entry.sheet
+            );
             continue;
         };
         let frame_indices = entry

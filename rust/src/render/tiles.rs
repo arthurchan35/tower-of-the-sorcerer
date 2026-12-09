@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
-use crate::game::{DoorColor, Floor, ItemKind, Player, Tile, TilePos, GRID_SIZE};
+use crate::game::{DoorColor, Floor, GRID_SIZE, ItemKind, Player, Tile, TilePos};
 
-use super::{animation::SpriteAnimation, sprite_catalog::SpriteCatalog, TILE_PX};
+use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
 
 /// Marker component for the per-tile sprites spawned at the start of a floor.
 /// Lets `despawn_cleared_tiles` filter positively instead of relying on
@@ -156,4 +156,3 @@ pub fn despawn_cleared_tiles(
         }
     }
 }
-

@@ -48,9 +48,17 @@ mod tests {
         //   hits_to_kill = ceil(35 / 99) = 1
         //   hp_lost = enemy_dmg * (hits_to_kill - 1) = 0
         let p = PlayerStats::default();
-        let e = EnemyStats { health: 35, attack: 18, defense: 1, gold: 1 };
+        let e = EnemyStats {
+            health: 35,
+            attack: 18,
+            defense: 1,
+            gold: 1,
+        };
         match resolve_combat(&p, &e) {
-            CombatOutcome::PlayerWins { gold_gained, hp_lost } => {
+            CombatOutcome::PlayerWins {
+                gold_gained,
+                hp_lost,
+            } => {
                 assert_eq!(gold_gained, 1);
                 assert_eq!(hp_lost, 0);
             }
@@ -60,16 +68,35 @@ mod tests {
 
     #[test]
     fn impossible_when_attack_below_defense() {
-        let p = PlayerStats { attack: 10, defense: 100, ..PlayerStats::default() };
-        let e = EnemyStats { health: 50, attack: 50, defense: 100, gold: 0 };
+        let p = PlayerStats {
+            attack: 10,
+            defense: 100,
+            ..PlayerStats::default()
+        };
+        let e = EnemyStats {
+            health: 50,
+            attack: 50,
+            defense: 100,
+            gold: 0,
+        };
         assert!(matches!(resolve_combat(&p, &e), CombatOutcome::Impossible));
     }
 
     #[test]
     fn lethal_fight_does_not_mutate() {
         // Glass-cannon hero against a strong enemy that requires multiple hits.
-        let p = PlayerStats { health: 10, attack: 20, defense: 0, ..PlayerStats::default() };
-        let e = EnemyStats { health: 100, attack: 50, defense: 5, gold: 999 };
+        let p = PlayerStats {
+            health: 10,
+            attack: 20,
+            defense: 0,
+            ..PlayerStats::default()
+        };
+        let e = EnemyStats {
+            health: 100,
+            attack: 50,
+            defense: 5,
+            gold: 999,
+        };
         let CombatOutcome::PlayerDies { hp_needed } = resolve_combat(&p, &e) else {
             panic!("expected PlayerDies");
         };

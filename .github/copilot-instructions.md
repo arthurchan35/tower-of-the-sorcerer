@@ -16,7 +16,7 @@ This repo is a port of **魔塔 (Magic Tower / Tower of the Sorcerer)** — a tu
 
 The repo is **multi-implementation**. Each top-level directory is a self-contained port; they don't share code:
 
-- `rust/` — the active first implementation (Rust + Bevy 0.18). All Rust review guidance below applies here.
+- `rust/` — the active first implementation (Rust + Bevy). The toolchain and dependency versions live in `rust/rust-toolchain.toml` and `rust/Cargo.toml`.
 - Future siblings (e.g. `godot/`, `python/`, `unity/`) may appear later. **Do not suggest sharing code or types across implementations.** Game *data* (JSON in `assets/data/`) may be reused; source code is not.
 - The game rules in §1 are invariants across every implementation. Flag any divergence.
 
@@ -24,7 +24,7 @@ The repo is **multi-implementation**. Each top-level directory is a self-contain
 
 ### 3.1 Best practice for the active stack
 
-The standing rule for this project is: **always follow current Rust idioms, current Bevy idioms, and standard turn-based-RPG game-design patterns**. Don't approve patterns copied from older Bevy versions or unrelated engines without checking they match the active major version (currently Bevy 0.18). When two patterns are reasonable, prefer the more idiomatic one and call out the trade-off in the review.
+The standing rule for this project is: **always follow current Rust idioms, current Bevy idioms, and standard turn-based-RPG game-design patterns**. Check patterns from tutorials against the Bevy version in the crate manifest. When two patterns are reasonable, prefer the more idiomatic one and call out the trade-off in the review.
 
 For Rust + Bevy specifically:
 - **ECS-native where it earns its keep.** Entities + components for things with many instances or that change over time (Player, sprites, enemies). `Resource` for static or singleton state (the floor map, lookup tables, status banner).
@@ -32,7 +32,7 @@ For Rust + Bevy specifically:
 - **`States` for game flow**, never ad-hoc `bool` flags. `.run_if(in_state(...))` for gating, `OnEnter`/`OnExit` for transitions.
 - **Pure-Rust core.** Combat, action dispatch, and other game logic take plain `&mut` references and return enums. Bevy types appear only at the boundary system. Tests run without spinning up an `App`.
 - **Data-driven numbers.** Stats, drop tables, item amounts live in `rust/assets/data/*.json`. Hand-coded stat tables in Rust source are a regression — flag them.
-- **Bevy 0.18 events were renamed to messages.** Use `Message` / `MessageReader` / `MessageWriter` / `add_message`. The older `Event` / `EventReader` / `add_event` names still exist for observer-style events but are not the right tool for buffered system-to-system signaling here.
+- **Use buffered messages for turn input.** `Message` / `MessageReader` / `MessageWriter` / `add_message` queue data between systems. Observer-triggered `Event`s are a separate mechanism.
 
 ### 3.2 Correctness and ECS hazards to watch for
 

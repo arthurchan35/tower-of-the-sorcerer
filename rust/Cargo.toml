@@ -4,11 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anyhow = "1.0.102"
-bevy = "0.18.1"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
-serde_repr = "0.1.20"
+anyhow = "1.0.105"
+# The game uses sprites and a text HUD; it does not need a 3D or audio pipeline.
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_repr = "0.1.21"
 
 # Bevy compiles painfully slowly without optimized dependencies even in dev.
 # This makes the *first* build slow but makes incremental builds of our own code fast.
