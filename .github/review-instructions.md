@@ -1,6 +1,6 @@
 # Copilot review instructions — Tower of the Sorcerer / 魔塔
 
-These instructions guide GitHub Copilot when reviewing pull requests in this repository. Read top to bottom; sections are ordered from "must know" to "nice to have".
+Note: please move this file to a different place as it's not only for github copilot. And remove this line once the file is relocated.
 
 ## 1. Project context
 
