@@ -1,5 +1,5 @@
 //! The board is also the journal for this short episode: a live event tile is
-//! consumed or replaced on confirmation. Revisiting a floor cannot replay it.
+//! consumed or replaced on confirmation, unless it is a repeatable offer.
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, ensure};
@@ -27,6 +27,7 @@ pub enum StoryBeat {
     Farewell,
     UpperPassage,
     StoneManHint,
+    FireJarOffer,
     BlueKeyOffer,
     BlueKeyTip,
     Captain(CaptainBeat),
@@ -41,7 +42,7 @@ impl StoryBeat {
     }
 
     pub fn is_offer(self) -> bool {
-        matches!(self, Self::BlueKeyOffer)
+        matches!(self, Self::BlueKeyOffer | Self::FireJarOffer)
     }
 
     pub fn dialogue(self) -> &'static str {
@@ -49,6 +50,9 @@ impl StoryBeat {
             Self::Captain(beat) => beat.dialogue(),
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
+            }
+            Self::FireJarOffer => {
+                "FIRE JAR\nSpend 50 gold for one random gift: health, attack, defense, or gold?"
             }
             Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
             Self::BlueKeyTip => {
@@ -77,6 +81,7 @@ impl StoryBeat {
             Self::Farewell => "The thief leaves. The passage is clear.",
             Self::UpperPassage => "The thief opens the passage to the stairs.",
             Self::StoneManHint => "The old man leaves you to prepare.",
+            Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
             Self::BlueKeyTip => "The merchant takes his leave.",
         }
@@ -167,6 +172,7 @@ impl PrisonBreak {
             StoryBeat::Captain(_)
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
+            | StoryBeat::FireJarOffer
             | StoryBeat::BlueKeyOffer
             | StoryBeat::BlueKeyTip => {
                 unreachable!()
@@ -190,7 +196,7 @@ impl PrisonBreak {
 
 pub(super) struct Confirmation {
     pub changes: Vec<Location>,
-    pub status: &'static str,
+    pub status: String,
 }
 
 /// Confirm the live encounter exactly once. Return changed cells for the view;
@@ -203,13 +209,14 @@ pub(super) fn confirm(
 ) -> Option<Confirmation> {
     let done = |changes| Confirmation {
         changes,
-        status: beat.aftermath(),
+        status: beat.aftermath().into(),
     };
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
+        StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::UpperPassage => tower.passage.thief,
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
@@ -228,11 +235,17 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if beat == StoryBeat::FireJarOffer {
+        return Some(Confirmation {
+            changes: vec![],
+            status: super::fire_jar::purchase(stats),
+        });
+    }
     if beat == StoryBeat::BlueKeyOffer {
         if stats.gold < BLUE_KEY_PRICE {
             return Some(Confirmation {
                 changes: vec![],
-                status: "You need 200 gold for the blue key.",
+                status: "You need 200 gold for the blue key.".into(),
             });
         }
         stats.gold -= BLUE_KEY_PRICE;

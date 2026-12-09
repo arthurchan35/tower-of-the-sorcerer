@@ -76,8 +76,7 @@ fn at_guard_room() -> Run {
     run
 }
 
-#[test]
-fn real_merchant_sale_and_three_guard_reward_survive_each_stage_and_keep_f20_sealed() {
+pub(super) fn after_red_cache() -> Run {
     let mut run = at_guard_room();
     let cache = loc(14, 0, 8);
     assert!(matches!(
@@ -128,6 +127,12 @@ fn real_merchant_sale_and_three_guard_reward_survive_each_stage_and_keep_f20_sea
     ));
     assert_eq!((run.hero, run.stats), (loc(20, 5, 1), before));
     assert_eq!((before.health, before.gold, before.red_keys), (181, 860, 1));
+    run
+}
+
+#[test]
+fn real_merchant_sale_and_three_guard_reward_survive_each_stage_and_keep_f20_sealed() {
+    after_red_cache();
 }
 
 #[test]

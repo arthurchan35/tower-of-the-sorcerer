@@ -9,6 +9,7 @@ use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::*;
+use crate::game::stats::MAX_SAVED_STAT;
 use crate::game::{Direction, GRID_SIZE, PlayerStats, Shield, Weapon, captain::StablePhase};
 
 const SCHEMA: u32 = 1;
@@ -136,18 +137,16 @@ impl Checkpoint {
                     .is_some_and(|f| f.get(self.hero.at).is_none()),
             "hero is not on open ground"
         );
-        // Far above the total available in this content revision and far below
-        // overflow when the combat / pickup arithmetic adds its next modifier.
-        const LIMIT: i32 = 1_000_000;
+        // Reject corrupted counters before combat or pickups use them.
         let s = self.stats;
         ensure!(
-            (1..=LIMIT).contains(&s.health)
-                && (1..=LIMIT).contains(&s.attack)
-                && (0..=LIMIT).contains(&s.defense)
-                && (0..=LIMIT).contains(&s.gold)
+            (1..=MAX_SAVED_STAT).contains(&s.health)
+                && (1..=MAX_SAVED_STAT).contains(&s.attack)
+                && (0..=MAX_SAVED_STAT).contains(&s.defense)
+                && (0..=MAX_SAVED_STAT).contains(&s.gold)
                 && [s.yellow_keys, s.blue_keys, s.red_keys]
                     .into_iter()
-                    .all(|k| k <= LIMIT as u32),
+                    .all(|k| k <= MAX_SAVED_STAT as u32),
             "invalid hero stats"
         );
         Ok(())

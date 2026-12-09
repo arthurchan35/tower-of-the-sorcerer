@@ -254,6 +254,13 @@ fn read_floor(
                 Tile::Blocker(Blocker::OldMan)
             }
             (ResourceKind::Actor, 3..=5 | 32) => Tile::Blocker(Blocker::OldMan),
+            (ResourceKind::Actor, 16) if super::fire_jar::SITE == (Location { floor: id, at }) => {
+                ensure!(
+                    m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
+                    "off-grid Fire Jar"
+                );
+                Tile::Story(StoryBeat::FireJarOffer)
+            }
             (ResourceKind::Actor, 15 | 16) => Tile::Blocker(Blocker::Shop),
             (ResourceKind::Actor, 7..=9 | 11 | 33) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
@@ -318,6 +325,12 @@ fn read_floor(
     }
     if let Some(cell) = layered {
         cell.finish(&mut floor)?;
+    }
+    if id == super::fire_jar::SITE.floor {
+        ensure!(
+            floor.get(super::fire_jar::SITE.at) == Some(&Tile::Story(StoryBeat::FireJarOffer)),
+            "missing Fire Jar"
+        );
     }
     if id == BLUE_KEY_MERCHANT.floor {
         ensure!(

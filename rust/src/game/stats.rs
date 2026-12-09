@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+/// Largest stat or key count representable by the existing checkpoint format.
+pub(super) const MAX_SAVED_STAT: i32 = 1_000_000;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Weapon {

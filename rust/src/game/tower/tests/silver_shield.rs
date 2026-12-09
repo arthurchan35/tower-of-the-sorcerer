@@ -346,7 +346,7 @@ fn only_the_exact_f12_secret_wall_and_merchant_may_share_a_cell_in_either_order(
         );
         assert_eq!(
             board.get([5, 2].into()),
-            Some(&Tile::Blocker(Blocker::Shop))
+            Some(&Tile::Story(StoryBeat::FireJarOffer))
         );
     }
     let merchant = *rows
