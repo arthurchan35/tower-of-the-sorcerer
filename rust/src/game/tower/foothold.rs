@@ -1,7 +1,37 @@
 //! Validate the authored upper-floor markers and restore walkable routes.
 use super::*;
 use crate::game::Direction::{Down, Left, Right, Up};
-use crate::game::{CombatOutcome, GRID_SIZE, PlayerStats};
+use crate::game::{CombatOutcome, GRID_SIZE, LetterWall, PlayerStats};
+
+/// Env19 spells four characters, not scattered breakable walls. Match its
+/// exact authored cells so a missing or displaced stroke cannot change the clue.
+/// Printed rows are north first; tile coordinates start at the south.
+const LETTERS: [&[u8; 11]; 11] = [
+    b"..XXX......",
+    b".X.........",
+    b".X.XX..XXX.",
+    b".X..X..X.X.",
+    b".XXXX..XXX.",
+    b"...........",
+    b".XXXX.XXXX.",
+    b".X..X.X....",
+    b".X..X.XXX..",
+    b".XXXX.X....",
+    b"......X....",
+];
+
+pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
+    Some(
+        match floor {
+            21 => [5, 9],
+            22 => [5, 1],
+            23 => [0, 9],
+            24 => [1, 0],
+            _ => return None,
+        }
+        .into(),
+    )
+}
 
 /// The chamber entrance and encounter markers must match their exact source rows.
 /// Keep the lookup in one place so incomplete or displaced source rows fail.
@@ -17,6 +47,14 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (20, 5, 10) | (21, 5, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (21, 5, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (21, 5, 5) => (Actor, 20, Tile::Story(StoryBeat::ArchmageHint)),
+        (22, 5, 5) | (23, 10, 10) | (24, 1, 1) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (22, 5, 0) | (23, 0, 10) | (24, 0, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (23, 10, 0) => (Actor, 21, Tile::Story(StoryBeat::LetterHint)),
+        (23, x, y) if LETTERS[(GRID_SIZE - 1 - y) as usize][x as usize] == b'X' => {
+            (Environment, 19, Tile::LetterWall(LetterWall::Hidden))
+        }
+        (24, 5, 3) => (Environment, 3, Tile::Blocker(Blocker::SealedRedGate)),
+        (24, 5, 10) => (Environment, 37, Tile::Blocker(Blocker::DormantPortal)),
         _ => return None,
     })
 }
@@ -30,7 +68,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             );
         }
     }
-    if matches!(id, 19..=21) {
+    if matches!(id, 19..=24) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);
@@ -60,6 +98,7 @@ pub(super) fn reachable(
     tower: &Tower,
     hero: Location,
     stats: &PlayerStats,
+    max_floor: i32,
 ) -> Result<HashSet<Location>> {
     let west_approaches = [[3, 10], [0, 8]];
     ensure!(
@@ -74,7 +113,7 @@ pub(super) fn reachable(
             at: [0, 10].into(),
         })
         .context("missing floor 19 entry")?;
-    let mut reachable = reachable_from(tower, enter);
+    let mut reachable = reachable_from(tower, enter, max_floor);
     if !tower.vampire.dormant() {
         ensure!(
             reachable.contains(&vampire::MOUTH) && stats.attack > tower.vampire_enemy.stats.defense,
@@ -92,19 +131,19 @@ pub(super) fn reachable(
                 "invalid hero trapped with Vampire"
             );
             // The south door closed behind the hero, cutting off the outer region.
-            reachable.extend(reachable_from(tower, vampire::TRIGGER));
+            reachable.extend(reachable_from(tower, vampire::TRIGGER, max_floor));
         }
         vampire::Phase::Complete => {
             // A newly spawned potion may block the southern entrance. Only the
             // defeated boss's cell is a guaranteed origin inside the new board.
-            reachable.extend(reachable_from(tower, vampire::BOSS));
+            reachable.extend(reachable_from(tower, vampire::BOSS, max_floor));
         }
         _ => {}
     }
     Ok(reachable)
 }
 
-fn reachable_from(tower: &Tower, enter: Location) -> HashSet<Location> {
+fn reachable_from(tower: &Tower, enter: Location, max_floor: i32) -> HashSet<Location> {
     let mut visited = HashSet::from([enter]);
     let mut pending = vec![enter];
     while let Some(site) = pending.pop() {
@@ -117,7 +156,7 @@ fn reachable_from(tower: &Tower, enter: Location) -> HashSet<Location> {
             let to = match tower.floor(site.floor).get(at) {
                 None => next,
                 Some(Tile::Stairs(_)) => match tower.landing(next) {
-                    Some(to) if matches!(to.floor, 19..=21) => to,
+                    Some(to) if (19..=max_floor).contains(&to.floor) => to,
                     _ => continue,
                 },
                 _ => continue,

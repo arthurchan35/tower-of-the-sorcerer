@@ -131,11 +131,22 @@ pub enum Blocker {
     SacredSword,
     GiantOctopus,
     DormantBat,
+    SealedRedGate,
+    DormantPortal,
+}
+
+/// An invisible wall is already solid. Revealing it draws masonry in the same
+/// cell, unlike a secret door that disappears to open a passage.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LetterWall {
+    Hidden,
+    Revealed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tile {
     Wall,
+    LetterWall(LetterWall),
     Lava,
     SecretDoor,
     ConcealedItem(ItemKind),
@@ -150,11 +161,16 @@ pub enum Tile {
 impl Tile {
     pub(crate) fn can_phase_through(&self) -> bool {
         match self {
-            // These deferred encounters still represent an item and a monster, not terrain.
-            Self::Blocker(Blocker::SacredSword | Blocker::GiantOctopus | Blocker::DormantBat) => {
-                false
-            }
+            // Deferred items, monsters and story gates are not ordinary terrain.
+            Self::Blocker(
+                Blocker::SacredSword
+                | Blocker::GiantOctopus
+                | Blocker::DormantBat
+                | Blocker::SealedRedGate
+                | Blocker::DormantPortal,
+            ) => false,
             Self::Wall
+            | Self::LetterWall(_)
             | Self::SecretDoor
             | Self::ConcealedItem(_)
             | Self::Door(_)

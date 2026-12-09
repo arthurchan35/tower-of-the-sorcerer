@@ -15,7 +15,8 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 pub use action::{ActionResult, TurnRules, step_player};
 pub use combat::{CombatOutcome, resolve_combat};
 pub use floor::{
-    Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Stair, Tile, TilePos,
+    Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, LetterWall, Stair, Tile,
+    TilePos,
 };
 pub use stats::{PlayerStats, Shield, Weapon};
 pub use tower::{Location, Tower};
@@ -132,6 +133,7 @@ fn advance_turn(
         match result {
             ActionResult::OpenedDoor { at, .. }
             | ActionResult::RevealedPassage { at }
+            | ActionResult::RevealedWall { at }
             | ActionResult::PickedUp { at, .. } => {
                 feedback.changed.write(TileChanged(Location {
                     floor: location.floor,
@@ -201,6 +203,7 @@ fn describe(result: &ActionResult) -> String {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
         }
         ActionResult::LockedDoor { color } => format!("Need a {color:?} key."),
+        ActionResult::RevealedWall { .. } => "A hidden wall appears where you touched it.".into(),
         ActionResult::RevealedPassage { .. } => "A loose section of wall opens.".into(),
         ActionResult::PickedUp {
             item: ItemKind::Weapon { kind, .. },
@@ -236,6 +239,8 @@ fn describe(result: &ActionResult) -> String {
             Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater => {
                 "The wall is solid."
             }
+            Blocker::SealedRedGate => "This red gate is sealed; no key was spent.",
+            Blocker::DormantPortal => "Nothing happens here yet.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",
             Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",

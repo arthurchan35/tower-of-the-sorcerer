@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::game::story::StoryBeat;
 
 use crate::game::{
-    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Shield, Stair, Tile,
+    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, LetterWall, Player, Shield, Stair, Tile,
     TileChanged, TilePos, Tower, Weapon,
 };
 
@@ -89,6 +89,14 @@ pub fn sync_floor_tiles(
 }
 
 fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, tile: &Tile) {
+    // Concealed letters and the dormant floor event have no scenery in this slice.
+    // In particular an unrevealed letter looks exactly like empty ground.
+    if matches!(
+        tile,
+        Tile::LetterWall(LetterWall::Hidden) | Tile::Blocker(Blocker::DormantPortal)
+    ) {
+        return;
+    }
     let key = tile_atlas_key(tile);
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
@@ -158,6 +166,7 @@ pub fn outfit_player(
 fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
         Tile::Wall
+        | Tile::LetterWall(LetterWall::Revealed)
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
         | Tile::Blocker(
@@ -165,9 +174,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
-        Tile::Door(DoorColor::Red) => "door_red",
+        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedRedGate) => "door_red",
         Tile::Stairs(_) => "stairs_up",
-        Tile::Lava => return None,
+        Tile::Lava | Tile::LetterWall(LetterWall::Hidden) => return None,
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::MagicDoor) => "door_magic",
@@ -210,6 +219,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
 fn fallback_color_sprite(tile: &Tile) -> Sprite {
     let color = match tile {
         Tile::Wall
+        | Tile::LetterWall(LetterWall::Revealed)
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
         | Tile::Blocker(
@@ -217,8 +227,11 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         ) => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
-        Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
+        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedRedGate) => {
+            Color::srgb(0.85, 0.25, 0.25)
+        }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
+        Tile::LetterWall(LetterWall::Hidden) | Tile::Blocker(Blocker::DormantPortal) => Color::NONE,
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::GiantOctopus) => Color::srgb(0.76, 0.23, 0.49),
@@ -235,7 +248,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.46, 0.30, 0.53)
         }
         Tile::Blocker(Blocker::OldMan)
-        | Tile::Story(StoryBeat::StoneManHint | StoryBeat::ArchmageHint) => {
+        | Tile::Story(StoryBeat::StoneManHint | StoryBeat::ArchmageHint | StoryBeat::LetterHint) => {
             Color::srgb(0.73, 0.64, 0.46)
         }
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),

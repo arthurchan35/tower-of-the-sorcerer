@@ -268,3 +268,5 @@ mod fire_jar;
 mod red_cache;
 
 mod vampire_chapter;
+
+mod upper_corridors;

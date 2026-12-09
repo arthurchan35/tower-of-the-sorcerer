@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::game::stats::MAX_SAVED_STAT;
-use crate::game::{Direction, GRID_SIZE, PlayerStats, Shield, Weapon, captain::StablePhase};
+use crate::game::{
+    Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
+};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -22,7 +24,8 @@ const SUPPLIES: &str = "tower-f01-f18-v1";
 const FOOTHOLD: &str = "tower-f01-f20-v1";
 const CROSS: &str = "tower-f01-f20-v2";
 const MARKET: &str = "tower-f01-f20-v3";
-pub(super) const CONTENT: &str = "tower-f01-f21-v1";
+const VAMPIRE: &str = "tower-f01-f21-v1";
+pub(super) const CONTENT: &str = "tower-f01-f24-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,6 +66,7 @@ enum Cell {
     RedKey,
     MerchantTip,
     Cross,
+    RevealedWall,
 }
 
 impl Cell {
@@ -82,6 +86,7 @@ impl Cell {
             Some(Tile::Item(ItemKind::RedKey)) => Self::RedKey,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
+            Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
             _ => return None,
         })
     }
@@ -171,7 +176,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 21,
+            CONTENT => 24,
+            VAMPIRE => 21,
             MARKET | CROSS | FOOTHOLD => 20,
             SUPPLIES => 18,
             SWORD => 17,
@@ -181,7 +187,7 @@ impl Checkpoint {
             _ => bail!("incompatible tower content"),
         };
         let pre_shield = self.content == PRE_SHIELD;
-        let supports_vampire = self.content == CONTENT;
+        let supports_vampire = max_floor >= 21;
         ensure!(
             supports_vampire || self.vampire.is_none(),
             "Vampire chamber was sealed in this revision"
@@ -332,6 +338,14 @@ impl Checkpoint {
                 }
                 continue;
             }
+            if expected == Some(&Tile::LetterWall(LetterWall::Hidden)) {
+                ensure!(
+                    changes.get(&site) == Some(&Cell::RevealedWall),
+                    "hidden letters may only become solid walls"
+                );
+                staged.set(site, Tile::LetterWall(LetterWall::Revealed));
+                continue;
+            }
             let removable = match expected {
                 Some(Tile::Enemy(e)) => {
                     // Attack only increases after chapter one. A Cross doesn't
@@ -358,8 +372,11 @@ impl Checkpoint {
                     sword_collected = true;
                     sword_reachable
                 }
-                // The guide leaves only from his authored cell, after contact from the
-                // west stair alcove. At least one of its two entrances must be open.
+                // A guide can leave only from his authored cell. The upper guides
+                // require the Vampire victory; F18 needs an open approach instead.
+                Some(Tile::Story(StoryBeat::LetterHint)) => {
+                    phase == vampire::Phase::Complete && site == LETTER_GUIDE
+                }
                 Some(Tile::Story(StoryBeat::ArchmageHint)) => {
                     phase == vampire::Phase::Complete && site == vampire::HINT
                 }
@@ -416,7 +433,7 @@ impl Checkpoint {
                     "unfunded Vampire chapter"
                 );
             }
-            let reachable = foothold::reachable(&staged, self.hero, &self.stats)?;
+            let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
             ensure!(
                 (self.hero.floor < 19 || reachable.contains(&self.hero))
                     && changes
@@ -427,9 +444,9 @@ impl Checkpoint {
                                 // These cells were projected and checked individually
                                 // above. Live bosses, seals and prizes aren't standable.
                                 true
-                            } else if *cell == Cell::Cross {
-                                // A revealed but uncollected item is NOT passable; revealing it
-                                // required standing next to it, not standing on it.
+                            } else if matches!(cell, Cell::Cross | Cell::RevealedWall) {
+                                // Contact reveals these without entering the cell. An uncollected
+                                // Cross and a visible letter wall both remain non-walkable.
                                 [
                                     Direction::Up,
                                     Direction::Down,
