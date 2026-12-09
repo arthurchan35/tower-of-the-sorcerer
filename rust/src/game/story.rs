@@ -27,6 +27,9 @@ pub enum StoryBeat {
     Farewell,
     UpperPassage,
     StoneManHint,
+    VampireIntro,
+    VampireVictory,
+    ArchmageHint,
     FireJarOffer,
     BlueKeyOffer,
     BlueKeyTip,
@@ -37,7 +40,9 @@ impl StoryBeat {
     pub fn enters_tile(self) -> bool {
         matches!(
             self,
-            Self::Ambush | Self::Captain(CaptainBeat::Muster | CaptainBeat::Outro)
+            Self::Ambush
+                | Self::VampireIntro
+                | Self::Captain(CaptainBeat::Muster | CaptainBeat::Outro)
         )
     }
 
@@ -48,6 +53,15 @@ impl StoryBeat {
     pub fn dialogue(self) -> &'static str {
         match self {
             Self::Captain(beat) => beat.dialogue(),
+            Self::VampireIntro => {
+                "VAMPIRE\nThose wings were mine. Now the doors are shut. Let us see how long you last."
+            }
+            Self::VampireVictory => {
+                "VAMPIRE\nYou have broken my hold on these halls. Take the stairs, then. See what waits above."
+            }
+            Self::ArchmageHint => {
+                "OLD MAN\nThis tower belongs to the Archmage on floor 25. Find stronger equipment before you face him."
+            }
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
             }
@@ -76,6 +90,9 @@ impl StoryBeat {
     pub(super) fn aftermath(self) -> &'static str {
         match self {
             Self::Captain(beat) => beat.aftermath(),
+            Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
+            Self::VampireVictory => "The gates open. The Vampire leaves twelve treasures.",
+            Self::ArchmageHint => "The old man leaves. The path back remains open.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
@@ -170,6 +187,9 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::VampireIntro
+            | StoryBeat::VampireVictory
+            | StoryBeat::ArchmageHint
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
             | StoryBeat::FireJarOffer
@@ -216,6 +236,10 @@ pub(super) fn confirm(
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
+        StoryBeat::VampireIntro | StoryBeat::VampireVictory => {
+            return super::vampire::confirm(tower, *hero, beat).map(done);
+        }
+        StoryBeat::ArchmageHint => super::vampire::HINT,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::UpperPassage => tower.passage.thief,
@@ -254,7 +278,10 @@ pub(super) fn confirm(
         tower.set(site, Tile::Story(StoryBeat::BlueKeyTip));
         return Some(done(vec![site]));
     }
-    if matches!(beat, StoryBeat::StoneManHint | StoryBeat::BlueKeyTip) {
+    if matches!(
+        beat,
+        StoryBeat::StoneManHint | StoryBeat::BlueKeyTip | StoryBeat::ArchmageHint
+    ) {
         tower.clear(site);
         return Some(done(vec![site]));
     }

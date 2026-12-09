@@ -11,6 +11,7 @@ mod layers;
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGates;
 use super::story::{BLUE_KEY_MERCHANT, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
+use super::vampire;
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
@@ -48,6 +49,8 @@ pub struct Tower {
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
+    pub(super) vampire: vampire::Phase,
+    pub(super) vampire_enemy: EnemyTile,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
 }
@@ -141,6 +144,13 @@ impl Tower {
             passage,
             guard_gates,
             captain,
+            vampire: vampire::Phase::Dormant,
+            vampire_enemy: EnemyTile {
+                id: vampire::ENEMY_ID,
+                stats: *stats
+                    .get(&vampire::ENEMY_ID)
+                    .context("missing Vampire stats")?,
+            },
             floors,
             links,
         })
@@ -170,6 +180,9 @@ impl Tower {
         enemy_id: u32,
     ) -> (Option<Location>, Option<StoryBeat>) {
         self.clear(site);
+        if let Some(beat) = vampire::victory(self, site, enemy_id) {
+            return (None, Some(beat));
+        }
         let (captain_door, dialogue) = self.captain.record_victory(site, enemy_id);
         if let Some(door) = captain_door {
             self.clear(door);
@@ -190,6 +203,11 @@ impl Tower {
     }
 
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {
+        if matches!(stair, vampire::EXIT | vampire::RETURN)
+            && self.vampire != vampire::Phase::Complete
+        {
+            return None;
+        }
         self.links
             .get(&stair)
             .copied()
@@ -342,6 +360,12 @@ fn read_floor(
         ensure!(
             floor.get(STONE_MAN_GUIDE.at) == Some(&Tile::Story(StoryBeat::StoneManHint)),
             "missing Stone Man guide"
+        );
+    }
+    if id == 21 {
+        ensure!(
+            start == Some(TilePos::new(5, 9)),
+            "invalid floor 21 landing marker"
         );
     }
     foothold::validate_layout(id, &floor)?;

@@ -49,8 +49,8 @@ fn real_lower_floor_resupply_unlocks_the_outer_gems_and_not_the_boss() {
     let at_entrance = run.stats;
     assert!(matches!(
         run.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::VampireSeal
+        ActionResult::LockedDoor {
+            color: DoorColor::Red
         }
     ));
     assert_eq!((run.hero, run.stats), (loc(20, 5, 1), at_entrance));
@@ -83,14 +83,12 @@ fn return_stair_can_land_between_uncleared_keys_without_requiring_spurious_picku
 }
 
 #[test]
-fn deferred_encounters_refuse_funded_keys_and_do_not_pay_or_consume_anything() {
+fn dormant_roster_and_upper_gate_cannot_be_fought_or_crossed_before_the_chapter() {
     let mut run = Run::new();
     run.stats.red_keys = 1;
     run.stats.blue_keys = 1;
     let initial = run.stats;
     for (at, dir, blocker) in [
-        (loc(20, 5, 1), Up, Blocker::VampireSeal),
-        (loc(20, 4, 3), Right, Blocker::VampireTrigger),
         (loc(20, 5, 7), Up, Blocker::MagicDoor),
         (loc(20, 5, 5), Left, Blocker::DormantBat),
     ] {

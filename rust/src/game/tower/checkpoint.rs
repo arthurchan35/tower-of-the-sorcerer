@@ -21,7 +21,8 @@ const SWORD: &str = "tower-f01-f17-v1";
 const SUPPLIES: &str = "tower-f01-f18-v1";
 const FOOTHOLD: &str = "tower-f01-f20-v1";
 const CROSS: &str = "tower-f01-f20-v2";
-pub(super) const CONTENT: &str = "tower-f01-f20-v3";
+const MARKET: &str = "tower-f01-f20-v3";
+pub(super) const CONTENT: &str = "tower-f01-f21-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,6 +32,8 @@ pub(crate) struct Checkpoint {
     hero: Location,
     stats: PlayerStats,
     captain: StablePhase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vampire: Option<vampire::Phase>,
     cells: Vec<Delta>,
 }
 
@@ -120,8 +123,17 @@ impl Checkpoint {
                 .captain
                 .stable_phase()
                 .context("finish the captain dialogue first")?,
+            vampire: (!tower.vampire.dormant()).then_some(tower.vampire),
             cells,
         };
+        ensure!(
+            !matches!(
+                tower.vampire,
+                vampire::Phase::Intro | vampire::Phase::Victory
+            ),
+            "finish the Vampire dialogue first"
+        );
+        checkpoint.validate_stats()?;
         checkpoint.validate_hero(tower)?;
         Ok(checkpoint)
     }
@@ -137,6 +149,10 @@ impl Checkpoint {
                     .is_some_and(|f| f.get(self.hero.at).is_none()),
             "hero is not on open ground"
         );
+        Ok(())
+    }
+
+    fn validate_stats(&self) -> Result<()> {
         // Reject corrupted counters before combat or pickups use them.
         let s = self.stats;
         ensure!(
@@ -155,7 +171,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | CROSS | FOOTHOLD => 20,
+            CONTENT => 21,
+            MARKET | CROSS | FOOTHOLD => 20,
             SUPPLIES => 18,
             SWORD => 17,
             THIEF => 15,
@@ -164,7 +181,14 @@ impl Checkpoint {
             _ => bail!("incompatible tower content"),
         };
         let pre_shield = self.content == PRE_SHIELD;
-        let supports_market = self.content == CONTENT;
+        let supports_vampire = self.content == CONTENT;
+        ensure!(
+            supports_vampire || self.vampire.is_none(),
+            "Vampire chamber was sealed in this revision"
+        );
+        let phase = self.vampire.unwrap_or_default();
+        self.validate_stats()?;
+        let supports_market = supports_vampire || self.content == MARKET;
         let supports_cross = supports_market || self.content == CROSS;
         let highest_floor = self
             .cells
@@ -237,6 +261,7 @@ impl Checkpoint {
             .captain
             .restore(&mut staged.floors, self.captain, &empty, highest_floor)?;
 
+        vampire::project(&mut staged, phase);
         // Projection produces the maximal board for the requested story phase.
         // A cell must match exactly, or be an ordinary consumed pickup, door or
         // defeated enemy. Even a valid enemy ID cannot be moved to another cell.
@@ -258,6 +283,18 @@ impl Checkpoint {
                 None => expected == baseline.floor(site.floor).get(site.at),
             };
             if matches {
+                continue;
+            }
+            if vampire::owns(site) {
+                // Exact projected boss, formation, trigger and locks are mandatory.
+                // Only a genuine victory creates pickups that may later disappear.
+                ensure!(
+                    phase == vampire::Phase::Complete
+                        && vampire::reward(site.at).is_some()
+                        && empty(site),
+                    "incorrect Vampire chapter cell at {site:?}"
+                );
+                staged.clear(site);
                 continue;
             }
             if site == BLUE_KEY_MERCHANT {
@@ -323,6 +360,9 @@ impl Checkpoint {
                 }
                 // The guide leaves only from his authored cell, after contact from the
                 // west stair alcove. At least one of its two entrances must be open.
+                Some(Tile::Story(StoryBeat::ArchmageHint)) => {
+                    phase == vampire::Phase::Complete && site == vampire::HINT
+                }
                 Some(Tile::Story(StoryBeat::StoneManHint)) => {
                     site == STONE_MAN_GUIDE
                         && [[3, 10], [0, 8]].into_iter().any(|at| {
@@ -353,14 +393,41 @@ impl Checkpoint {
             "Cross possession and its pickup disagree"
         );
         if highest_floor >= 19 {
-            let reachable = foothold::reachable(&staged)?;
+            if !phase.dormant() {
+                // Prove that paying the new door did not mint or duplicate a red
+                // key. Count actual acquired keys and paid doors, not a presumed
+                // route or a permanently hard-coded zero-key inventory.
+                let balance: i32 = board_cells(&baseline)
+                    .map(|s| {
+                        let before = baseline.floor(s.floor).get(s.at);
+                        let after = staged.floor(s.floor).get(s.at);
+                        match before {
+                            Some(
+                                Tile::Item(ItemKind::RedKey)
+                                | Tile::Blocker(Blocker::ConcealedRedKey),
+                            ) if after.is_none() => 1,
+                            Some(Tile::Door(DoorColor::Red)) if before != after => -1,
+                            _ => 0,
+                        }
+                    })
+                    .sum();
+                ensure!(
+                    i64::from(self.stats.red_keys) == i64::from(balance),
+                    "unfunded Vampire chapter"
+                );
+            }
+            let reachable = foothold::reachable(&staged, self.hero, &self.stats)?;
             ensure!(
                 (self.hero.floor < 19 || reachable.contains(&self.hero))
                     && changes
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if *cell == Cell::Cross {
+                            if vampire::owns(*s) && !phase.dormant() {
+                                // These cells were projected and checked individually
+                                // above. Live bosses, seals and prizes aren't standable.
+                                true
+                            } else if *cell == Cell::Cross {
                                 // A revealed but uncollected item is NOT passable; revealing it
                                 // required standing next to it, not standing on it.
                                 [

@@ -69,6 +69,24 @@ fn purchase_with(stats: &mut PlayerStats, roll: impl FnOnce() -> Option<Gift>) -
     }
 }
 
+/// Test-only replay of an observed pair of random samples through the real transaction.
+#[cfg(test)]
+pub(super) fn replay(stats: &mut PlayerStats, category: i32, amount: i32) {
+    let mut draws = [category, amount].into_iter();
+    let result = purchase_with(stats, || {
+        Some(Gift::draw(|range| {
+            let value = draws.next().unwrap();
+            assert!(range.contains(&value));
+            value
+        }))
+    });
+    assert!(
+        result.starts_with("Spent") || result.starts_with("Won"),
+        "{result}"
+    );
+    assert!(draws.next().is_none());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

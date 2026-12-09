@@ -119,19 +119,14 @@ pub(super) fn after_red_cache() -> Run {
     assert!(run.tower.floor(15).get(BLUE_KEY_MERCHANT.at).is_none());
     run.follow("R D2 R D3 R3 D3 R D R2 U7 R2 U3 L5 D3 L D2 R D4 U R U2 L U6 R U L U L4 D6 R9 D R D2 L4 U L D");
     let before = run.stats;
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::VampireSeal
-        }
-    ));
+    assert!(matches!(run.step(Up), ActionResult::VampireRefused { .. }));
     assert_eq!((run.hero, run.stats), (loc(20, 5, 1), before));
     assert_eq!((before.health, before.gold, before.red_keys), (181, 860, 1));
     run
 }
 
 #[test]
-fn real_merchant_sale_and_three_guard_reward_survive_each_stage_and_keep_f20_sealed() {
+fn real_merchant_and_cache_reward_survive_each_stage_and_do_not_unlock_an_unwinnable_boss() {
     after_red_cache();
 }
 
