@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::story::StoryBeat;
 use super::{Blocker, DoorColor, Floor, ItemKind, Location, Stair, Tile, TilePos};
@@ -179,6 +179,18 @@ impl Arena {
     }
 }
 
+/// Victory is modal: its board edits must finish before a checkpoint is valid.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum StablePhase {
+    Dormant,
+    Guards,
+    Challenge,
+    Duel,
+    Outro,
+    Complete,
+}
+
 #[derive(Default)]
 enum Phase {
     #[default]
@@ -297,6 +309,70 @@ impl CaptainChapter {
                     && (board.get(at).is_none() || sources.contains(&at)),
                 "invalid captain reward cell {at:?}"
             );
+        }
+        Ok(())
+    }
+
+    #[cfg(any(test, not(feature = "dev-tools")))]
+    pub(super) fn stable_phase(&self) -> Option<StablePhase> {
+        Some(match self.phase {
+            Phase::Dormant => StablePhase::Dormant,
+            Phase::Guards(_) => StablePhase::Guards,
+            Phase::Challenge => StablePhase::Challenge,
+            Phase::Duel => StablePhase::Duel,
+            Phase::Victory => return None,
+            Phase::Outro => StablePhase::Outro,
+            Phase::Complete => StablePhase::Complete,
+        })
+    }
+
+    /// Project the requested phase on the fresh bundled arena. The checkpoint
+    /// must match this layout; enemy stats and rewards only come from the bundle.
+    pub(super) fn restore(
+        &mut self,
+        floors: &mut HashMap<i32, Floor>,
+        tag: StablePhase,
+        empty: &impl Fn(Location) -> bool,
+        hero: Location,
+    ) -> Result<()> {
+        let a = &self.arena;
+        ensure!(
+            hero.floor != a.landing.floor || tag == StablePhase::Complete,
+            "captain exit is not open"
+        );
+        if tag == StablePhase::Dormant {
+            return Ok(());
+        }
+        let floor = floors.get_mut(&a.floor).context("missing arena")?;
+        for g in a.guards {
+            if tag != StablePhase::Guards || empty(a.loc(g.to)) {
+                floor.remove(g.from);
+            }
+        }
+        let mut changed = Vec::new();
+        self.phase = a.muster(floor, &mut changed).context("invalid muster")?;
+        if tag == StablePhase::Guards {
+            ensure!(
+                matches!(self.phase, Phase::Guards(_)),
+                "guard phase without guards"
+            );
+        } else {
+            self.phase = match tag {
+                StablePhase::Challenge => Phase::Challenge,
+                StablePhase::Duel => Phase::Duel,
+                StablePhase::Outro | StablePhase::Complete => {
+                    floor.remove(a.captain.to);
+                    a.open_exit(floor, &mut changed)
+                        .context("invalid captain rewards")?;
+                    if tag == StablePhase::Complete {
+                        floor.remove(a.outro);
+                        Phase::Complete
+                    } else {
+                        Phase::Outro
+                    }
+                }
+                _ => unreachable!(),
+            };
         }
         Ok(())
     }

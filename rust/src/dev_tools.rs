@@ -21,7 +21,7 @@ impl Plugin for DevToolsPlugin {
             .add_systems(
                 Update,
                 toggle_tools
-                    .before(GameTurn)
+                    .before(crate::game::save_slot::CheckpointInput)
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(

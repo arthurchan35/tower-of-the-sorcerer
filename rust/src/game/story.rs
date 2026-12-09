@@ -109,6 +109,43 @@ impl PrisonBreak {
             at,
         }
     }
+    // Both gameplay and checkpoint staging use the same authored board edits.
+    fn change_board(self, tower: &mut Tower, beat: StoryBeat) -> Vec<Location> {
+        let thief = self.in_prison(self.thief);
+        let wall = self.in_prison(self.tunnel_wall);
+        let exit = self.in_prison(self.thief_exit);
+        match beat {
+            StoryBeat::Ambush => {
+                tower.clear(self.ambush);
+                tower.set(thief, Tile::Story(StoryBeat::Tunnel));
+                vec![self.ambush, thief]
+            }
+            StoryBeat::Tunnel => {
+                tower.clear(thief);
+                tower.clear(wall);
+                tower.set(exit, Tile::Story(StoryBeat::Farewell));
+                vec![thief, wall, exit]
+            }
+            StoryBeat::Farewell => {
+                tower.clear(exit);
+                vec![exit]
+            }
+            StoryBeat::Captain(_) => unreachable!(),
+        }
+    }
+
+    // The three story landmarks encode the prison state; no extra journal to drift.
+    pub(super) fn restore(self, tower: &mut Tower, empty: &impl Fn(Location) -> bool) {
+        if empty(self.ambush) {
+            self.change_board(tower, StoryBeat::Ambush);
+            if empty(self.in_prison(self.thief)) {
+                self.change_board(tower, StoryBeat::Tunnel);
+                if empty(self.in_prison(self.thief_exit)) {
+                    self.change_board(tower, StoryBeat::Farewell);
+                }
+            }
+        }
+    }
 }
 
 /// Confirm the live encounter exactly once. Return changed cells for the view;
@@ -121,7 +158,6 @@ pub(super) fn confirm(
 ) -> Option<Vec<Location>> {
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
-    let wall = script.in_prison(script.tunnel_wall);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat),
@@ -140,24 +176,13 @@ pub(super) fn confirm(
     {
         return None;
     }
-    tower.clear(site);
-    Some(match beat {
-        StoryBeat::Captain(_) => unreachable!(),
-        StoryBeat::Ambush => {
-            stats.health = script.weakened.health;
-            stats.attack = script.weakened.attack;
-            stats.weapon = None;
-            stats.defense = script.weakened.defense;
-            stats.shield = None;
-            *hero = script.cell;
-            tower.set(thief, Tile::Story(StoryBeat::Tunnel));
-            vec![site, thief]
-        }
-        StoryBeat::Tunnel => {
-            tower.clear(wall);
-            tower.set(exit, Tile::Story(StoryBeat::Farewell));
-            vec![site, wall, exit]
-        }
-        StoryBeat::Farewell => vec![site],
-    })
+    if beat == StoryBeat::Ambush {
+        stats.health = script.weakened.health;
+        stats.attack = script.weakened.attack;
+        stats.weapon = None;
+        stats.defense = script.weakened.defense;
+        stats.shield = None;
+        *hero = script.cell;
+    }
+    Some(script.change_board(tower, beat))
 }

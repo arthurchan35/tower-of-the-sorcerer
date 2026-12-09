@@ -7,7 +7,7 @@ use super::map_info::JsonList;
 /// Combat stats for one monster type. The `name` field on disk is preserved
 /// for human readability of the data file but is not used at runtime — gameplay
 /// keys off the numeric ID.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 pub struct EnemyStats {
     pub health: i32,
     pub attack: i32,

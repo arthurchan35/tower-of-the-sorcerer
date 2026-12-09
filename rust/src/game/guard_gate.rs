@@ -48,6 +48,26 @@ impl GuardGate {
         Ok(())
     }
 
+    /// Rebuild the remaining roster from saved cells, never from a saved kill count.
+    pub(super) fn restore(
+        &mut self,
+        floors: &mut HashMap<i32, Floor>,
+        empty: &impl Fn(Location) -> bool,
+    ) {
+        self.guards.retain(|&at| {
+            !empty(Location {
+                floor: self.door.floor,
+                at,
+            })
+        });
+        if self.guards.is_empty() {
+            floors
+                .get_mut(&self.door.floor)
+                .unwrap()
+                .remove(self.door.at);
+        }
+    }
+
     pub(super) fn record_victory(&mut self, site: Location, enemy_id: u32) -> Option<Location> {
         if site.floor != self.door.floor || enemy_id != self.enemy_id {
             return None;

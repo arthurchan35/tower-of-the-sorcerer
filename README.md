@@ -27,7 +27,7 @@ The repo's earlier C++ commits (`TowerOfTheSorcerer/Character.cpp`, `Hero.cpp`, 
 
 Floors 1–10 connect in both directions. Defeating the floor-10 captain opens the stairs to floor 11. On your first trip into floor 3, the Demon King's ambush sends you to the prison on floor 2. Bump into the thief and press **Enter** to finish each conversation. His tunnel leads back into the tower. After escaping, you can collect the blue key on floor 3 and use it on the north blue door on floor 2; no key is granted by the script.
 
-Capture resets HP/ATK/DEF to 400/10/10 and unequips any weapon and shield; it keeps your gold and keys. The capture, opened tunnel, NPC movement, and consumed items persist on revisits within this run, not across restarts. Floor 4 leads to the Iron Sword on floor 5. The concealed passage to it looks like an ordinary wall. Bump once to open it without spending a key, then move again to pass. Picking up the sword equips it and adds 10 attack; the HUD shows the equipped weapon.
+Capture resets HP/ATK/DEF to 400/10/10 and unequips any weapon and shield; it keeps your gold and keys. The capture, opened tunnel, NPC movement, and consumed items persist on revisits and are included in a manual save. Floor 4 leads to the Iron Sword on floor 5. The concealed passage to it looks like an ordinary wall. Bump once to open it without spending a key, then move again to pass. Picking up the sword equips it and adds 10 attack; the HUD shows the equipped weapon.
 
 Beyond floor 5 you can reach the Iron Shield on floor 9. It equips alongside the sword and adds 10 defense. Floor 9's concealed passage uses the same bump-to-open rule as floor 5's. The shield is reachable whether you kept the floor-3 blue key or spent it at the prison door: yellow keys and supplies on earlier floors give a second route. Both routes can be played without developer controls or shop upgrades.
 
@@ -48,6 +48,12 @@ The Rust crate lives in `rust/`. Run the commands below from that directory.
 - `cargo build --locked` — compile only.
 - `cargo test --locked` — run the tests without opening a window.
 - `cargo fmt --check` and `cargo clippy --locked --all-targets` — check formatting and lints.
+
+### Manual save
+
+**F5** saves the current run to one slot; **F9** restores it, even after closing and restarting the game. Use them between turns, outside dialogue. There is no autosave. If a slot is missing, damaged, or from an incompatible content revision, the HUD explains why it was not loaded and your current game is untouched. The developer build can load the normal slot, resetting both test controls to off, but **never writes it**.
+
+The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. The JSON is versioned; bump the content revision in `game/tower/checkpoint.rs` for incompatible map, stat, or story changes.
 
 ### Developer controls (opt-in)
 

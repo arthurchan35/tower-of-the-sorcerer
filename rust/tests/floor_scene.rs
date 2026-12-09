@@ -389,3 +389,8 @@ fn captain_muster_reconciles_the_formation_and_victory_waits_for_confirmation() 
     assert!(!reward.contains_key(&TilePos::new(5, 4)));
     assert_eq!(reward[&TilePos::new(0, 0)], before[&TilePos::new(0, 0)]);
 }
+
+#[path = "floor_scene/checkpoint.rs"]
+mod checkpoint;
+#[path = "support/manual.rs"]
+mod manual;

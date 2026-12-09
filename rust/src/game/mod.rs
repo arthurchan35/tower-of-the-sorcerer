@@ -3,6 +3,7 @@ pub mod captain;
 pub mod combat;
 pub mod floor;
 mod guard_gate;
+pub mod save_slot;
 pub mod stats;
 pub mod story;
 pub mod tower;
@@ -48,6 +49,14 @@ impl Plugin for GamePlugin {
             .insert_resource(tower)
             .init_resource::<StatusMessage>()
             .add_message::<TileChanged>()
+            .init_resource::<save_slot::SaveSlot>()
+            .configure_sets(Update, (save_slot::CheckpointInput, GameTurn).chain())
+            .add_systems(
+                Update,
+                save_slot::checkpoint_input
+                    .in_set(save_slot::CheckpointInput)
+                    .run_if(save_slot::requested),
+            )
             .add_systems(Startup, setup_player.in_set(GameSetup))
             .add_systems(
                 Update,
