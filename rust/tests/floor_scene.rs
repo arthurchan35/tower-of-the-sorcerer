@@ -667,3 +667,6 @@ mod knight_vault;
 
 #[path = "floor_scene/guard_cache.rs"]
 mod guard_cache;
+
+#[path = "floor_scene/late_rescue.rs"]
+mod late_rescue;

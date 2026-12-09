@@ -121,6 +121,24 @@ fn finish_booths(r: &mut Run, pairs_before_final: usize) {
     assert_eq!(ledger(r), (202, 130, 141, 1746, 0, 0, 0));
 }
 
+/// The exact prior-release slot, built entirely through ordinary gameplay.
+pub(super) fn floor34_slot() -> Value {
+    static SLOT: OnceLock<Value> = OnceLock::new();
+    SLOT.get_or_init(|| {
+        let mut r = aisle();
+        finish_booths(&mut r, 3);
+        r.follow("L8 U L2 D2 R2 U L D3 R D R3");
+        assert_eq!(
+            (r.hero, ledger(&r)),
+            (loc(34, 5, 1), (124, 130, 141, 1781, 2, 0, 1))
+        );
+        let mut old = save(&r);
+        old["content"] = json!("tower-f01-f34-v1");
+        old
+    })
+    .clone()
+}
+
 #[test]
 fn independent_booths_release_on_eighth_victory_and_keys_persist_separately() {
     let mut r = aisle();
@@ -165,10 +183,8 @@ fn independent_booths_release_on_eighth_victory_and_keys_persist_separately() {
         (r.hero, ledger(&r)),
         (loc(34, 5, 1), (124, 130, 141, 1781, 2, 0, 1))
     );
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor {to} if to == loc(35,5,1)));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor {to} if to == loc(34,5,1)));
     let won = r.stats;
     r.follow("L3 U L U8 L");
     assert_eq!(r.hero, loc(33, 1, 10));
@@ -292,10 +308,8 @@ fn stairs_are_optional_and_off_roster_ids_do_not_unlock_the_cache() {
     // The south stair is accessible without killing any booth guard.
     r.follow("D3 D L D2 R D3 R D R3");
     assert_eq!(r.hero, loc(34, 5, 1));
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor {to} if to == loc(35,5,1)));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor {to} if to == loc(34,5,1)));
     assert!(
         GUARDS
             .iter()

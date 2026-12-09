@@ -263,6 +263,17 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
         (34, [6, 3]),
         (34, [8, 4]),
         (34, [10, 6]),
+        (2, [5, 9]),
+        (2, [7, 9]),
+        (2, [4, 0]),
+        (2, [8, 6]),
+        (35, [3, 2]),
+        (35, [5, 8]),
+        (35, [5, 5]),
+        (35, [5, 0]),
+        (35, [10, 10]),
+        (35, [4, 6]),
+        (35, [1, 4]),
     ] {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == id).collect();
         rows.reverse(); // source order does not matter
@@ -287,7 +298,7 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
     let i = rows.iter().position(|r| at(r) == [1, 9].into()).unwrap();
     rows[i].point.x += 1.0;
     assert!(read(23, &rows).is_err());
-    for floor in 22..=34 {
+    for floor in 22..=35 {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == floor).collect();
         let i = rows
             .iter()

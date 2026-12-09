@@ -193,6 +193,9 @@ impl Tower {
             return (None, None);
         }
         self.clear(site);
+        if let Some(doors) = super::late_thief::victory(self, site, enemy_id) {
+            return (Some(GateOpening::Prison(doors)), None);
+        }
         if let Some(rewards) = guard_cache::victory(self, site, enemy_id) {
             return (Some(GateOpening::KeyCache(rewards)), None);
         }
@@ -236,8 +239,8 @@ impl Tower {
 
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
-    pub(super) fn blocks_upper_phasing(&self, from: Location, site: Location) -> bool {
-        guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+    pub(super) fn blocks_story_phasing(&self, from: Location, site: Location) -> bool {
+        super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -283,10 +286,10 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if (22..=34).contains(&id) {
+        if id == 2 || (22..=35).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
-                "off-grid upper corridor placement"
+                "off-grid placement on floor {id}"
             );
         }
         let at = TilePos::from_origin_centered(m.point.x, m.point.y);
@@ -360,6 +363,15 @@ fn read_floor(
                     | (Enemy, 1..=3 | 9 | 18..=20 | 22 | 24)
                     | (Item, 1 | 5..=8)),
                 "unexpected cache-floor placement at {at:?}"
+            );
+        }
+        if id == 35 {
+            ensure!(
+                matches!((m.kind, m.id), (ResourceKind::Actor, 1))
+                    || (m.kind, m.id) == (ResourceKind::Item, 6)
+                        && at.row == 6
+                        && (4..=6).contains(&at.col),
+                "unexpected Dragon-floor placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {
@@ -485,6 +497,12 @@ fn read_floor(
         ensure!(start == Some(marker), "invalid floor {id} landing marker");
     }
     foothold::validate_layout(id, &floor)?;
+    if id == 2 {
+        super::late_thief::validate_prison(&floor)?;
+    }
+    if id == 35 {
+        super::late_thief::cover_dragon(&mut floor)?;
+    }
     Ok((floor, start.context("missing player marker")?))
 }
 
