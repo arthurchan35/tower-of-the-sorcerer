@@ -208,9 +208,13 @@ fn describe(result: &ActionResult) -> String {
             Blocker::OldMan => "The old man blocks the way.",
             Blocker::Merchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
-            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater => {
-                "The wall is solid."
-            }
+            Blocker::ConcealedMerchant
+            | Blocker::ConcealedRedKey
+            | Blocker::ConcealedHolyWater
+            | Blocker::ConcealedCross => "The wall is solid.",
+            Blocker::CrossSeal => "This chamber is sealed. Your key is not spent.",
+            Blocker::VampireSeal | Blocker::VampireTrigger => "The Vampire's chamber is sealed.",
+            Blocker::DormantBat => "The bats hold their formation.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",
             Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",
             Blocker::Notepad => "The notepad cannot be used yet.",

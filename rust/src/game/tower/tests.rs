@@ -258,6 +258,7 @@ mod sword;
 mod thief_bypass;
 
 mod checkpoints;
+mod foothold;
 
 mod silver_sword;
 mod supplies;

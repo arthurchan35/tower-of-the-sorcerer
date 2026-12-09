@@ -5,6 +5,7 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 pub(super) mod checkpoint;
+mod foothold;
 mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
@@ -221,6 +222,16 @@ fn read_floor(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
         );
+        if let Some((kind, expected_id, blocker)) = foothold::reserved(id, at) {
+            ensure!(
+                (m.kind, m.id) == (kind, expected_id)
+                    && m.point.x.fract() == 0.0
+                    && m.point.y.fract() == 0.0,
+                "unexpected placement for {blocker:?} at {at:?}"
+            );
+            floor.set(at, Tile::Blocker(blocker));
+            continue;
+        }
         let tile = match (m.kind, m.id) {
             (ResourceKind::Actor, 1) => {
                 ensure!(start.replace(at).is_none(), "duplicate player marker");
@@ -308,6 +319,7 @@ fn read_floor(
             "missing Stone Man guide"
         );
     }
+    foothold::validate_layout(id, &floor)?;
     Ok((floor, start.context("missing player marker")?))
 }
 
