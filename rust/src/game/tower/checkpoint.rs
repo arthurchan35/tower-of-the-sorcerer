@@ -17,7 +17,8 @@ const PRE_SHIELD: &str = "tower-f01-f11-v1";
 const SHIELD: &str = "tower-f01-f12-v1";
 const THIEF: &str = "tower-f01-f15-v1";
 const SWORD: &str = "tower-f01-f17-v1";
-pub(super) const CONTENT: &str = "tower-f01-f18-v1";
+const SUPPLIES: &str = "tower-f01-f18-v1";
+pub(super) const CONTENT: &str = "tower-f01-f20-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -147,7 +148,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 18,
+            CONTENT => 20,
+            SUPPLIES => 18,
             SWORD => 17,
             THIEF => 15,
             SHIELD => 12,
@@ -275,6 +277,17 @@ impl Checkpoint {
             self.stats.weapon != Some(Weapon::SilverSword) || sword_collected,
             "equipped silver sword has not been collected"
         );
+        if highest_floor >= 19 {
+            let reachable = foothold::reachable(&staged)?;
+            ensure!(
+                (self.hero.floor < 19 || reachable.contains(&self.hero))
+                    && changes
+                        .keys()
+                        .filter(|s| s.floor >= 19)
+                        .all(|s| reachable.contains(s)),
+                "save contains an unreachable foothold cell"
+            );
+        }
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
         self.validate_hero(&staged)?;

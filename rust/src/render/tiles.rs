@@ -160,11 +160,14 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Wall
         | Tile::SecretDoor
         | Tile::Blocker(
-            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
+            Blocker::ConcealedMerchant
+            | Blocker::ConcealedRedKey
+            | Blocker::ConcealedHolyWater
+            | Blocker::ConcealedCross,
         ) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
-        Tile::Door(DoorColor::Blue) => "door_blue",
-        Tile::Door(DoorColor::Red) => "door_red",
+        Tile::Door(DoorColor::Blue) | Tile::Blocker(Blocker::CrossSeal) => "door_blue",
+        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::VampireSeal) => "door_red",
         Tile::Stairs(_) => "stairs_up",
         Tile::Lava => return None,
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
@@ -207,11 +210,18 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Wall
         | Tile::SecretDoor
         | Tile::Blocker(
-            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
+            Blocker::ConcealedMerchant
+            | Blocker::ConcealedRedKey
+            | Blocker::ConcealedHolyWater
+            | Blocker::ConcealedCross,
         ) => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
-        Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
-        Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
+        Tile::Door(DoorColor::Blue) | Tile::Blocker(Blocker::CrossSeal) => {
+            Color::srgb(0.30, 0.45, 0.95)
+        }
+        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::VampireSeal) => {
+            Color::srgb(0.85, 0.25, 0.25)
+        }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
@@ -229,7 +239,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
-        Tile::Enemy(_) => Color::srgb(0.50, 0.55, 0.45),
+        Tile::Blocker(Blocker::VampireTrigger) => Color::NONE,
+        Tile::Enemy(_) | Tile::Blocker(Blocker::DormantBat) => Color::srgb(0.50, 0.55, 0.45),
     };
     Sprite {
         color,

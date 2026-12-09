@@ -201,6 +201,7 @@ fn special_pairs_are_exact_and_regular_duplicate_walls_still_fail() {
         (14, [0, 8], Blocker::ConcealedRedKey),
         (15, [5, 6], Blocker::GiantOctopus),
         (16, [10, 0], Blocker::ConcealedHolyWater),
+        (19, [5, 8], Blocker::ConcealedCross),
     ] {
         let mut rows: Vec<_> = map.iter().copied().filter(|m| m.level == f).collect();
         rows.reverse();

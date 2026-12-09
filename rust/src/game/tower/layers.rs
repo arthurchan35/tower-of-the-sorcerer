@@ -29,6 +29,11 @@ impl LayeredCell {
                 [(Environment, 12), (Actor, 18)],
                 Blocker::ConcealedHolyWater,
             ),
+            19 => (
+                [5, 8],
+                [(Environment, 12), (Item, 19)],
+                Blocker::ConcealedCross,
+            ),
             _ => return None,
         };
         Some(Self {

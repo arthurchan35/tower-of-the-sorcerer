@@ -19,7 +19,7 @@ fn previous_sword_slot() -> Value {
     slot
 }
 
-fn at_choice() -> Run {
+pub(super) fn at_northeast_key() -> Run {
     let mut run = resume(previous_sword_slot()).unwrap();
     run.follow("D9 R4 L4 U4 L U2 R");
     assert_eq!(
@@ -54,6 +54,11 @@ fn at_choice() -> Run {
         ),
         (loc(18, 10, 8), 473, 557, 2, 1)
     );
+    run
+}
+
+fn at_choice() -> Run {
+    let mut run = at_northeast_key();
     run.follow("U2 L4 D L");
     assert_eq!(run.hero, loc(18, 5, 9));
     run
@@ -119,10 +124,8 @@ fn central_blue_door_reaches_supplies_stone_man_and_the_yellow_route_to_the_guid
     );
     assert_eq!((run.hero, run.stats), (loc(18, 1, 9), before));
     run.follow("L");
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(run.step(Up), ActionResult::ChangedFloor { to } if to == loc(19,0,9)));
+    assert!(matches!(run.step(Up), ActionResult::ChangedFloor { to } if to == loc(18,0,9)));
     super::checkpoints::restore(&mut run);
     run.follow("R2"); // the guide does not replay after resuming
     assert_eq!(run.hero, loc(18, 2, 9));
@@ -143,7 +146,8 @@ fn northwest_blue_door_reaches_the_guide_without_the_center_door_or_yellow_gates
     run.confirm(StoryBeat::StoneManHint).unwrap();
     super::checkpoints::restore(&mut run);
     run.follow("D L2");
-    assert!(matches!(run.step(Up), ActionResult::UnlinkedStair { .. }));
+    assert!(matches!(run.step(Up), ActionResult::ChangedFloor { to } if to == loc(19,0,9)));
+    assert!(matches!(run.step(Up), ActionResult::ChangedFloor { to } if to == loc(18,0,9)));
     assert_eq!(
         (
             run.hero,

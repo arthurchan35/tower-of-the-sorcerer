@@ -129,6 +129,11 @@ pub enum Blocker {
     ConcealedRedKey,
     SacredSword,
     GiantOctopus,
+    ConcealedCross,
+    CrossSeal,
+    VampireSeal,
+    VampireTrigger,
+    DormantBat,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,7 +153,12 @@ impl Tile {
     pub(crate) fn can_phase_through(&self) -> bool {
         match self {
             // These deferred encounters still represent an item and a monster, not terrain.
-            Self::Blocker(Blocker::SacredSword | Blocker::GiantOctopus) => false,
+            Self::Blocker(
+                Blocker::SacredSword
+                | Blocker::GiantOctopus
+                | Blocker::VampireTrigger
+                | Blocker::DormantBat,
+            ) => false,
             Self::Wall | Self::SecretDoor | Self::Door(_) | Self::Blocker(_) => true,
             _ => false,
         }
