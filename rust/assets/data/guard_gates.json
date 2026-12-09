@@ -8,5 +8,29 @@
     "door": { "floor": 11, "at": [1, 7] },
     "enemy_id": 11,
     "guards": [[0, 6], [2, 6]]
-  }
+  },
+  "silver_sword": [
+    {
+      "door": { "floor": 17, "at": [1, 4] },
+      "enemy_id": 7,
+      "guards": [[0, 3], [2, 3]]
+    },
+    {
+      "door": { "floor": 17, "at": [1, 7] },
+      "enemy_id": 7,
+      "guards": [[0, 6], [2, 6]]
+    }
+  ],
+  "east_vault": [
+    {
+      "door": { "floor": 17, "at": [9, 4] },
+      "enemy_id": 12,
+      "guards": [[8, 3], [10, 3]]
+    },
+    {
+      "door": { "floor": 17, "at": [9, 7] },
+      "enemy_id": 13,
+      "guards": [[8, 6], [10, 6]]
+    }
+  ]
 }

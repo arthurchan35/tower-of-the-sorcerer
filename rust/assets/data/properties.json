@@ -511,6 +511,7 @@
       "ID": 26,
       "Name": "Silver Sword",
       "Info": "+20 Attack",
+      "AttackBonus": 20,
       "Path": "Items/Item-Equipment-Sword-2",
       "IconPath": "Icons/Item-Equipment-Sword-2"
     },

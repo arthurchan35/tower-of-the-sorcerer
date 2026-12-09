@@ -125,6 +125,7 @@ pub enum Blocker {
     Shop,
     Notepad,
     ConcealedMerchant,
+    ConcealedHolyWater,
     ConcealedRedKey,
     SacredSword,
     GiantOctopus,

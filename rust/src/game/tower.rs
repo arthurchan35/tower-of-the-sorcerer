@@ -132,8 +132,7 @@ impl Tower {
         }
         prison.validate(&floors)?;
         passage.validate(&floors)?;
-        guard_gates.red_key.validate(&floors)?;
-        guard_gates.silver_shield.validate(&floors)?;
+        guard_gates.validate(&floors)?;
         captain.validate(&floors)?;
         Ok(Self {
             start,
@@ -171,13 +170,11 @@ impl Tower {
     ) -> (Option<Location>, Option<StoryBeat>) {
         self.clear(site);
         let (captain_door, dialogue) = self.captain.record_victory(site, enemy_id);
-        let door = [
-            &mut self.guard_gates.red_key,
-            &mut self.guard_gates.silver_shield,
-        ]
-        .into_iter()
-        .find_map(|gate| gate.record_victory(site, enemy_id))
-        .or(captain_door);
+        let door = self
+            .guard_gates
+            .iter_mut()
+            .find_map(|gate| gate.record_victory(site, enemy_id))
+            .or(captain_door);
         if let Some(door) = door {
             self.clear(door);
         }
@@ -233,6 +230,9 @@ fn read_floor(
                 Tile::Story(StoryBeat::UpperPassage)
             }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
+            (ResourceKind::Actor, 17) if id == 16 && at == [0, 0].into() => {
+                Tile::Blocker(Blocker::OldMan)
+            }
             (ResourceKind::Actor, 3..=5 | 32) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 15 | 16) => Tile::Blocker(Blocker::Shop),
             (ResourceKind::Actor, 7..=9 | 11 | 33) => Tile::Blocker(Blocker::Merchant),
@@ -262,13 +262,17 @@ fn read_floor(
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
             (ResourceKind::Item, 32) => Tile::Blocker(Blocker::SacredSword),
-            (ResourceKind::Item, 24) => Tile::Item(ItemKind::Weapon {
-                kind: super::Weapon::IronSword,
+            (ResourceKind::Item, id @ (24 | 26)) => Tile::Item(ItemKind::Weapon {
+                kind: if id == 24 {
+                    super::Weapon::IronSword
+                } else {
+                    super::Weapon::SilverSword
+                },
                 attack_bonus: properties
                     .get(&(m.kind, m.id))
                     .and_then(|p| p.attack_bonus)
                     .filter(|&bonus| bonus > 0)
-                    .context("missing or invalid iron sword AttackBonus")?,
+                    .with_context(|| format!("missing or invalid AttackBonus for sword {id}"))?,
             }),
             (ResourceKind::Item, id @ (25 | 27)) => Tile::Item(ItemKind::Shield {
                 kind: if id == 25 {

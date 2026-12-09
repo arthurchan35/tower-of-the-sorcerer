@@ -110,12 +110,12 @@ fn stairs_return_to_authored_landings_and_restricted_tiles_start_blocked() {
         run.hero = source;
         assert!(matches!(run.step(direction), ActionResult::ChangedFloor { to } if to == landing));
     }
-    run.hero = loc(15, 6, 10);
+    run.hero = loc(17, 6, 10);
     assert!(matches!(
         run.step(Left),
         ActionResult::UnlinkedStair { stair: Stair::Up }
     ));
-    assert_eq!(run.hero, loc(15, 6, 10));
+    assert_eq!(run.hero, loc(17, 6, 10));
     let before = run.stats;
     for (site, blocker) in [
         (loc(6, 3, 3), Blocker::OldMan),

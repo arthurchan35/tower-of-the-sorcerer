@@ -100,12 +100,17 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     }
     if matches!(
         tile,
-        Tile::Item(ItemKind::Shield {
-            kind: Shield::SilverShield,
-            ..
-        })
+        Tile::Item(
+            ItemKind::Shield {
+                kind: Shield::SilverShield,
+                ..
+            } | ItemKind::Weapon {
+                kind: Weapon::SilverSword,
+                ..
+            }
+        )
     ) {
-        // Use the bundled shield emblem, with a cooler tint for the second tier.
+        // Reuse bundled equipment silhouettes; a cooler tint marks the silver tier.
         sprite.color = Color::srgb(0.70, 0.87, 1.0);
     }
     let mut entity = commands.spawn((
@@ -154,7 +159,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
         Tile::Wall
         | Tile::SecretDoor
-        | Tile::Blocker(Blocker::ConcealedMerchant | Blocker::ConcealedRedKey) => "wall",
+        | Tile::Blocker(
+            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
+        ) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) => "door_red",
@@ -177,10 +184,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             }
             ItemKind::AttackGem(_) => "red_gem",
             ItemKind::DefenseGem(_) => "blue_gem",
-            ItemKind::Weapon {
-                kind: Weapon::IronSword,
-                ..
-            } => "iron_sword",
+            ItemKind::Weapon { .. } => "iron_sword",
             ItemKind::Shield { .. } => "iron_shield",
             ItemKind::Unimplemented => "pharaoh_scepter",
         },
@@ -202,9 +206,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
     let color = match tile {
         Tile::Wall
         | Tile::SecretDoor
-        | Tile::Blocker(Blocker::ConcealedMerchant | Blocker::ConcealedRedKey) => {
-            Color::srgb(0.45, 0.40, 0.42)
-        }
+        | Tile::Blocker(
+            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
+        ) => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
         Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),

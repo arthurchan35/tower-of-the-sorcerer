@@ -11,7 +11,7 @@ fn resume(save: Value) -> anyhow::Result<Run> {
     Ok(Run { tower, hero, stats })
 }
 
-fn at_thief() -> Run {
+pub(super) fn at_thief() -> Run {
     let run = super::silver_shield::after_silver_shield();
     let mut prior = snapshot(&run);
     prior["content"] = "tower-f01-f12-v1".into();
@@ -70,11 +70,8 @@ fn normal_route_through_lava_floor_and_thief_bypass_survives_reload_and_return()
     assert_eq!((run.stats, run.hero), (before, loc(15, 9, 10)));
     assert!(run.confirm(StoryBeat::UpperPassage).is_none());
     run.follow("L3");
-    assert!(matches!(
-        run.step(Left),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
     assert_eq!(run.hero, loc(15, 6, 10));
+    assert_eq!(run.tower.landing(loc(15, 5, 10)), Some(loc(16, 5, 9)));
     super::checkpoints::restore(&mut run);
     assert!(run.tower.floor(15).get([8, 10].into()).is_none());
     assert!(run.tower.floor(15).get([7, 10].into()).is_none());
@@ -203,6 +200,7 @@ fn special_pairs_are_exact_and_regular_duplicate_walls_still_fail() {
     for (f, pos, blocker) in [
         (14, [0, 8], Blocker::ConcealedRedKey),
         (15, [5, 6], Blocker::GiantOctopus),
+        (16, [10, 0], Blocker::ConcealedHolyWater),
     ] {
         let mut rows: Vec<_> = map.iter().copied().filter(|m| m.level == f).collect();
         rows.reverse();

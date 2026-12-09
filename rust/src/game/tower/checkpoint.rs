@@ -9,13 +9,14 @@ use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::game::{GRID_SIZE, PlayerStats, Shield, captain::StablePhase};
+use crate::game::{GRID_SIZE, PlayerStats, Shield, Weapon, captain::StablePhase};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
 const PRE_SHIELD: &str = "tower-f01-f11-v1";
 const SHIELD: &str = "tower-f01-f12-v1";
-pub(super) const CONTENT: &str = "tower-f01-f15-v1";
+const THIEF: &str = "tower-f01-f15-v1";
+pub(super) const CONTENT: &str = "tower-f01-f17-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -145,7 +146,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 15,
+            CONTENT => 17,
+            THIEF => 15,
             SHIELD => 12,
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
@@ -157,6 +159,7 @@ impl Checkpoint {
             .fold(self.hero.floor, |highest, d| highest.max(d.site.floor));
         ensure!(
             highest_floor <= max_floor
+                && (max_floor >= 17 || self.stats.weapon != Some(Weapon::SilverSword))
                 && (!pre_shield || self.stats.shield != Some(Shield::SilverShield)),
             "save contains content unavailable in the previous tower"
         );
@@ -193,15 +196,12 @@ impl Checkpoint {
         let mut staged = Tower::bundled()?;
         staged.prison.restore(&mut staged, &empty);
         staged.passage.restore(&mut staged, &empty)?;
-        staged
-            .guard_gates
-            .red_key
-            .restore(&mut staged.floors, &empty);
-        if !pre_shield {
-            staged
-                .guard_gates
-                .silver_shield
-                .restore(&mut staged.floors, &empty);
+        let shield_door = staged.guard_gates.silver_shield.door();
+        staged.guard_gates.validate_wings(&empty)?;
+        for gate in staged.guard_gates.iter_mut() {
+            if !pre_shield || gate.door() != shield_door {
+                gate.restore(&mut staged.floors, &empty);
+            }
         }
         staged
             .captain
@@ -210,13 +210,17 @@ impl Checkpoint {
         // Projection produces the maximal board for the requested story phase.
         // A cell must match exactly, or be an ordinary consumed pickup, door or
         // defeated enemy. Even a valid enemy ID cannot be moved to another cell.
-        let shield_door = staged.guard_gates.silver_shield.door();
         let shield_reachable = !pre_shield
             && staged
                 .floor(shield_door.floor)
                 .get(shield_door.at)
                 .is_none();
-        let mut silver_collected = false;
+        let sword_reachable = staged.guard_gates.silver_sword.iter().all(|g| {
+            let door = g.door();
+            staged.floor(door.floor).get(door.at).is_none()
+        });
+        let mut shield_collected = false;
+        let mut sword_collected = false;
         for site in board_cells(&baseline) {
             let expected = staged.floor(site.floor).get(site.at);
             let matches = match changes.get(&site) {
@@ -232,8 +236,15 @@ impl Checkpoint {
                     kind: Shield::SilverShield,
                     ..
                 })) => {
-                    silver_collected = true;
+                    shield_collected = true;
                     shield_reachable
+                }
+                Some(Tile::Item(ItemKind::Weapon {
+                    kind: Weapon::SilverSword,
+                    ..
+                })) => {
+                    sword_collected = true;
+                    sword_reachable
                 }
                 Some(Tile::Item(_) | Tile::Door(_) | Tile::SecretDoor) => true,
                 _ => false,
@@ -244,8 +255,12 @@ impl Checkpoint {
             staged.clear(site);
         }
         ensure!(
-            self.stats.shield != Some(Shield::SilverShield) || silver_collected,
+            self.stats.shield != Some(Shield::SilverShield) || shield_collected,
             "equipped silver shield has not been collected"
+        );
+        ensure!(
+            self.stats.weapon != Some(Weapon::SilverSword) || sword_collected,
+            "equipped silver sword has not been collected"
         );
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
