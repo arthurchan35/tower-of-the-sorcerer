@@ -29,7 +29,8 @@ const LETTERS: &str = "tower-f01-f24-v1";
 const ORACLE: &str = "tower-f01-f27-v1";
 const SLIMES: &str = "tower-f01-f30-v1";
 const KNIGHT_CAPTAIN: &str = "tower-f01-f32-v1";
-pub(super) const CONTENT: &str = "tower-f01-f33-v1";
+const KNIGHT_VAULT: &str = "tower-f01-f33-v1";
+pub(super) const CONTENT: &str = "tower-f01-f34-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -109,6 +110,22 @@ fn board_cells(tower: &Tower) -> impl Iterator<Item = Location> {
     })
 }
 
+// Evaluate this on the projected board *before* and *after* applying pickups.
+// This includes all three one-time generated yellow-key caches (F10/F20/F34)
+// without mistaking a claimed spawn on originally empty ground for a free key.
+fn net_yellow_on_board(tower: &Tower) -> i64 {
+    tower
+        .floors
+        .values()
+        .flat_map(Floor::iter)
+        .map(|(_, t)| match t {
+            Tile::Item(ItemKind::YellowKey) => 1,
+            Tile::Door(DoorColor::Yellow) => -1,
+            _ => 0,
+        })
+        .sum()
+}
+
 #[cfg(any(test, not(feature = "dev-tools")))]
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
@@ -184,7 +201,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 33,
+            CONTENT => 34,
+            KNIGHT_VAULT => 33,
             KNIGHT_CAPTAIN => 32,
             SLIMES => 30,
             ORACLE => 27,
@@ -291,6 +309,11 @@ impl Checkpoint {
         if vault_started {
             knight_vault::project(&mut staged, !vault_cleared);
         }
+        // Empty corners are ordinary ground before the F34 event. Project all
+        // five prizes first; a missing corner delta after release means that
+        // key has been picked up, whereas the central wall always needs a delta.
+        let cache_open = guard_cache::stage(&mut staged, &empty)?;
+        let initial_yellow = (highest_floor >= 34).then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
         let Some(&Tile::Item(ItemKind::Weapon {
             attack_bonus: knight_bonus,
@@ -384,7 +407,7 @@ impl Checkpoint {
                 Some(Tile::Enemy(e)) => {
                     // Attack only increases on these routes. The Cross can multiply
                     // penetrating damage, but cannot bypass an enemy's armor.
-                    if (site.floor == 19 && e.id == 14) || matches!(site.floor, 31..=33) {
+                    if (site.floor == 19 && e.id == 14) || matches!(site.floor, 31..=34) {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
                         let attack =
@@ -476,7 +499,8 @@ impl Checkpoint {
                 // Prove that paying the new door did not mint or duplicate a red
                 // key. Count actual acquired keys and paid doors, not a presumed
                 // route or a permanently hard-coded zero-key inventory.
-                let balance: i32 = board_cells(&baseline)
+                let earlier_balance: i32 = board_cells(&baseline)
+                    .filter(|&s| s != guard_cache::WALL)
                     .map(|s| {
                         let before = baseline.floor(s.floor).get(s.at);
                         let after = staged.floor(s.floor).get(s.at);
@@ -490,9 +514,18 @@ impl Checkpoint {
                         }
                     })
                     .sum();
+                // A key from F34 cannot retroactively pay the F20 Vampire door.
+                let cache_red = i32::from(cache_open && empty(guard_cache::WALL));
                 ensure!(
-                    i64::from(self.stats.red_keys) == i64::from(balance),
-                    "unfunded Vampire chapter"
+                    earlier_balance >= 0
+                        && i64::from(self.stats.red_keys) == i64::from(earlier_balance + cache_red),
+                    "unfunded red key or Vampire chapter"
+                );
+            }
+            if let Some(initial) = initial_yellow {
+                ensure!(
+                    initial - net_yellow_on_board(&staged) == i64::from(self.stats.yellow_keys),
+                    "yellow-key pickups and paid doors do not balance"
                 );
             }
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
@@ -504,6 +537,10 @@ impl Checkpoint {
                         .all(|(s, cell)| {
                             if knight_vault::SEALS.contains(s) && knight_vault::active(&staged) {
                                 // The two projected doors aren't themselves standable.
+                                true
+                            } else if cache_open && guard_cache::REWARDS.contains(s) {
+                                // Pending prizes are not walkable. Consumed ones
+                                // were separately proven reachable after release.
                                 true
                             } else if vampire::owns(*s) && !phase.dormant() {
                                 // These cells were projected and checked individually

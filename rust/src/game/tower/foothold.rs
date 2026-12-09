@@ -42,6 +42,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             31 => [5, 9],
             32 => [5, 0],
             33 => [9, 10],
+            34 => [1, 10],
             _ => return None,
         }
         .into(),
@@ -91,6 +92,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (34, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (34, 5, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (34, 1, 5) => (Environment, 25, Tile::Blocker(Blocker::ConcealedRedKey)),
         (33, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (33, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (33, 3, 8) => (Actor, 29, Tile::Blocker(Blocker::OldMan)),
@@ -120,7 +124,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 33 {
         knight_vault::validate_layout(floor)?;
     }
-    if matches!(id, 19..=33) {
+    if id == 34 {
+        guard_cache::validate_layout(floor)?;
+    }
+    if matches!(id, 19..=34) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);
@@ -165,7 +172,7 @@ pub(super) fn reachable(
             at: [0, 10].into(),
         })
         .context("missing floor 19 entry")?;
-    let mut reachable = reachable_from(tower, enter, max_floor);
+    let mut reachable = reachable_from(tower, enter, max_floor, true);
     if !tower.vampire.dormant() {
         ensure!(
             reachable.contains(&vampire::MOUTH) && stats.attack > tower.vampire_enemy.stats.defense,
@@ -183,12 +190,12 @@ pub(super) fn reachable(
                 "invalid hero trapped with Vampire"
             );
             // The south door closed behind the hero, cutting off the outer region.
-            reachable.extend(reachable_from(tower, vampire::TRIGGER, max_floor));
+            reachable.extend(reachable_from(tower, vampire::TRIGGER, max_floor, true));
         }
         vampire::Phase::Complete => {
             // A newly spawned potion may block the southern entrance. Only the
             // defeated boss's cell is a guaranteed origin inside the new board.
-            reachable.extend(reachable_from(tower, vampire::BOSS, max_floor));
+            reachable.extend(reachable_from(tower, vampire::BOSS, max_floor, true));
         }
         _ => {}
     }
@@ -201,12 +208,45 @@ pub(super) fn reachable(
         );
         // The paired doors sever the ordinary flood fill; the square the hero
         // actually stepped on is the only new seed, never the treasury beyond.
-        reachable.extend(reachable_from(tower, knight_vault::TRIGGER, max_floor));
+        reachable.extend(reachable_from(
+            tower,
+            knight_vault::TRIGGER,
+            max_floor,
+            true,
+        ));
+    }
+    if max_floor >= 34
+        && tower.floor(34).get(guard_cache::WALL.at)
+            != Some(&Tile::Blocker(Blocker::ConcealedRedKey))
+    {
+        // Four yellow keys spawn across formerly open paths. Every defeated
+        // booth shares the same aisle, so any of them is a valid origin on the
+        // post-release board. Do not teleport the hero to the stair side of a
+        // still-uncollected barrier or grant an isolated "collected" key.
+        let from_last_guard = reachable_from(tower, guard_cache::GUARDS[0].0, max_floor, false);
+        let destination = if hero.floor == 34 {
+            hero
+        } else {
+            guard_cache::ENTRY
+        };
+        ensure!(
+            from_last_guard.contains(&destination)
+                && guard_cache::REWARDS
+                    .iter()
+                    .filter(|key| tower.floor(34).get(key.at).is_none())
+                    .all(|key| from_last_guard.contains(key)),
+            "unreachable hero or key after the F34 cache opened"
+        );
     }
     Ok(reachable)
 }
 
-fn reachable_from(tower: &Tower, enter: Location, max_floor: i32) -> HashSet<Location> {
+fn reachable_from(
+    tower: &Tower,
+    enter: Location,
+    max_floor: i32,
+    historical: bool,
+) -> HashSet<Location> {
     let mut visited = HashSet::from([enter]);
     let mut pending = vec![enter];
     while let Some(site) = pending.pop() {
@@ -218,6 +258,11 @@ fn reachable_from(tower: &Tower, enter: Location, max_floor: i32) -> HashSet<Loc
             let next = Location { at, ..site };
             let to = match tower.floor(site.floor).get(at) {
                 None => next,
+                Some(Tile::Item(ItemKind::YellowKey))
+                    if historical && guard_cache::was_open_ground(next) =>
+                {
+                    next
+                }
                 Some(Tile::Stairs(_)) => match tower.landing(next) {
                     Some(to) if (19..=max_floor).contains(&to.floor) => to,
                     _ => continue,

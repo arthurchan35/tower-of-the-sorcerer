@@ -3,6 +3,7 @@ pub mod captain;
 pub mod combat;
 mod fire_jar;
 pub mod floor;
+mod guard_cache;
 mod guard_gate;
 mod knight_captain;
 mod knight_vault;
@@ -297,6 +298,9 @@ fn describe(result: &ActionResult) -> String {
                 match opened_gate {
                     Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),
+                    Some(GateOpening::KeyCache(_)) => {
+                        line.push_str(" The west wall reveals one red and four yellow keys.");
+                    }
                     None => {}
                 }
                 line
