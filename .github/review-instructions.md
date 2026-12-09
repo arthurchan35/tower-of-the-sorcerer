@@ -1,4 +1,4 @@
-# Copilot review instructions — Tower of the Sorcerer / 魔塔
+# Review instructions — Tower of the Sorcerer / 魔塔
 
 Note: please move this file to a different place as it's not only for github copilot. And remove this line once the file is relocated.
 
