@@ -33,6 +33,10 @@ impl Run {
     }
 }
 
+fn properties() -> PropertyTable {
+    data::load_properties(include_str!("../../../assets/data/properties.json")).unwrap()
+}
+
 fn loc(floor: i32, col: i32, row: i32) -> Location {
     Location {
         floor,
@@ -206,7 +210,16 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
                 landing,
             }],
         };
-        assert!(Tower::load(links, &map, &stats, PrisonBreak::bundled().unwrap()).is_err());
+        assert!(
+            Tower::load(
+                links,
+                &map,
+                &stats,
+                &properties(),
+                PrisonBreak::bundled().unwrap()
+            )
+            .is_err()
+        );
     }
 }
 
@@ -214,3 +227,4 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
 mod dev_tools;
 
 mod prison;
+mod sword;

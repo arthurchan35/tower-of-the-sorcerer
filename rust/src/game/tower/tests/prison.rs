@@ -7,8 +7,8 @@ impl Run {
     }
 }
 
-#[test]
-fn an_ordinary_run_can_escape_the_prison_and_unlock_the_blue_door() {
+/// Fresh, normally played save immediately after the escape (no dev controls).
+pub(super) fn after_escape() -> Run {
     let mut run = Run::new();
     for (dir, steps) in [
         (Up, 1),
@@ -85,6 +85,12 @@ fn an_ordinary_run_can_escape_the_prison_and_unlock_the_blue_door() {
 
     run.walk(Down, 3);
     assert_eq!(run.hero, loc(3, 1, 0));
+    run
+}
+
+#[test]
+fn an_ordinary_run_can_escape_the_prison_and_unlock_the_blue_door() {
+    let mut run = after_escape();
     run.walk(Right, 3);
     run.walk(Up, 7);
     assert!(matches!(
@@ -121,6 +127,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
     run.stats = PlayerStats {
         health: 89,
         attack: 120,
+        weapon: Some(crate::game::Weapon::IronSword),
         defense: 180,
         gold: 12,
         yellow_keys: 2,
@@ -146,6 +153,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
             health: 400,
             attack: 10,
             defense: 10,
+            weapon: None,
             ..before
         }
     );
@@ -154,12 +162,12 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
         run.step_with(Up, rules),
         ActionResult::Moved { .. }
     ));
-    run.hero = loc(3, 9, 0);
+    run.hero = loc(5, 0, 9);
     assert!(matches!(
-        run.step(Right),
+        run.step(Up),
         ActionResult::UnlinkedStair { stair: Stair::Up }
     ));
-    assert_eq!(run.hero, loc(3, 9, 0));
+    assert_eq!(run.hero, loc(5, 0, 9));
 }
 
 #[test]
@@ -175,8 +183,14 @@ fn an_extra_event_marker_cannot_open_an_unfinishable_dialogue() {
         data::load_enemy_stats(include_str!("../../../../assets/data/enemy_stats.json")).unwrap();
     let links =
         serde_json::from_str(include_str!("../../../../assets/data/floor_links.json")).unwrap();
-    let err = Tower::load(links, &map, &stats, PrisonBreak::bundled().unwrap())
-        .err()
-        .expect("stray ambush accepted");
+    let err = Tower::load(
+        links,
+        &map,
+        &stats,
+        &properties(),
+        PrisonBreak::bundled().unwrap(),
+    )
+    .err()
+    .expect("stray ambush accepted");
     assert!(format!("{err:#}").contains("unhandled Environment 10"));
 }

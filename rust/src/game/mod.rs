@@ -12,7 +12,7 @@ pub use combat::{CombatOutcome, resolve_combat};
 pub use floor::{
     Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Stair, Tile, TilePos,
 };
-pub use stats::PlayerStats;
+pub use stats::{PlayerStats, Weapon};
 pub use tower::{Location, Tower};
 
 use crate::app_state::AppState;
@@ -113,6 +113,7 @@ fn advance_turn(
         feedback.status.0 = describe(&result);
         match result {
             ActionResult::OpenedDoor { at, .. }
+            | ActionResult::RevealedPassage { at }
             | ActionResult::PickedUp { at, .. }
             | ActionResult::Fought {
                 at,
@@ -151,6 +152,13 @@ fn describe(result: &ActionResult) -> String {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
         }
         ActionResult::LockedDoor { color } => format!("Need a {color:?} key."),
+        ActionResult::RevealedPassage { .. } => "A loose section of wall opens.".into(),
+        ActionResult::PickedUp {
+            item: ItemKind::Weapon { kind, .. },
+            ..
+        } => {
+            format!("Equipped {}.", kind.name())
+        }
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }
@@ -166,6 +174,8 @@ fn describe(result: &ActionResult) -> String {
             Blocker::Thief => "The thief blocks the way.",
             Blocker::OldMan => "The old man blocks the way.",
             Blocker::Merchant => "The merchant blocks the way.",
+            Blocker::Shop => "The shop is not open yet.",
+            Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),
         ActionResult::Fought { at, outcome } => match outcome {

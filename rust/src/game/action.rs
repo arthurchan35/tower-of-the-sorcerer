@@ -27,6 +27,7 @@ pub enum ActionResult {
     PickedUp { at: TilePos, item: ItemKind },
     OpenedDoor { at: TilePos, color: DoorColor },
     LockedDoor { color: DoorColor },
+    RevealedPassage { at: TilePos },
     ChangedFloor { to: Location },
     UnlinkedStair { stair: Stair },
     BlockedBy { blocker: Blocker },
@@ -68,6 +69,10 @@ pub fn step_player(
             ActionResult::Dialogue(beat)
         }
         Some(Tile::Wall) => ActionResult::Bumped,
+        Some(Tile::SecretDoor) => {
+            tower.clear(site);
+            ActionResult::RevealedPassage { at: to }
+        }
         Some(Tile::Door(color)) => {
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
@@ -122,6 +127,12 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
         ItemKind::Potion(amount) => stats.health += amount,
         ItemKind::AttackGem(amount) => stats.attack += amount,
         ItemKind::DefenseGem(amount) => stats.defense += amount,
+        ItemKind::Weapon { kind, attack_bonus } => {
+            if stats.weapon != Some(kind) {
+                stats.attack += attack_bonus;
+                stats.weapon = Some(kind);
+            }
+        }
         ItemKind::Unimplemented => {}
     }
 }

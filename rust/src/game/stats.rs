@@ -1,9 +1,23 @@
 use bevy::prelude::*;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Weapon {
+    IronSword,
+}
+
+impl Weapon {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::IronSword => "Iron Sword",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Component, Debug, Eq, PartialEq)]
 pub struct PlayerStats {
     pub health: i32,
     pub attack: i32,
+    pub weapon: Option<Weapon>,
     pub defense: i32,
     pub gold: i32,
     pub yellow_keys: u32,
@@ -16,6 +30,7 @@ impl Default for PlayerStats {
         Self {
             health: 1000,
             attack: 100,
+            weapon: None,
             defense: 100,
             gold: 0,
             yellow_keys: 0,

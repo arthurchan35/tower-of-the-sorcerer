@@ -6,7 +6,9 @@ use serde::Deserialize;
 
 use super::story::{PrisonBreak, StoryBeat};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
-use crate::data::{self, EnemyStats, ResourceKind, map_info::MapResourceInfo};
+use crate::data::{
+    self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
+};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Deserialize)]
 pub struct Location {
@@ -45,20 +47,28 @@ impl Tower {
         let placements = data::load_map(include_str!("../../assets/data/map.json"))?;
         let stats = data::load_enemy_stats(include_str!("../../assets/data/enemy_stats.json"))?;
         let links = serde_json::from_str(include_str!("../../assets/data/floor_links.json"))?;
-        Self::load(links, &placements, &stats, PrisonBreak::bundled()?)
+        let properties = data::load_properties(include_str!("../../assets/data/properties.json"))?;
+        Self::load(
+            links,
+            &placements,
+            &stats,
+            &properties,
+            PrisonBreak::bundled()?,
+        )
     }
 
     fn load(
         config: FloorLinks,
         placements: &[MapResourceInfo],
         stats: &HashMap<u32, EnemyStats>,
+        properties: &PropertyTable,
         prison: PrisonBreak,
     ) -> Result<Self> {
         let mut starts = HashMap::new();
         let mut floors = HashMap::new();
         for id in config.floors {
             ensure!(!floors.contains_key(&id), "duplicate floor {id}");
-            let (floor, start) = read_floor(id, placements, stats, prison.ambush)
+            let (floor, start) = read_floor(id, placements, stats, properties, prison.ambush)
                 .with_context(|| format!("reading floor {id}"))?;
             floors.insert(id, floor);
             starts.insert(id, start);
@@ -135,6 +145,7 @@ fn read_floor(
     id: i32,
     placements: &[MapResourceInfo],
     stats: &HashMap<u32, EnemyStats>,
+    properties: &PropertyTable,
     ambush: Location,
 ) -> Result<(Floor, TilePos)> {
     let mut floor = Floor::default();
@@ -152,7 +163,8 @@ fn read_floor(
                 continue;
             }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
-            (ResourceKind::Actor, 3 | 32) => Tile::Blocker(Blocker::OldMan),
+            (ResourceKind::Actor, 3 | 5 | 32) => Tile::Blocker(Blocker::OldMan),
+            (ResourceKind::Actor, 15) => Tile::Blocker(Blocker::Shop),
             (ResourceKind::Actor, 33) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
@@ -164,6 +176,7 @@ fn read_floor(
                 Tile::Story(StoryBeat::Ambush)
             }
             (ResourceKind::Environment, 11) => Tile::Blocker(Blocker::IronDoor),
+            (ResourceKind::Environment, 12) => Tile::SecretDoor,
             (ResourceKind::Item, 1) => Tile::Item(ItemKind::YellowKey),
             (ResourceKind::Item, 2) => Tile::Item(ItemKind::BlueKey),
             (ResourceKind::Item, 3) => Tile::Item(ItemKind::RedKey),
@@ -172,6 +185,15 @@ fn read_floor(
             (ResourceKind::Item, 7) => Tile::Item(ItemKind::AttackGem(3)),
             (ResourceKind::Item, 8) => Tile::Item(ItemKind::DefenseGem(3)),
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
+            (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
+            (ResourceKind::Item, 24) => Tile::Item(ItemKind::Weapon {
+                kind: super::Weapon::IronSword,
+                attack_bonus: properties
+                    .get(&(m.kind, m.id))
+                    .and_then(|p| p.attack_bonus)
+                    .filter(|&bonus| bonus > 0)
+                    .context("missing or invalid iron sword AttackBonus")?,
+            }),
             (ResourceKind::Enemy, id) => Tile::Enemy(EnemyTile {
                 id,
                 stats: *stats

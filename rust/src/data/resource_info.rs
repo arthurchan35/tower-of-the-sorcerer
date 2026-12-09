@@ -23,6 +23,8 @@ pub struct ResourceInfo {
     pub name: String,
     #[serde(rename = "Info", default)]
     pub info: String,
+    #[serde(rename = "AttackBonus")]
+    pub attack_bonus: Option<i32>,
     #[serde(rename = "Path", default)]
     pub path: String,
     #[serde(rename = "IconPath", default)]

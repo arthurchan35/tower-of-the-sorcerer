@@ -22,6 +22,7 @@ fn phasing_keeps_all_door_colors_and_blockers_intact_and_cannot_leave_the_board(
 
     for obstacle in [
         Tile::Wall,
+        Tile::SecretDoor,
         Tile::Door(DoorColor::Yellow),
         Tile::Door(DoorColor::Blue),
         Tile::Door(DoorColor::Red),
@@ -35,7 +36,7 @@ fn phasing_keeps_all_door_colors_and_blockers_intact_and_cannot_leave_the_board(
         assert_eq!(run.hero.at, at);
         assert_eq!(run.stats, stats);
         match (obstacle, run.tower.floor(1).get(at)) {
-            (Tile::Wall, Some(Tile::Wall)) => {}
+            (Tile::Wall, Some(Tile::Wall)) | (Tile::SecretDoor, Some(Tile::SecretDoor)) => {}
             (Tile::Door(want), Some(Tile::Door(got))) => assert_eq!(want, *got),
             (Tile::Blocker(want), Some(Tile::Blocker(got))) => assert_eq!(want, *got),
             pair => panic!("phasing changed the tile: {pair:?}"),
@@ -65,12 +66,12 @@ fn no_clip_does_not_skip_pickups_or_stair_rules() {
         ActionResult::ChangedFloor { .. }
     ));
     assert_eq!(run.hero, loc(2, 0, 9));
-    run.hero = loc(3, 9, 0);
+    run.hero = loc(5, 0, 9);
     assert!(matches!(
-        run.step_with(Right, NO_CLIP),
+        run.step_with(Up, NO_CLIP),
         ActionResult::UnlinkedStair { .. }
     ));
-    assert_eq!(run.hero, loc(3, 9, 0));
+    assert_eq!(run.hero, loc(5, 0, 9));
 }
 
 #[test]
