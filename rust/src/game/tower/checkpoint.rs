@@ -16,7 +16,8 @@ const SCHEMA: u32 = 1;
 const PRE_SHIELD: &str = "tower-f01-f11-v1";
 const SHIELD: &str = "tower-f01-f12-v1";
 const THIEF: &str = "tower-f01-f15-v1";
-pub(super) const CONTENT: &str = "tower-f01-f17-v1";
+const SWORD: &str = "tower-f01-f17-v1";
+pub(super) const CONTENT: &str = "tower-f01-f18-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -146,7 +147,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 17,
+            CONTENT => 18,
+            SWORD => 17,
             THIEF => 15,
             SHIELD => 12,
             PRE_SHIELD => 11,
@@ -245,6 +247,17 @@ impl Checkpoint {
                 })) => {
                     sword_collected = true;
                     sword_reachable
+                }
+                // The guide leaves only from his authored cell, after contact from the
+                // west stair alcove. At least one of its two entrances must be open.
+                Some(Tile::Story(StoryBeat::StoneManHint)) => {
+                    site == STONE_MAN_GUIDE
+                        && [[3, 10], [0, 8]].into_iter().any(|at| {
+                            empty(Location {
+                                at: at.into(),
+                                ..site
+                            })
+                        })
                 }
                 Some(Tile::Item(_) | Tile::Door(_) | Tile::SecretDoor) => true,
                 _ => false,

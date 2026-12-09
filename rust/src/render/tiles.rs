@@ -223,7 +223,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell | StoryBeat::UpperPassage) => {
             Color::srgb(0.46, 0.30, 0.53)
         }
-        Tile::Blocker(Blocker::OldMan) => Color::srgb(0.73, 0.64, 0.46),
+        Tile::Blocker(Blocker::OldMan) | Tile::Story(StoryBeat::StoneManHint) => {
+            Color::srgb(0.73, 0.64, 0.46)
+        }
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),

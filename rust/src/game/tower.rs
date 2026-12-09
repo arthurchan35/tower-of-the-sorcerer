@@ -9,7 +9,7 @@ mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGates;
-use super::story::{PrisonBreak, StoryBeat, ThiefPassage};
+use super::story::{PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
@@ -229,6 +229,9 @@ fn read_floor(
             (ResourceKind::Actor, 14) if thief_passage == (Location { floor: id, at }) => {
                 Tile::Story(StoryBeat::UpperPassage)
             }
+            (ResourceKind::Actor, 19) if STONE_MAN_GUIDE == (Location { floor: id, at }) => {
+                Tile::Story(StoryBeat::StoneManHint)
+            }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
             (ResourceKind::Actor, 17) if id == 16 && at == [0, 0].into() => {
                 Tile::Blocker(Blocker::OldMan)
@@ -298,6 +301,12 @@ fn read_floor(
     }
     if let Some(cell) = layered {
         cell.finish(&mut floor)?;
+    }
+    if id == STONE_MAN_GUIDE.floor {
+        ensure!(
+            floor.get(STONE_MAN_GUIDE.at) == Some(&Tile::Story(StoryBeat::StoneManHint)),
+            "missing Stone Man guide"
+        );
     }
     Ok((floor, start.context("missing player marker")?))
 }
