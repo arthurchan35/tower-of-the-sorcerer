@@ -27,7 +27,7 @@ fn assert_supply(run: &Run, site: Location, hp: i32, gold: i32, yellow: u32, blu
     );
 }
 
-fn eastern_orc_route() -> Run {
+pub(super) fn eastern_orc_route() -> Run {
     let mut run = previous_ne();
     assert_supply(&run, loc(18, 10, 8), 473, 557, 2, 1);
     run.follow("U2 L5 L D6 R D3 U3 L U2 R U4 R U R4 D7");
@@ -89,8 +89,6 @@ fn deferred_encounters_refuse_funded_keys_and_do_not_pay_or_consume_anything() {
     run.stats.blue_keys = 1;
     let initial = run.stats;
     for (at, dir, blocker) in [
-        (loc(19, 5, 3), Up, Blocker::CrossSeal),
-        (loc(19, 5, 7), Up, Blocker::ConcealedCross),
         (loc(20, 5, 1), Up, Blocker::VampireSeal),
         (loc(20, 4, 3), Right, Blocker::VampireTrigger),
         (loc(20, 5, 7), Up, Blocker::MagicDoor),
@@ -123,7 +121,8 @@ fn deferred_encounters_refuse_funded_keys_and_do_not_pay_or_consume_anything() {
 fn stale_revisions_and_disconnected_or_unreleased_cells_do_not_stage() {
     let mut run = eastern_orc_route();
     run.follow("R D2 L4 U L2 R D");
-    let good = snapshot(&run);
+    let mut good = snapshot(&run);
+    good["content"] = "tower-f01-f20-v1".into(); // the original foothold had no Cross chamber
     for version in [
         "tower-f01-f11-v1",
         "tower-f01-f12-v1",

@@ -159,14 +159,12 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
         Tile::Wall
         | Tile::SecretDoor
+        | Tile::ConcealedItem(_)
         | Tile::Blocker(
-            Blocker::ConcealedMerchant
-            | Blocker::ConcealedRedKey
-            | Blocker::ConcealedHolyWater
-            | Blocker::ConcealedCross,
+            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
         ) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
-        Tile::Door(DoorColor::Blue) | Tile::Blocker(Blocker::CrossSeal) => "door_blue",
+        Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::VampireSeal) => "door_red",
         Tile::Stairs(_) => "stairs_up",
         Tile::Lava => return None,
@@ -175,6 +173,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::MagicDoor) => "door_magic",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
+            ItemKind::Cross => "cross",
             ItemKind::YellowKey => "yellow_key",
             ItemKind::BlueKey => "blue_key",
             ItemKind::RedKey => "red_key",
@@ -209,16 +208,12 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
     let color = match tile {
         Tile::Wall
         | Tile::SecretDoor
+        | Tile::ConcealedItem(_)
         | Tile::Blocker(
-            Blocker::ConcealedMerchant
-            | Blocker::ConcealedRedKey
-            | Blocker::ConcealedHolyWater
-            | Blocker::ConcealedCross,
+            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater,
         ) => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
-        Tile::Door(DoorColor::Blue) | Tile::Blocker(Blocker::CrossSeal) => {
-            Color::srgb(0.30, 0.45, 0.95)
-        }
+        Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
         Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::VampireSeal) => {
             Color::srgb(0.85, 0.25, 0.25)
         }

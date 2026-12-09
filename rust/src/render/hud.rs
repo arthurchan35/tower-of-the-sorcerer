@@ -104,11 +104,15 @@ pub fn sync_stats(
         current.0, p.health, p.attack, p.defense, p.gold, p.yellow_keys, p.blue_keys, p.red_keys,
     );
     if let Ok(mut gear) = gear_label.single_mut() {
-        **gear = [p.weapon.map(|w| w.name()), p.shield.map(|s| s.name())]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join("  /  ");
+        **gear = [
+            p.weapon.map(|w| w.name()),
+            p.shield.map(|s| s.name()),
+            p.has_cross.then_some("Cross"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  /  ");
     }
 }
 

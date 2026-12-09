@@ -101,6 +101,10 @@ pub fn step_player(
             tower.clear(site);
             ActionResult::RevealedPassage { at: to }
         }
+        Some(Tile::ConcealedItem(item)) => {
+            tower.set(site, Tile::Item(item));
+            ActionResult::RevealedPassage { at: to }
+        }
         Some(Tile::Door(color)) => {
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
@@ -139,7 +143,7 @@ pub fn step_player(
                 }
                 Some(CaptainContact::Fight) | None => {}
             }
-            let outcome = resolve_combat(stats, &enemy.stats, rules);
+            let outcome = resolve_combat(stats, &enemy, rules);
             let (opened_gate, dialogue) = if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
@@ -164,6 +168,7 @@ pub fn step_player(
 
 fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     match kind {
+        ItemKind::Cross => stats.has_cross = true,
         ItemKind::YellowKey => stats.yellow_keys += 1,
         ItemKind::BlueKey => stats.blue_keys += 1,
         ItemKind::RedKey => stats.red_keys += 1,

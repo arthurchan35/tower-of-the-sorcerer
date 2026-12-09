@@ -191,6 +191,10 @@ fn describe(result: &ActionResult) -> String {
             item: ItemKind::Shield { kind, .. },
             ..
         } => format!("Equipped {}.", kind.name()),
+        ActionResult::PickedUp {
+            item: ItemKind::Cross,
+            ..
+        } => "Found the Cross. Its protection is always active.".into(),
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }
@@ -208,11 +212,9 @@ fn describe(result: &ActionResult) -> String {
             Blocker::OldMan => "The old man blocks the way.",
             Blocker::Merchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
-            Blocker::ConcealedMerchant
-            | Blocker::ConcealedRedKey
-            | Blocker::ConcealedHolyWater
-            | Blocker::ConcealedCross => "The wall is solid.",
-            Blocker::CrossSeal => "This chamber is sealed. Your key is not spent.",
+            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater => {
+                "The wall is solid."
+            }
             Blocker::VampireSeal | Blocker::VampireTrigger => "The Vampire's chamber is sealed.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",

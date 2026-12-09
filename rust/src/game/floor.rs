@@ -78,6 +78,7 @@ pub enum DoorColor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
+    Cross,
     YellowKey,
     BlueKey,
     RedKey,
@@ -129,8 +130,6 @@ pub enum Blocker {
     ConcealedRedKey,
     SacredSword,
     GiantOctopus,
-    ConcealedCross,
-    CrossSeal,
     VampireSeal,
     VampireTrigger,
     DormantBat,
@@ -141,6 +140,7 @@ pub enum Tile {
     Wall,
     Lava,
     SecretDoor,
+    ConcealedItem(ItemKind),
     Door(DoorColor),
     Stairs(Stair),
     Blocker(Blocker),
@@ -159,7 +159,11 @@ impl Tile {
                 | Blocker::VampireTrigger
                 | Blocker::DormantBat,
             ) => false,
-            Self::Wall | Self::SecretDoor | Self::Door(_) | Self::Blocker(_) => true,
+            Self::Wall
+            | Self::SecretDoor
+            | Self::ConcealedItem(_)
+            | Self::Door(_)
+            | Self::Blocker(_) => true,
             _ => false,
         }
     }

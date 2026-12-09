@@ -5,41 +5,45 @@ use super::*;
 pub(super) struct LayeredCell {
     at: TilePos,
     pair: [(ResourceKind, u32); 2],
-    blocker: Blocker,
+    tile: Tile,
     seen: [bool; 2],
 }
 
 impl LayeredCell {
     pub(super) fn for_floor(floor: i32) -> Option<Self> {
         use ResourceKind::{Actor, Enemy, Environment, Item};
-        let (at, pair, blocker) = match floor {
+        let (at, pair, tile) = match floor {
             12 => (
                 [10, 10],
                 [(Environment, 12), (Actor, 10)],
-                Blocker::ConcealedMerchant,
+                Tile::Blocker(Blocker::ConcealedMerchant),
             ),
             14 => (
                 [0, 8],
                 [(Environment, 16), (Item, 3)],
-                Blocker::ConcealedRedKey,
+                Tile::Blocker(Blocker::ConcealedRedKey),
             ),
-            15 => ([5, 6], [(Enemy, 15), (Item, 13)], Blocker::GiantOctopus),
+            15 => (
+                [5, 6],
+                [(Enemy, 15), (Item, 13)],
+                Tile::Blocker(Blocker::GiantOctopus),
+            ),
             16 => (
                 [10, 0],
                 [(Environment, 12), (Actor, 18)],
-                Blocker::ConcealedHolyWater,
+                Tile::Blocker(Blocker::ConcealedHolyWater),
             ),
             19 => (
                 [5, 8],
                 [(Environment, 12), (Item, 19)],
-                Blocker::ConcealedCross,
+                Tile::ConcealedItem(ItemKind::Cross),
             ),
             _ => return None,
         };
         Some(Self {
             at: at.into(),
             pair,
-            blocker,
+            tile,
             seen: [false; 2],
         })
     }
@@ -55,13 +59,13 @@ impl LayeredCell {
             .with_context(|| {
                 format!(
                     "unexpected {:?} {} on {:?} at {at:?}",
-                    row.kind, row.id, self.blocker
+                    row.kind, row.id, self.tile
                 )
             })?;
         ensure!(
             !self.seen[i] && row.point.x.fract() == 0.0 && row.point.y.fract() == 0.0,
             "duplicate or off-grid member of {:?} at {at:?}",
-            self.blocker
+            self.tile
         );
         self.seen[i] = true;
         Ok(true)
@@ -71,10 +75,10 @@ impl LayeredCell {
         ensure!(
             self.seen == [true, true],
             "incomplete {:?} at {:?}",
-            self.blocker,
+            self.tile,
             self.at
         );
-        floor.set(self.at, Tile::Blocker(self.blocker));
+        floor.set(self.at, self.tile);
         Ok(())
     }
 }
