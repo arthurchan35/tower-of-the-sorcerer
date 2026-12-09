@@ -3,7 +3,14 @@ use crate::game::story::{self, StoryBeat};
 
 impl Run {
     pub(super) fn confirm(&mut self, beat: StoryBeat) -> Option<Vec<Location>> {
-        story::confirm(&mut self.tower, &mut self.stats, &mut self.hero, beat).map(|c| c.changes)
+        story::confirm(
+            &mut self.tower,
+            &mut self.stats,
+            &mut self.hero,
+            beat,
+            TurnRules::STANDARD,
+        )
+        .map(|c| c.changes)
     }
 }
 

@@ -23,6 +23,11 @@ pub(super) const LETTER_GUIDE: Location = Location {
     at: TilePos { col: 10, row: 0 },
 };
 
+pub(super) const SWORDSMAN_GUIDE: Location = Location {
+    floor: 31,
+    at: TilePos { col: 10, row: 10 },
+};
+
 pub(super) const READINESS_GUIDE: Location = Location {
     floor: 27,
     at: TilePos { col: 5, row: 10 },
@@ -55,6 +60,9 @@ pub enum StoryBeat {
     ArchmageHint,
     LetterHint,
     ReadinessHint,
+    SwordsmanHint,
+    KnightCharge,
+    KnightRetreat,
     FindLetters,
     LetterPassage,
     FireJarOffer,
@@ -69,6 +77,7 @@ impl StoryBeat {
             self,
             Self::Ambush
                 | Self::VampireIntro
+                | Self::KnightCharge
                 | Self::Captain(CaptainBeat::Muster | CaptainBeat::Outro)
         )
     }
@@ -80,6 +89,15 @@ impl StoryBeat {
     pub fn dialogue(self) -> &'static str {
         match self {
             Self::Captain(beat) => beat.dialogue(),
+            Self::KnightCharge => {
+                "KNIGHT CAPTAIN\nSo you’ve made it this far. Let’s see what you can do!"
+            }
+            Self::KnightRetreat => {
+                "KNIGHT CAPTAIN\nI was only warming up. Meet me on floor 40 for the real fight!"
+            }
+            Self::SwordsmanHint => {
+                "OLD MAN\nA Two-Handed Swordsman hits hard. Wait until you can defeat one in a single blow."
+            }
             Self::VampireIntro => {
                 "VAMPIRE\nThose wings were mine. Now the doors are shut. Let us see how long you last."
             }
@@ -129,6 +147,9 @@ You found the whole message! I can loosen this wall. The stairs are below us."
     pub(super) fn aftermath(self) -> &'static str {
         match self {
             Self::Captain(beat) => beat.aftermath(),
+            Self::KnightCharge => "The Knight Captain charges.",
+            Self::KnightRetreat => "The Knight Captain leaves for floor 40.",
+            Self::SwordsmanHint => "The old man leaves after his warning.",
             Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
             Self::VampireVictory => "The gates open. The Vampire leaves twelve treasures.",
             Self::LetterHint => "The old man leaves the mystery to you.",
@@ -233,6 +254,9 @@ impl PrisonBreak {
             }
             StoryBeat::Captain(_)
             | StoryBeat::VampireIntro
+            | StoryBeat::KnightCharge
+            | StoryBeat::KnightRetreat
+            | StoryBeat::SwordsmanHint
             | StoryBeat::VampireVictory
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
@@ -266,6 +290,7 @@ impl PrisonBreak {
 pub(super) struct Confirmation {
     pub changes: Vec<Location>,
     pub status: String,
+    pub next: Option<StoryBeat>,
 }
 
 /// Confirm the live encounter exactly once. Return changed cells for the view;
@@ -275,11 +300,21 @@ pub(super) fn confirm(
     stats: &mut PlayerStats,
     hero: &mut Location,
     beat: StoryBeat,
+    rules: super::TurnRules,
 ) -> Option<Confirmation> {
     let done = |changes| Confirmation {
         changes,
         status: beat.aftermath().into(),
+        next: None,
     };
+    // Only the live stage may be confirmed, even by a stale or repeated input.
+    if tower
+        .knight_captain
+        .modal()
+        .is_some_and(|active| active != beat)
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
@@ -290,6 +325,10 @@ pub(super) fn confirm(
         }
         StoryBeat::ArchmageHint => super::vampire::HINT,
         StoryBeat::LetterHint => LETTER_GUIDE,
+        StoryBeat::SwordsmanHint => SWORDSMAN_GUIDE,
+        StoryBeat::KnightCharge | StoryBeat::KnightRetreat => {
+            return super::knight_captain::confirm(tower, stats, *hero, beat, rules);
+        }
         StoryBeat::ReadinessHint => READINESS_GUIDE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
@@ -333,6 +372,7 @@ pub(super) fn confirm(
         return Some(Confirmation {
             changes: vec![],
             status: super::fire_jar::purchase(stats),
+            next: None,
         });
     }
     if beat == StoryBeat::BlueKeyOffer {
@@ -340,6 +380,7 @@ pub(super) fn confirm(
             return Some(Confirmation {
                 changes: vec![],
                 status: "You need 200 gold for the blue key.".into(),
+                next: None,
             });
         }
         stats.gold -= BLUE_KEY_PRICE;
@@ -355,6 +396,7 @@ pub(super) fn confirm(
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
+            | StoryBeat::SwordsmanHint
     ) {
         tower.clear(site);
         return Some(done(vec![site]));

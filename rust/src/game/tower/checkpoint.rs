@@ -27,7 +27,8 @@ const MARKET: &str = "tower-f01-f20-v3";
 const VAMPIRE: &str = "tower-f01-f21-v1";
 const LETTERS: &str = "tower-f01-f24-v1";
 const ORACLE: &str = "tower-f01-f27-v1";
-pub(super) const CONTENT: &str = "tower-f01-f30-v1";
+const SLIMES: &str = "tower-f01-f30-v1";
+pub(super) const CONTENT: &str = "tower-f01-f32-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +111,10 @@ fn board_cells(tower: &Tower) -> impl Iterator<Item = Location> {
 #[cfg(any(test, not(feature = "dev-tools")))]
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
+        ensure!(
+            tower.knight_captain.modal().is_none(),
+            "finish the Knight Captain dialogue first"
+        );
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
@@ -178,7 +183,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 30,
+            CONTENT => 32,
+            SLIMES => 30,
             ORACLE => 27,
             LETTERS => 24,
             VAMPIRE => 21,
@@ -355,9 +361,9 @@ impl Checkpoint {
             }
             let removable = match expected {
                 Some(Tile::Enemy(e)) => {
-                    // Attack only increases after chapter one. A Cross doesn't
-                    // help against a Stone Man or change this threshold.
-                    if site.floor == 19 && e.id == 14 {
+                    // Attack only increases on these routes. The Cross can multiply
+                    // penetrating damage, but cannot bypass an enemy's armor.
+                    if (site.floor == 19 && e.id == 14) || matches!(site.floor, 31 | 32) {
                         ensure!(
                             self.stats.attack > e.stats.defense,
                             "undamageable chamber guard"
@@ -379,10 +385,19 @@ impl Checkpoint {
                     sword_collected = true;
                     sword_reachable
                 }
-                // A guide can leave only from his authored cell. The upper guides
-                // require the Vampire victory; F18 needs an open approach instead.
+                // A completed charge leaves a single empty trigger. No saved
+                // phase or temporary actor is needed for this event.
+                Some(Tile::Story(StoryBeat::KnightCharge)) => {
+                    site == knight_captain::TRIGGER
+                        && phase == vampire::Phase::Complete
+                        && self.stats.attack > staged.knight_captain.enemy.stats.defense
+                }
+                // Upper guides require the Vampire victory; F18 needs an open approach.
                 Some(Tile::Story(
-                    StoryBeat::LetterHint | StoryBeat::ArchmageHint | StoryBeat::ReadinessHint,
+                    StoryBeat::LetterHint
+                    | StoryBeat::ArchmageHint
+                    | StoryBeat::ReadinessHint
+                    | StoryBeat::SwordsmanHint,
                 )) => phase == vampire::Phase::Complete,
                 Some(Tile::Story(StoryBeat::StoneManHint)) => {
                     site == STONE_MAN_GUIDE

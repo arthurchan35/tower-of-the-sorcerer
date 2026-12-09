@@ -4,6 +4,7 @@ pub mod combat;
 mod fire_jar;
 pub mod floor;
 mod guard_gate;
+mod knight_captain;
 pub mod save_slot;
 pub mod stats;
 pub mod story;
@@ -109,15 +110,17 @@ fn advance_turn(
     for intent in intents.read() {
         let dir = match (feedback.state.get(), *intent) {
             (AppState::Dialogue(beat), TurnIntent::Confirm) => {
-                if let Some(confirmation) =
-                    story::confirm(&mut tower, &mut next_stats, &mut location, *beat)
-                {
-                    feedback
-                        .changed
-                        .write_batch(confirmation.changes.into_iter().map(TileChanged));
-                    feedback.status.0 = confirmation.status;
-                }
-                feedback.next_state.set(AppState::Playing);
+                let next = story::confirm(&mut tower, &mut next_stats, &mut location, *beat, rules)
+                    .and_then(|confirmation| {
+                        feedback
+                            .changed
+                            .write_batch(confirmation.changes.into_iter().map(TileChanged));
+                        feedback.status.0 = confirmation.status;
+                        confirmation.next
+                    });
+                feedback
+                    .next_state
+                    .set(next.map_or(AppState::Playing, AppState::Dialogue));
                 break;
             }
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
@@ -187,6 +190,12 @@ fn advance_turn(
 fn describe(result: &ActionResult) -> String {
     match result {
         ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
+        ActionResult::KnightRefused { hp_needed: None } => {
+            "You cannot pierce the Knight Captain’s armor. The stairs behind you are clear.".into()
+        }
+        ActionResult::KnightRefused {
+            hp_needed: Some(hp),
+        } => format!("The Knight Captain would kill you. Need {hp} more HP. You can go back."),
         ActionResult::VampireRefused { hp_needed: None } => {
             "The Vampire's armor is too strong. Come back with more attack.".into()
         }

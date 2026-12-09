@@ -9,13 +9,13 @@ mod foothold;
 mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
-use super::guard_gate::{GuardGates, SLIME_SEAL};
+use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
 use super::story::{
     BLUE_KEY_MERCHANT, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak, STONE_MAN_GUIDE, StoryBeat,
     ThiefPassage,
 };
-use super::vampire;
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
+use super::{knight_captain, vampire};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
 };
@@ -54,6 +54,7 @@ pub struct Tower {
     pub(super) captain: CaptainChapter,
     pub(super) vampire: vampire::Phase,
     pub(super) vampire_enemy: EnemyTile,
+    pub(super) knight_captain: knight_captain::Encounter,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
 }
@@ -148,6 +149,11 @@ impl Tower {
             guard_gates,
             captain,
             vampire: vampire::Phase::Dormant,
+            knight_captain: knight_captain::Encounter::new(
+                *stats
+                    .get(&knight_captain::ID)
+                    .context("missing Knight Captain stats")?,
+            ),
             vampire_enemy: EnemyTile {
                 id: vampire::ENEMY_ID,
                 stats: *stats
@@ -217,7 +223,7 @@ impl Tower {
 
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
-    pub(super) fn blocks_upper_phasing(&self, site: Location) -> bool {
+    pub(super) fn blocks_upper_phasing(&self, from: Location, site: Location) -> bool {
         (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
@@ -225,6 +231,12 @@ impl Tower {
             || (site.floor == SLIME_SEAL.floor
                 && site.at.row == SLIME_SEAL.at.row
                 && self.floor(site.floor).get(SLIME_SEAL.at).is_some())
+            // F32 has a single ordinary exit from its landing besides the down stair.
+            || (from == knight_captain::LANDING
+                && self.floor(from.floor).get(knight_captain::TRIGGER.at).is_some())
+            // Do not enter the veteran treasury through its surrounding walls.
+            || (site.floor == VETERAN_SEAL.floor && site.at.col <= 4 && (2..=5).contains(&site.at.row)
+                && self.floor(site.floor).get(VETERAN_SEAL.at).is_some())
     }
 
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {
@@ -258,7 +270,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if upper_corridor {
+        if (22..=32).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid upper corridor placement"
@@ -295,6 +307,23 @@ fn read_floor(
                         && at.row == 6
                         && matches!(at.col, 2..=4 | 6..=8)),
                 "unexpected corridor placement at {at:?}"
+            );
+        }
+        if matches!(id, 31 | 32) {
+            use ResourceKind::{Actor, Enemy, Environment, Item};
+            ensure!(
+                matches!(
+                    (id, m.kind, m.id),
+                    (_, Actor, 1)
+                        | (_, Environment, 1 | 6)
+                        | (32, Environment, 2)
+                        | (_, Item, 1 | 2 | 6..=8)
+                        | (31, Item, 5)
+                        | (_, Enemy, 18..=20 | 24)
+                        | (31, Enemy, 13 | 22)
+                        | (32, Enemy, 21)
+                ),
+                "unexpected upper-wing placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {
