@@ -222,14 +222,14 @@ fn read_floor(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
         );
-        if let Some((kind, expected_id, blocker)) = foothold::reserved(id, at) {
+        if let Some((kind, expected_id, tile)) = foothold::required(id, at) {
             ensure!(
                 (m.kind, m.id) == (kind, expected_id)
                     && m.point.x.fract() == 0.0
                     && m.point.y.fract() == 0.0,
-                "unexpected placement for {blocker:?} at {at:?}"
+                "unexpected placement for {tile:?} at {at:?}"
             );
-            floor.set(at, Tile::Blocker(blocker));
+            floor.set(at, tile);
             continue;
         }
         let tile = match (m.kind, m.id) {

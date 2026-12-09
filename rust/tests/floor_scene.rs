@@ -534,3 +534,65 @@ fn stone_man_hint_waits_for_confirm_then_removes_only_the_guide() {
     assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&stats));
 }
+
+#[test]
+fn hidden_cross_changes_sprite_before_it_changes_possession_or_gear() {
+    use tower_of_the_sorcerer::game::{PlayerStats, StatusMessage, save_slot::SaveSlot};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
+    let at = TilePos::new(5, 8);
+    app.world_mut().insert_resource(CurrentFloor(19));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(5, 7));
+    app.update();
+    let tiles = tile_entities(app.world_mut());
+    let wall = app.world().get::<Sprite>(tiles[&at]).unwrap().image.clone();
+    let before = *app.world().get::<PlayerStats>(hero).unwrap();
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
+    app.update();
+    let revealed = tile_entities(app.world_mut());
+    for (pos, id) in &tiles {
+        if *pos != at {
+            assert_eq!(revealed.get(pos), Some(id));
+        }
+    }
+    let sprite = app.world().get::<Sprite>(revealed[&at]).unwrap();
+    assert_ne!(sprite.image, wall);
+    assert!(sprite.texture_atlas.is_some());
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&before));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 7)));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
+    app.update();
+    assert!(!tile_entities(app.world_mut()).contains_key(&at));
+    assert!(app.world().get::<Text>(gear).unwrap().contains("Cross"));
+    let acquired = PlayerStats {
+        has_cross: true,
+        ..before
+    };
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&acquired));
+    // Even if presented while a live passive is active, a forged legacy save
+    // must not apply or silently strip the passive or rebuild the scene.
+    let slot = manual::Slot::new("cross-forged");
+    let mut bad: serde_json::Value = serde_json::from_slice(manual::V1).unwrap();
+    bad["stats"]["has_cross"] = true.into();
+    let disk = serde_json::to_vec(&bad).unwrap();
+    std::fs::write(&slot.0, &disk).unwrap();
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    let after = tile_entities(app.world_mut());
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::F9);
+    app.update();
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .starts_with("Load failed:")
+    );
+    assert_eq!(std::fs::read(&slot.0).unwrap(), disk);
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&acquired));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&at));
+    assert_eq!(tile_entities(app.world_mut()), after);
+}

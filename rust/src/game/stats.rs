@@ -41,6 +41,8 @@ pub struct PlayerStats {
     pub weapon: Option<Weapon>,
     pub defense: i32,
     pub shield: Option<Shield>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_cross: bool,
     pub gold: i32,
     pub yellow_keys: u32,
     pub blue_keys: u32,
@@ -55,6 +57,7 @@ impl Default for PlayerStats {
             weapon: None,
             defense: 100,
             shield: None,
+            has_cross: false,
             gold: 0,
             yellow_keys: 0,
             blue_keys: 0,

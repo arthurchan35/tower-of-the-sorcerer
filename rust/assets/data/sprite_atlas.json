@@ -260,6 +260,11 @@
       "frames": [[3, 1]],
       "fps": 0.0
     },
+    "cross": {
+      "sheet": "Item01-05.png",
+      "frames": [[1, 2]],
+      "fps": 0.0
+    },
     "notepad": {
       "sheet": "Item01-05.png",
       "frames": [[1, 0]],

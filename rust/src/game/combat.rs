@@ -1,6 +1,4 @@
-use crate::data::EnemyStats;
-
-use super::{PlayerStats, TurnRules};
+use super::{EnemyTile, PlayerStats, TurnRules};
 
 #[derive(Clone, Copy, Debug)]
 pub enum CombatOutcome {
@@ -16,8 +14,13 @@ pub enum CombatOutcome {
 /// Deterministic turn-based combat: hero strikes first, both sides apply
 /// `max(0, atk - def)` per round until one HP reaches 0. The hero takes one
 /// fewer counter-attack than the number of hits required to kill the enemy.
-pub fn resolve_combat(player: &PlayerStats, enemy: &EnemyStats, rules: TurnRules) -> CombatOutcome {
-    let player_dmg = (player.attack - enemy.defense).max(0);
+pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules) -> CombatOutcome {
+    let enemy = &target.stats;
+    let mut player_dmg = player.attack.saturating_sub(enemy.defense).max(0);
+    // The Cross multiplies penetrating damage, not the equipped attack stat.
+    if player.has_cross && matches!(target.id, 12 | 13 | 16) {
+        player_dmg = player_dmg.saturating_mul(2);
+    }
     if player_dmg == 0 {
         return CombatOutcome::Impossible;
     }
@@ -26,7 +29,7 @@ pub fn resolve_combat(player: &PlayerStats, enemy: &EnemyStats, rules: TurnRules
     } else {
         (enemy.attack - player.defense).max(0)
     };
-    let hits_to_kill = (enemy.health + player_dmg - 1) / player_dmg;
+    let hits_to_kill = 1 + (enemy.health - 1) / player_dmg;
     let hp_lost = enemy_dmg.saturating_mul(hits_to_kill - 1);
 
     if player.health - hp_lost <= 0 {
@@ -44,6 +47,7 @@ pub fn resolve_combat(player: &PlayerStats, enemy: &EnemyStats, rules: TurnRules
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::EnemyStats;
 
     #[test]
     fn green_slime_dies_in_one_hit_no_counter() {
@@ -58,7 +62,7 @@ mod tests {
             defense: 1,
             gold: 1,
         };
-        match resolve_combat(&p, &e, TurnRules::STANDARD) {
+        match resolve_combat(&p, &EnemyTile { id: 1, stats: e }, TurnRules::STANDARD) {
             CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
@@ -84,7 +88,7 @@ mod tests {
             gold: 0,
         };
         assert!(matches!(
-            resolve_combat(&p, &e, TurnRules::STANDARD),
+            resolve_combat(&p, &EnemyTile { id: 1, stats: e }, TurnRules::STANDARD),
             CombatOutcome::Impossible
         ));
     }
@@ -104,10 +108,88 @@ mod tests {
             defense: 5,
             gold: 999,
         };
-        let CombatOutcome::PlayerDies { hp_needed } = resolve_combat(&p, &e, TurnRules::STANDARD)
+        let CombatOutcome::PlayerDies { hp_needed } =
+            resolve_combat(&p, &EnemyTile { id: 1, stats: e }, TurnRules::STANDARD)
         else {
             panic!("expected PlayerDies");
         };
         assert!(hp_needed > 0);
+    }
+}
+
+#[cfg(test)]
+mod cross_tests {
+    use super::*;
+    use crate::data::EnemyStats;
+
+    #[test]
+    fn only_the_three_vulnerable_types_take_double_penetrating_damage() {
+        let hero = PlayerStats {
+            health: 200,
+            attack: 30,
+            defense: 0,
+            has_cross: true,
+            ..PlayerStats::default()
+        };
+        let enemy_stats = EnemyStats {
+            health: 42,
+            attack: 10,
+            defense: 20,
+            gold: 5,
+        };
+        for id in 1..=34 {
+            let enemy = EnemyTile {
+                id,
+                stats: enemy_stats,
+            };
+            // 10 damage per hit gives 4 counters; 20 gives 2. Doubling attack
+            // before defense would deal 40 per hit, producing just one counter.
+            for (p, loss) in [
+                (hero, if matches!(id, 12 | 13 | 16) { 20 } else { 40 }),
+                (
+                    PlayerStats {
+                        has_cross: false,
+                        ..hero
+                    },
+                    40,
+                ),
+            ] {
+                assert!(
+                    matches!(resolve_combat(&p,&enemy,TurnRules::STANDARD),CombatOutcome::PlayerWins{gold_gained:5,hp_lost} if hp_lost == loss),
+                    "enemy {id}"
+                );
+            }
+            assert!(matches!(
+                resolve_combat(
+                    &hero,
+                    &enemy,
+                    TurnRules {
+                        invulnerable: true,
+                        ..TurnRules::STANDARD
+                    }
+                ),
+                CombatOutcome::PlayerWins {
+                    gold_gained: 5,
+                    hp_lost: 0
+                }
+            ));
+            for atk in [19, 20] {
+                let blocked = PlayerStats {
+                    attack: atk,
+                    ..hero
+                };
+                assert!(matches!(
+                    resolve_combat(
+                        &blocked,
+                        &enemy,
+                        TurnRules {
+                            invulnerable: true,
+                            ..TurnRules::STANDARD
+                        }
+                    ),
+                    CombatOutcome::Impossible
+                ));
+            }
+        }
     }
 }

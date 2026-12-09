@@ -9,7 +9,7 @@ use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::game::{GRID_SIZE, PlayerStats, Shield, Weapon, captain::StablePhase};
+use crate::game::{Direction, GRID_SIZE, PlayerStats, Shield, Weapon, captain::StablePhase};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -18,7 +18,8 @@ const SHIELD: &str = "tower-f01-f12-v1";
 const THIEF: &str = "tower-f01-f15-v1";
 const SWORD: &str = "tower-f01-f17-v1";
 const SUPPLIES: &str = "tower-f01-f18-v1";
-pub(super) const CONTENT: &str = "tower-f01-f20-v1";
+const FOOTHOLD: &str = "tower-f01-f20-v1";
+pub(super) const CONTENT: &str = "tower-f01-f20-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,6 +55,7 @@ enum Cell {
     RedGem,
     BlueGem,
     YellowKey,
+    Cross,
 }
 
 impl Cell {
@@ -70,6 +72,7 @@ impl Cell {
             Some(Tile::Item(ItemKind::RED_GEM)) => Self::RedGem,
             Some(Tile::Item(ItemKind::BLUE_GEM)) => Self::BlueGem,
             Some(Tile::Item(ItemKind::YellowKey)) => Self::YellowKey,
+            Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             _ => return None,
         })
     }
@@ -148,7 +151,7 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 20,
+            CONTENT | FOOTHOLD => 20,
             SUPPLIES => 18,
             SWORD => 17,
             THIEF => 15,
@@ -157,12 +160,14 @@ impl Checkpoint {
             _ => bail!("incompatible tower content"),
         };
         let pre_shield = self.content == PRE_SHIELD;
+        let supports_cross = self.content == CONTENT;
         let highest_floor = self
             .cells
             .iter()
             .fold(self.hero.floor, |highest, d| highest.max(d.site.floor));
         ensure!(
             highest_floor <= max_floor
+                && (supports_cross || !self.stats.has_cross)
                 && (max_floor >= 17 || self.stats.weapon != Some(Weapon::SilverSword))
                 && (!pre_shield || self.stats.shield != Some(Shield::SilverShield)),
             "save contains content unavailable in the previous tower"
@@ -234,8 +239,32 @@ impl Checkpoint {
             if matches {
                 continue;
             }
+            // The old foothold had a non-spending blue seal. Reject old-header
+            // snapshots that claim to have cleared it (or its concealed relic).
+            if !supports_cross && site.floor == 19 && site.at == [5, 4].into() {
+                bail!("Cross chamber was sealed in this revision");
+            }
+            if expected == Some(&Tile::ConcealedItem(ItemKind::Cross)) {
+                ensure!(supports_cross, "Cross was concealed in this revision");
+                match changes.get(&site) {
+                    Some(Cell::Cross) => staged.set(site, Tile::Item(ItemKind::Cross)),
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid Cross chamber tile"),
+                }
+                continue;
+            }
             let removable = match expected {
-                Some(Tile::Enemy(e)) => staged.captain.contact(site, e.id).is_none(),
+                Some(Tile::Enemy(e)) => {
+                    // Attack only increases after chapter one. A Cross doesn't
+                    // help against a Stone Man or change this threshold.
+                    if site.floor == 19 && e.id == 14 {
+                        ensure!(
+                            self.stats.attack > e.stats.defense,
+                            "undamageable chamber guard"
+                        );
+                    }
+                    staged.captain.contact(site, e.id).is_none()
+                }
                 Some(Tile::Item(ItemKind::Shield {
                     kind: Shield::SilverShield,
                     ..
@@ -277,14 +306,38 @@ impl Checkpoint {
             self.stats.weapon != Some(Weapon::SilverSword) || sword_collected,
             "equipped silver sword has not been collected"
         );
+        ensure!(
+            self.stats.has_cross == staged.floor(19).get([5, 8].into()).is_none(),
+            "Cross possession and its pickup disagree"
+        );
         if highest_floor >= 19 {
             let reachable = foothold::reachable(&staged)?;
             ensure!(
                 (self.hero.floor < 19 || reachable.contains(&self.hero))
                     && changes
-                        .keys()
-                        .filter(|s| s.floor >= 19)
-                        .all(|s| reachable.contains(s)),
+                        .iter()
+                        .filter(|(s, _)| s.floor >= 19)
+                        .all(|(s, cell)| {
+                            if *cell == Cell::Cross {
+                                // A revealed but uncollected item is NOT passable; revealing it
+                                // required standing next to it, not standing on it.
+                                [
+                                    Direction::Up,
+                                    Direction::Down,
+                                    Direction::Left,
+                                    Direction::Right,
+                                ]
+                                .into_iter()
+                                .any(|dir| {
+                                    reachable.contains(&Location {
+                                        at: s.at.step(dir),
+                                        ..*s
+                                    })
+                                })
+                            } else {
+                                reachable.contains(s)
+                            }
+                        }),
                 "save contains an unreachable foothold cell"
             );
         }

@@ -197,19 +197,16 @@ fn special_pairs_are_exact_and_regular_duplicate_walls_still_fail() {
             ThiefPassage::bundled().unwrap().thief,
         )
     };
-    for (f, pos, blocker) in [
-        (14, [0, 8], Blocker::ConcealedRedKey),
-        (15, [5, 6], Blocker::GiantOctopus),
-        (16, [10, 0], Blocker::ConcealedHolyWater),
-        (19, [5, 8], Blocker::ConcealedCross),
+    for (f, pos, tile) in [
+        (14, [0, 8], Tile::Blocker(Blocker::ConcealedRedKey)),
+        (15, [5, 6], Tile::Blocker(Blocker::GiantOctopus)),
+        (16, [10, 0], Tile::Blocker(Blocker::ConcealedHolyWater)),
+        (19, [5, 8], Tile::ConcealedItem(ItemKind::Cross)),
     ] {
         let mut rows: Vec<_> = map.iter().copied().filter(|m| m.level == f).collect();
         rows.reverse();
         let at = TilePos::from(pos);
-        assert_eq!(
-            load(f, &rows).unwrap().0.get(at),
-            Some(&Tile::Blocker(blocker))
-        );
+        assert_eq!(load(f, &rows).unwrap().0.get(at), Some(&tile));
         let matches =
             |m: &MapResourceInfo| TilePos::from_origin_centered(m.point.x, m.point.y) == at;
         let pair: Vec<_> = rows.iter().filter(|&m| matches(m)).copied().collect();
