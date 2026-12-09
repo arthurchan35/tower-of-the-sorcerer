@@ -19,7 +19,8 @@ const THIEF: &str = "tower-f01-f15-v1";
 const SWORD: &str = "tower-f01-f17-v1";
 const SUPPLIES: &str = "tower-f01-f18-v1";
 const FOOTHOLD: &str = "tower-f01-f20-v1";
-pub(super) const CONTENT: &str = "tower-f01-f20-v2";
+const CROSS: &str = "tower-f01-f20-v2";
+pub(super) const CONTENT: &str = "tower-f01-f20-v3";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +56,8 @@ enum Cell {
     RedGem,
     BlueGem,
     YellowKey,
+    RedKey,
+    MerchantTip,
     Cross,
 }
 
@@ -72,6 +75,8 @@ impl Cell {
             Some(Tile::Item(ItemKind::RED_GEM)) => Self::RedGem,
             Some(Tile::Item(ItemKind::BLUE_GEM)) => Self::BlueGem,
             Some(Tile::Item(ItemKind::YellowKey)) => Self::YellowKey,
+            Some(Tile::Item(ItemKind::RedKey)) => Self::RedKey,
+            Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             _ => return None,
         })
@@ -151,7 +156,7 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | FOOTHOLD => 20,
+            CONTENT | CROSS | FOOTHOLD => 20,
             SUPPLIES => 18,
             SWORD => 17,
             THIEF => 15,
@@ -160,7 +165,8 @@ impl Checkpoint {
             _ => bail!("incompatible tower content"),
         };
         let pre_shield = self.content == PRE_SHIELD;
-        let supports_cross = self.content == CONTENT;
+        let supports_market = self.content == CONTENT;
+        let supports_cross = supports_market || self.content == CROSS;
         let highest_floor = self
             .cells
             .iter()
@@ -207,8 +213,24 @@ impl Checkpoint {
         staged.passage.restore(&mut staged, &empty)?;
         let shield_door = staged.guard_gates.silver_shield.door();
         staged.guard_gates.validate_wings(&empty)?;
+        let red_cache = staged.guard_gates.red_cache.door();
+        // Only the blue door leads into the NW guard room, even before the wall
+        // revealed a key. Don't infer ownership from a player's mutable key counts.
+        let inside_red_room =
+            self.hero.floor == red_cache.floor && self.hero.at.col <= 2 && self.hero.at.row >= 8;
+        if inside_red_room || staged.guard_gates.red_cache.any_defeated(&empty) {
+            ensure!(
+                empty(Location {
+                    at: [1, 7].into(),
+                    ..red_cache
+                }),
+                "closed red-cache entrance"
+            );
+        }
         for gate in staged.guard_gates.iter_mut() {
-            if !pre_shield || gate.door() != shield_door {
+            if (!pre_shield || gate.door() != shield_door)
+                && (supports_market || gate.door() != red_cache)
+            {
                 gate.restore(&mut staged.floors, &empty);
             }
         }
@@ -237,6 +259,27 @@ impl Checkpoint {
                 None => expected == baseline.floor(site.floor).get(site.at),
             };
             if matches {
+                continue;
+            }
+            if site == BLUE_KEY_MERCHANT {
+                ensure!(
+                    supports_market,
+                    "blue-key merchant was inactive in this revision"
+                );
+                // The southeast shop can be reached through either corridor, not just
+                // the bottom yellow door used by a particular walkthrough.
+                ensure!(
+                    [[7, 0], [8, 2]].into_iter().any(|at| empty(Location {
+                        at: at.into(),
+                        ..site
+                    })),
+                    "merchant outside reach"
+                );
+                match changes.get(&site) {
+                    Some(Cell::MerchantTip) => staged.set(site, Tile::Story(StoryBeat::BlueKeyTip)),
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid blue-key merchant stage"),
+                }
                 continue;
             }
             // The old foothold had a non-spending blue seal. Reject old-header
@@ -348,6 +391,14 @@ impl Checkpoint {
             staged
                 .guard_gates
                 .silver_shield
+                .restore(&mut staged.floors, &empty);
+        }
+        if !supports_market {
+            // Validate the old intact wall (and hero) before exposing a reward.
+            // Previous versions allowed all three kills but never opened this cache.
+            staged
+                .guard_gates
+                .red_cache
                 .restore(&mut staged.floors, &empty);
         }
         Ok((staged, self.hero, self.stats))

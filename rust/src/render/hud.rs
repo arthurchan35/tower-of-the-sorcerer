@@ -135,7 +135,12 @@ pub fn sync_dialogue(
         return;
     };
     if let AppState::Dialogue(beat) = state.get() {
-        **text = format!("{}\n[Enter] Continue", beat.dialogue());
+        let prompt = if beat.is_offer() {
+            "[Enter] Buy    [Esc] Decline"
+        } else {
+            "[Enter] Continue"
+        };
+        **text = format!("{}\n{prompt}", beat.dialogue());
         *visibility = Visibility::Visible;
     } else {
         *visibility = Visibility::Hidden;

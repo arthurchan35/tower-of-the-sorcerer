@@ -5,11 +5,12 @@ use std::collections::{HashMap, HashSet};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
-use super::{Blocker, Floor, Location, Tile, TilePos};
+use super::{Blocker, Floor, ItemKind, Location, Tile, TilePos};
 
 #[derive(Deserialize)]
 pub(super) struct GuardGates {
     red_key: GuardGate,
+    pub(super) red_cache: GuardGate,
     pub(super) silver_shield: GuardGate,
     // Each wing lists its entrance gate first, then the treasury gate.
     pub(super) silver_sword: [GuardGate; 2],
@@ -18,16 +19,20 @@ pub(super) struct GuardGates {
 
 impl GuardGates {
     pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut GuardGate> {
-        [&mut self.red_key, &mut self.silver_shield]
-            .into_iter()
-            .chain(&mut self.silver_sword)
-            .chain(&mut self.east_vault)
+        [
+            &mut self.red_key,
+            &mut self.silver_shield,
+            &mut self.red_cache,
+        ]
+        .into_iter()
+        .chain(&mut self.silver_sword)
+        .chain(&mut self.east_vault)
     }
 
     pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {
         let mut doors = HashSet::new();
         let mut guards = HashSet::new();
-        for gate in [&self.red_key, &self.silver_shield]
+        for gate in [&self.red_key, &self.silver_shield, &self.red_cache]
             .into_iter()
             .chain(&self.silver_sword)
             .chain(&self.east_vault)
@@ -73,8 +78,19 @@ impl GuardGates {
     }
 }
 
+/// Most seals disappear; the F14 wall instead exposes its underlying, uncollected key.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum GateEffect {
+    #[default]
+    Open,
+    RevealRedKey,
+}
+
 #[derive(Deserialize)]
 pub(super) struct GuardGate {
+    #[serde(default)]
+    effect: GateEffect,
     door: Location,
     enemy_id: u32,
     // Starts with the authored roster; the live list contains uncredited guards.
@@ -86,16 +102,23 @@ impl GuardGate {
         self.door
     }
 
+    pub(super) fn any_defeated(&self, empty: &impl Fn(Location) -> bool) -> bool {
+        self.guards
+            .iter()
+            .any(|&at| empty(Location { at, ..self.door }))
+    }
+
     pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {
         let floor = floors
             .get(&self.door.floor)
             .context("missing guard-gate floor")?;
         ensure!(
-            matches!(
-                floor.get(self.door.at),
-                Some(Tile::Blocker(Blocker::MagicDoor))
-            ),
-            "no magic door at {:?}",
+            floor.get(self.door.at)
+                == Some(&Tile::Blocker(match self.effect {
+                    GateEffect::Open => Blocker::MagicDoor,
+                    GateEffect::RevealRedKey => Blocker::ConcealedRedKey,
+                })),
+            "wrong seal at {:?}",
             self.door
         );
         let mut unique = HashSet::new();
@@ -125,19 +148,38 @@ impl GuardGate {
             })
         });
         if self.guards.is_empty() {
-            floors
-                .get_mut(&self.door.floor)
-                .unwrap()
-                .remove(self.door.at);
+            self.open(floors);
         }
     }
 
-    pub(super) fn record_victory(&mut self, site: Location, enemy_id: u32) -> Option<Location> {
+    fn open(&self, floors: &mut HashMap<i32, Floor>) {
+        let floor = floors
+            .get_mut(&self.door.floor)
+            .expect("validated seal floor");
+        match self.effect {
+            GateEffect::Open => {
+                floor.remove(self.door.at);
+            }
+            GateEffect::RevealRedKey => floor.set(self.door.at, Tile::Item(ItemKind::RedKey)),
+        }
+    }
+
+    pub(super) fn record_victory(
+        &mut self,
+        floors: &mut HashMap<i32, Floor>,
+        site: Location,
+        enemy_id: u32,
+    ) -> Option<Location> {
         if site.floor != self.door.floor || enemy_id != self.enemy_id {
             return None;
         }
         let i = self.guards.iter().position(|&at| at == site.at)?;
         self.guards.swap_remove(i);
-        self.guards.is_empty().then_some(self.door)
+        if self.guards.is_empty() {
+            self.open(floors);
+            Some(self.door)
+        } else {
+            None
+        }
     }
 }

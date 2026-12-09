@@ -101,7 +101,6 @@ fn unreachable_rewards_and_the_unfinished_octopus_never_mutate_the_board() {
         (13, [5, 6], Blocker::SacredSword),
         (14, [0, 8], Blocker::ConcealedRedKey),
         (15, [5, 6], Blocker::GiantOctopus),
-        (15, [10, 0], Blocker::Merchant),
     ] {
         let site = Location {
             floor,

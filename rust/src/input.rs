@@ -9,6 +9,7 @@ use crate::{
 pub enum TurnIntent {
     Move(Direction),
     Confirm,
+    Decline,
 }
 
 pub struct InputPlugin;
@@ -26,8 +27,10 @@ fn keyboard_input(
     mut writer: MessageWriter<TurnIntent>,
 ) {
     match state.get() {
-        AppState::Dialogue(_) => {
-            if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+        AppState::Dialogue(beat) => {
+            if beat.is_offer() && keys.just_pressed(KeyCode::Escape) {
+                writer.write(TurnIntent::Decline);
+            } else if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
                 writer.write(TurnIntent::Confirm);
             }
             return;

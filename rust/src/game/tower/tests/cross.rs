@@ -25,7 +25,7 @@ fn previous_foothold() -> Run {
     resume(old).unwrap()
 }
 
-fn at_blue_door() -> Run {
+pub(super) fn at_blue_door() -> Run {
     let mut run = previous_foothold();
     run.follow("R D2 L D4 R4 U R D R D R4 U2 L U L9 U7 R U R3 D R U L D6 R D3 U3 L U2 R U4 R U R4 D3 L2 D7 L2 U L D");
     assert_eq!(run.hero, loc(14, 5, 1));
@@ -49,7 +49,7 @@ fn at_blue_door() -> Run {
     run
 }
 
-fn reveal(run: &mut Run) {
+pub(super) fn reveal(run: &mut Run) {
     assert!(matches!(
         run.step(Up),
         ActionResult::OpenedDoor {
