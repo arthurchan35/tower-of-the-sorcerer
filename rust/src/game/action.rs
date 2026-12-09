@@ -4,7 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
-use super::vampire;
+use super::{knight_captain, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -29,6 +29,9 @@ pub enum ActionResult {
     Scene {
         beat: StoryBeat,
         changes: Vec<Location>,
+    },
+    KnightRefused {
+        hp_needed: Option<i32>,
     },
     VampireRefused {
         hp_needed: Option<i32>,
@@ -87,6 +90,9 @@ pub fn step_player(
         vampire::Phase::Victory => return ActionResult::Dialogue(StoryBeat::VampireVictory),
         _ => {}
     }
+    if let Some(beat) = tower.knight_captain.modal() {
+        return ActionResult::Dialogue(beat);
+    }
     let to = player.at.step(dir);
     let site = Location {
         floor: player.floor,
@@ -99,7 +105,7 @@ pub fn step_player(
     // Phasing treats a solid tile as open ground for this step only.
     let can_phase = rules.no_clip
         && !vampire::blocks_phasing(tower.vampire, *player, site)
-        && !tower.blocks_upper_phasing(site);
+        && !tower.blocks_upper_phasing(*player, site);
     let tile = tower
         .floor(player.floor)
         .get(to)
@@ -108,6 +114,9 @@ pub fn step_player(
         None => {
             player.at = to;
             ActionResult::Moved { to }
+        }
+        Some(Tile::Story(StoryBeat::KnightCharge)) if site == knight_captain::TRIGGER => {
+            knight_captain::enter(tower, stats, player)
         }
         Some(Tile::Story(StoryBeat::VampireIntro)) => {
             if site != vampire::TRIGGER || tower.vampire != vampire::Phase::Unlocked {

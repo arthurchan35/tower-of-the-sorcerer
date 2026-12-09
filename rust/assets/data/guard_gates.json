@@ -32,6 +32,10 @@
       "guards": [{ "at": [8, 6], "enemy_id": 13 }, { "at": [10, 6], "enemy_id": 13 }]
     }
   ],
+  "veteran_gate": {
+    "door": { "floor": 32, "at": [1, 2] },
+    "guards": [{ "at": [0, 1], "enemy_id": 21 }, { "at": [2, 1], "enemy_id": 21 }]
+  },
   "slime_gate": {
     "door": { "floor": 30, "at": [5, 7] },
     "guards": [

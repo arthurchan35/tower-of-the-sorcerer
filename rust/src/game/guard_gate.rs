@@ -12,6 +12,11 @@ pub(super) const SLIME_SEAL: Location = Location {
     at: TilePos { col: 5, row: 7 },
 };
 
+pub(super) const VETERAN_SEAL: Location = Location {
+    floor: 32,
+    at: TilePos { col: 1, row: 2 },
+};
+
 #[derive(Deserialize)]
 pub(super) struct GuardGates {
     red_key: GuardGate,
@@ -21,6 +26,7 @@ pub(super) struct GuardGates {
     pub(super) silver_sword: [GuardGate; 2],
     east_vault: [GuardGate; 2],
     pub(super) slime_gate: GuardGate,
+    veteran_gate: GuardGate,
 }
 
 impl GuardGates {
@@ -30,6 +36,7 @@ impl GuardGates {
             &mut self.silver_shield,
             &mut self.red_cache,
             &mut self.slime_gate,
+            &mut self.veteran_gate,
         ]
         .into_iter()
         .chain(&mut self.silver_sword)
@@ -44,6 +51,7 @@ impl GuardGates {
             &self.silver_shield,
             &self.red_cache,
             &self.slime_gate,
+            &self.veteran_gate,
         ]
         .into_iter()
         .chain(&self.silver_sword)
@@ -63,6 +71,16 @@ impl GuardGates {
                 ensure!(guards.insert(site), "guard is credited twice at {site:?}");
             }
         }
+        ensure!(
+            self.veteran_gate.door == VETERAN_SEAL
+                && self.veteran_gate.guards.len() == 2
+                && self
+                    .veteran_gate
+                    .guards
+                    .iter()
+                    .all(|g| g.enemy_id == 21 && g.at.row == 1 && matches!(g.at.col, 0 | 2)),
+            "wrong veteran gate or guards"
+        );
         // The slime formation occupies this entire row's six enemy cells. Unlike the
         // two-guard rooms, a missing member must not silently make the seal cheaper.
         let door = self.slime_gate.door;

@@ -658,3 +658,6 @@ fn a_letter_has_no_sprite_until_contact_then_keeps_the_ordinary_wall_art() {
 
 #[path = "floor_scene/slime_gate.rs"]
 mod slime_gate;
+
+#[path = "floor_scene/knight_captain.rs"]
+mod knight_captain;

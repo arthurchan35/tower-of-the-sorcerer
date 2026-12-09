@@ -245,6 +245,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(
             StoryBeat::Ambush
             | StoryBeat::VampireIntro
+            | StoryBeat::KnightCharge
+            | StoryBeat::KnightRetreat
             | StoryBeat::VampireVictory
             | StoryBeat::Captain(_),
         ) => Color::NONE,
@@ -261,7 +263,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             StoryBeat::StoneManHint
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
-            | StoryBeat::ReadinessHint,
+            | StoryBeat::ReadinessHint
+            | StoryBeat::SwordsmanHint,
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
@@ -269,6 +272,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
 
+        Tile::Enemy(e) if e.id == 25 => Color::srgb(0.77, 0.63, 0.30),
         Tile::Enemy(_) | Tile::Blocker(Blocker::DormantBat) => Color::srgb(0.50, 0.55, 0.45),
     };
     Sprite {

@@ -56,6 +56,22 @@ fn open(r: &mut Run) {
     assert_eq!(r.hero, loc(30, 5, 1));
 }
 
+/// A slot earned through the same lower-floor story, letters and six real slime fights.
+pub(super) fn floor30_slot() -> Value {
+    static SLOT: OnceLock<Value> = OnceLock::new();
+    SLOT.get_or_init(|| {
+        let mut r = load(floor27_slot(true)).unwrap();
+        approach(&mut r);
+        open(&mut r);
+        r.follow("U5 L3 R6 L3 U3");
+        assert_eq!(r.hero, loc(30, 5, 9));
+        let mut v = save(&r);
+        v["content"] = json!("tower-f01-f30-v1");
+        v
+    })
+    .clone()
+}
+
 fn drop_delta(v: &mut Value, site: Location) {
     let cells = v["cells"].as_array_mut().unwrap();
     let n = cells.len();
@@ -162,10 +178,8 @@ fn confirmed_message_opens_only_its_wall_and_six_real_victories_open_the_seal() 
     assert_eq!(r.stats, after);
     restore(&mut r);
     r.follow("L3 U3");
-    assert!(matches!(
-        r.step(Up),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor {to} if to == loc(31,5,9)));
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor {to} if to == loc(30,5,9)));
     assert_eq!(r.hero, loc(30, 5, 9));
     r.follow("D9");
     assert_eq!(r.hero, loc(29, 5, 1));
