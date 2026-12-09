@@ -209,6 +209,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             5 => "skeleton",
             6 => "skeleton_soldier",
             8 => "skeleton_captain",
+            9 => "great_slime",
             10 => "great_bat",
             11 => "high_mage",
             16 => "vampire",
@@ -248,9 +249,13 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::Captain(_),
         ) => Color::NONE,
         Tile::Blocker(Blocker::Thief)
-        | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell | StoryBeat::UpperPassage) => {
-            Color::srgb(0.46, 0.30, 0.53)
-        }
+        | Tile::Story(
+            StoryBeat::Tunnel
+            | StoryBeat::Farewell
+            | StoryBeat::UpperPassage
+            | StoryBeat::LetterPassage
+            | StoryBeat::FindLetters,
+        ) => Color::srgb(0.46, 0.30, 0.53),
         Tile::Blocker(Blocker::OldMan)
         | Tile::Story(
             StoryBeat::StoneManHint

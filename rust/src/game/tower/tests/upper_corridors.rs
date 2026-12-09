@@ -27,7 +27,7 @@ fn letters(r: &Run, state: crate::game::LetterWall) -> usize {
         .count()
 }
 
-fn to_letters() -> Run {
+pub(super) fn to_letters() -> Run {
     let mut r = super::vampire_chapter::at_floor21();
     let earned = r.stats;
     r.follow("D4");
@@ -171,7 +171,7 @@ fn checkpoints_prove_reveal_kind_reachability_and_old_floor_limits() {
         loc(24, 5, 3),
         loc(24, 5, 5),
         loc(24, 5, 10),
-        loc(28, 1, 0),
+        loc(31, 1, 0),
     ] {
         let mut forged = after.clone();
         forged["hero"] = json!(hero);
@@ -225,6 +225,16 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
         (27, [1, 1]),
         (27, [10, 0]),
         (27, [5, 10]),
+        (28, [0, 0]),
+        (28, [10, 0]),
+        (28, [7, 7]),
+        (29, [0, 0]),
+        (29, [5, 0]),
+        (29, [5, 8]),
+        (29, [5, 9]),
+        (30, [5, 0]),
+        (30, [5, 7]),
+        (30, [5, 10]),
     ] {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == id).collect();
         rows.reverse(); // source order does not matter
@@ -249,7 +259,7 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
     let i = rows.iter().position(|r| at(r) == [1, 9].into()).unwrap();
     rows[i].point.x += 1.0;
     assert!(read(23, &rows).is_err());
-    for floor in 22..=27 {
+    for floor in 22..=30 {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == floor).collect();
         let i = rows
             .iter()

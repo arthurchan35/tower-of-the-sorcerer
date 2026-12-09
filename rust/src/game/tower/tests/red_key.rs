@@ -195,7 +195,15 @@ fn gate_data_rejects_duplicate_or_mismatched_guards_and_wrong_door() {
         ("[9,7]", "[]"),
         ("[9,9]", "[[8,6],[10,6]]"),
     ] {
-        let raw = format!(r#"{{"door":{{"floor":8,"at":{door}}},"enemy_id":7,"guards":{guards}}}"#);
+        let positions: Vec<TilePos> = serde_json::from_str(guards).unwrap();
+        let roster: Vec<_> = positions
+            .iter()
+            .map(|at| serde_json::json!({"at":at,"enemy_id":7}))
+            .collect();
+        let raw = format!(
+            r#"{{"door":{{"floor":8,"at":{door}}},"guards":{}}}"#,
+            serde_json::json!(roster)
+        );
         let gate: GuardGate = serde_json::from_str(&raw).unwrap();
         assert!(gate.validate(&tower.floors).is_err());
     }

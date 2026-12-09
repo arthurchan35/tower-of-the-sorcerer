@@ -20,13 +20,25 @@ const LETTERS: [&[u8; 11]; 11] = [
     b"......X....",
 ];
 
+pub(super) fn all_letters_revealed(floor: &Floor) -> bool {
+    LETTERS.iter().enumerate().all(|(row, cells)| {
+        cells.iter().enumerate().all(|(col, cell)| {
+            *cell != b'X'
+                || floor.get(TilePos::new(col as i32, GRID_SIZE - 1 - row as i32))
+                    == Some(&Tile::LetterWall(LetterWall::Revealed))
+        })
+    })
+}
+
 pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
     Some(
         match floor {
             21 => [5, 9],
             22 => [5, 1],
             23 => [0, 9],
-            24..=27 => [1, 0],
+            24..=28 => [1, 0],
+            29 => [0, 1],
+            30 => [5, 1],
             _ => return None,
         }
         .into(),
@@ -63,6 +75,12 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (26, 5, 5) => (Actor, 22, Tile::Blocker(Blocker::Princess)),
         (26, 4 | 6, 3) | (26, 3..=7, 4..=6) | (26, 4..=6, 7) => (Environment, 15, Tile::Lava),
         (27, 5, 10) => (Actor, 23, Tile::Story(StoryBeat::ReadinessHint)),
+        (28, 0, 0) | (29, 5, 0) | (30, 5, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (28, 10, 0) | (29, 0, 0) | (30, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (28, 7, 7) => (Actor, 24, Tile::Blocker(Blocker::Merchant)),
+        (29, 5, 9) => (Actor, 25, Tile::Story(StoryBeat::LetterPassage)),
+        (29, 5, 8) => (Environment, 6, Tile::Wall),
+        (30, 5, 7) => (Environment, 20, Tile::Blocker(Blocker::MagicDoor)),
         _ => return None,
     })
 }
@@ -76,7 +94,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             );
         }
     }
-    if matches!(id, 19..=27) {
+    if matches!(id, 19..=30) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

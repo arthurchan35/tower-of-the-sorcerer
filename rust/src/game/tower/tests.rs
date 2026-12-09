@@ -270,4 +270,5 @@ mod red_cache;
 mod vampire_chapter;
 
 mod oracle;
+mod slime_gate;
 mod upper_corridors;

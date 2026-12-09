@@ -1,42 +1,42 @@
 {
   "red_key": {
     "door": { "floor": 8, "at": [9, 7] },
-    "enemy_id": 7,
-    "guards": [[8, 6], [10, 6]]
+    "guards": [{ "at": [8, 6], "enemy_id": 7 }, { "at": [10, 6], "enemy_id": 7 }]
   },
   "red_cache": {
     "door": { "floor": 14, "at": [0, 8] },
-    "enemy_id": 13,
-    "guards": [[1, 9], [2, 10], [0, 10]],
+    "guards": [{ "at": [1, 9], "enemy_id": 13 }, { "at": [2, 10], "enemy_id": 13 }, { "at": [0, 10], "enemy_id": 13 }],
     "effect": "reveal_red_key"
   },
   "silver_shield": {
     "door": { "floor": 11, "at": [1, 7] },
-    "enemy_id": 11,
-    "guards": [[0, 6], [2, 6]]
+    "guards": [{ "at": [0, 6], "enemy_id": 11 }, { "at": [2, 6], "enemy_id": 11 }]
   },
   "silver_sword": [
     {
       "door": { "floor": 17, "at": [1, 4] },
-      "enemy_id": 7,
-      "guards": [[0, 3], [2, 3]]
+      "guards": [{ "at": [0, 3], "enemy_id": 7 }, { "at": [2, 3], "enemy_id": 7 }]
     },
     {
       "door": { "floor": 17, "at": [1, 7] },
-      "enemy_id": 7,
-      "guards": [[0, 6], [2, 6]]
+      "guards": [{ "at": [0, 6], "enemy_id": 7 }, { "at": [2, 6], "enemy_id": 7 }]
     }
   ],
   "east_vault": [
     {
       "door": { "floor": 17, "at": [9, 4] },
-      "enemy_id": 12,
-      "guards": [[8, 3], [10, 3]]
+      "guards": [{ "at": [8, 3], "enemy_id": 12 }, { "at": [10, 3], "enemy_id": 12 }]
     },
     {
       "door": { "floor": 17, "at": [9, 7] },
-      "enemy_id": 13,
-      "guards": [[8, 6], [10, 6]]
+      "guards": [{ "at": [8, 6], "enemy_id": 13 }, { "at": [10, 6], "enemy_id": 13 }]
     }
-  ]
+  ],
+  "slime_gate": {
+    "door": { "floor": 30, "at": [5, 7] },
+    "guards": [
+      { "at": [2, 6], "enemy_id": 9 }, { "at": [3, 6], "enemy_id": 2 }, { "at": [4, 6], "enemy_id": 1 },
+      { "at": [6, 6], "enemy_id": 1 }, { "at": [7, 6], "enemy_id": 2 }, { "at": [8, 6], "enemy_id": 9 }
+    ]
+  }
 }
