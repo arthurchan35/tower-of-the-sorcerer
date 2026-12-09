@@ -8,8 +8,7 @@ fn gate_present(run: &Run) -> bool {
     )
 }
 
-#[test]
-fn ordinary_play_collects_the_guarded_red_key_and_keeps_it_on_revisits() {
+pub(super) fn after_red_key_supplies() -> Run {
     let mut run = super::shield::after_post_shield_slime();
     run.follow("U L U R5 U3 D3 L5 U3 L U L4");
     assert_eq!(run.hero, loc(7, 0, 9));
@@ -78,6 +77,12 @@ fn ordinary_play_collects_the_guarded_red_key_and_keeps_it_on_revisits() {
         (1200, 130, 3, 1, 1)
     );
 
+    run
+}
+
+#[test]
+fn ordinary_play_collects_the_guarded_red_key_and_keeps_it_on_revisits() {
+    let mut run = after_red_key_supplies();
     // Re-enter through a real floor link: no replay of the gate or key.
     run.hero = loc(8, 5, 9);
     run.step(Up);

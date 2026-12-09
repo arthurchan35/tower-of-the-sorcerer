@@ -25,15 +25,19 @@ The repo's earlier C++ commits (`TowerOfTheSorcerer/Character.cpp`, `Hero.cpp`, 
 
 ### Current playable slice
 
-Floors 1–9 connect in both directions. On your first trip into floor 3, the Demon King's ambush sends you to the prison on floor 2. Bump into the thief and press **Enter** to finish each conversation. His tunnel leads back into the tower. After escaping, you can collect the blue key on floor 3 and use it on the north blue door on floor 2; no key is granted by the script.
+Floors 1–10 connect in both directions. Defeating the floor-10 captain opens the stairs to floor 11. On your first trip into floor 3, the Demon King's ambush sends you to the prison on floor 2. Bump into the thief and press **Enter** to finish each conversation. His tunnel leads back into the tower. After escaping, you can collect the blue key on floor 3 and use it on the north blue door on floor 2; no key is granted by the script.
 
 Capture resets HP/ATK/DEF to 400/10/10 and unequips any weapon and shield; it keeps your gold and keys. The capture, opened tunnel, NPC movement, and consumed items persist on revisits within this run, not across restarts. Floor 4 leads to the Iron Sword on floor 5. The concealed passage to it looks like an ordinary wall. Bump once to open it without spending a key, then move again to pass. Picking up the sword equips it and adds 10 attack; the HUD shows the equipped weapon.
 
 Beyond floor 5 you can reach the Iron Shield on floor 9. It equips alongside the sword and adds 10 defense. Floor 9's concealed passage uses the same bump-to-open rule as floor 5's. The shield is reachable whether you kept the floor-3 blue key or spent it at the prison door: yellow keys and supplies on earlier floors give a second route. Both routes can be played without developer controls or shop upgrades.
 
-After finding the shield, revisit the lower floors for attack gems and supplies. Return to floor 8 and defeat both Apprentice Guards beside the magic door, in either order, to open the room containing the red key. Defeating other enemies or phasing through the door does not open it. The key and its chamber persist within the run. Floor 10 remains closed. The floor-6 elder and merchants on floors 6 and 7 remain noninteractive. Earlier unfinished encounters include the floor-4 shop and elder, floor-5 notepad, floor-3 handbook, and floor-2 guard/captive rewards.
+After finding the shield, revisit the lower floors for attack gems and supplies. Return to floor 8 and defeat both Apprentice Guards beside the magic door, in either order, to open the room containing the red key. Defeating other enemies or phasing through the door does not open it. The key and its chamber persist within the run.
 
-The sequence and coordinates were checked against the reference remake's [ambush](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel3Floor.cs), [thief encounter](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel2Actor1.cs), and [stair data](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Manager/LevelManager.cs). The sword and hidden passage were checked against the [weapon pickup](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemEquipmentWeapon1.cs) and [keyless wall-door prefab](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Resources/Environments/Environment-Door-Wall.prefab) in the same reference project. The [shield pickup](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemEquipmentArmor1.cs) confirms the defense bonus. The [reference magic door](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/MagicDoorController.cs) opens after both assigned guards die. This port uses its existing map and sprite sheets (including generic crossed-swords and round-emblem icons), new Rust logic, and original dialogue; no new external assets are bundled.
+Use the red key on floor 10 to reach the Skeleton Captain. Enter the center of the room and confirm the encounter. Defeat his summoned guards to open the upper gate, then approach the captain, confirm his challenge, and attack. When he falls, confirm the victory to open the lower gate and reveal the spoils and south stair. Speak to the thief on your way out. The formation, collected rewards, and stair persist when you return. On floor 11 you can descend again, but its guarded Silver Shield is not yet collectible and floor 12 is not linked.
+
+The floor-6 elder and merchants on floors 6 and 7 remain noninteractive. Earlier unfinished encounters include the floor-4 shop and elder, floor-5 notepad, floor-3 handbook, and floor-2 guard/captive rewards.
+
+The sequence and coordinates were checked against the reference remake's [ambush](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel3Floor.cs), [thief encounter](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel2Actor1.cs), and [stair data](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Manager/LevelManager.cs). The sword and hidden passage were checked against the [weapon pickup](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemEquipmentWeapon1.cs) and [keyless wall-door prefab](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Resources/Environments/Environment-Door-Wall.prefab) in the same reference project. The [shield pickup](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemEquipmentArmor1.cs) confirms the defense bonus. The [reference magic door](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/MagicDoorController.cs) opens after both assigned guards die. The floor-10 [formation](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel10Floor1.cs), [victory rewards](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Enemies/BoneCaptainController.cs), and [thief encounter](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel10Floor2.cs) were checked against the reference. This port uses its existing map and sprite sheets (including generic crossed-swords and round-emblem icons), new Rust logic, and original dialogue; no new external assets are bundled.
 
 ## Build / run
 
@@ -66,6 +70,7 @@ rust/
 │   ├── floor_links.json    enabled floors and directed stair landings
 │   ├── prison_break.json   capture landing, tunnel, and weakened stats
 │   ├── red_key_gate.json   floor-8 magic door and its two guards
+│   ├── captain_chapter.json floor-10 formation, spoils, and stage exit
 │   ├── enemy_stats.json    combat stats keyed by monster ID
 │   └── properties.json     resource catalog and numeric equipment bonuses
 └── src/
@@ -81,6 +86,7 @@ rust/
     │   ├── floor.rs        Floor (one sparse map), Tile, TilePos (Component), DoorColor, ItemKind
     │   ├── tower.rs        run-local floor maps and validated, directed stair links
     │   ├── story.rs        one-shot capture, escape, and thief departure
+    │   ├── captain.rs      floor-10 encounter phases and atomic board updates
     │   ├── action.rs       step_player(tower, stats, location, dir, rules) -> ActionResult
     │   └── mod.rs          GamePlugin, GameSetup SystemSet, Player marker, StatusMessage resource
     ├── input.rs            InputPlugin, TurnIntent (move/confirm), keyboard system

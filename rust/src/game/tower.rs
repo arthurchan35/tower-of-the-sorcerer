@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use bevy::prelude::Resource;
 use serde::Deserialize;
 
+use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGate;
 use super::story::{PrisonBreak, StoryBeat};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
@@ -40,6 +41,7 @@ pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
     red_key_gate: GuardGate,
+    pub(super) captain: CaptainChapter,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
 }
@@ -68,12 +70,20 @@ impl Tower {
         prison: PrisonBreak,
         red_key_gate: GuardGate,
     ) -> Result<Self> {
+        let captain = CaptainChapter::bundled()?;
         let mut starts = HashMap::new();
         let mut floors = HashMap::new();
         for id in config.floors {
             ensure!(!floors.contains_key(&id), "duplicate floor {id}");
-            let (floor, start) = read_floor(id, placements, stats, properties, prison.ambush)
-                .with_context(|| format!("reading floor {id}"))?;
+            let (floor, start) = read_floor(
+                id,
+                placements,
+                stats,
+                properties,
+                prison.ambush,
+                captain.trap(),
+            )
+            .with_context(|| format!("reading floor {id}"))?;
             floors.insert(id, floor);
             starts.insert(id, start);
         }
@@ -115,10 +125,12 @@ impl Tower {
         }
         prison.validate(&floors)?;
         red_key_gate.validate(&floors)?;
+        captain.validate(&floors)?;
         Ok(Self {
             start,
             prison,
             red_key_gate,
+            captain,
             floors,
             links,
         })
@@ -142,15 +154,36 @@ impl Tower {
             .remove(site.at);
     }
 
-    pub(super) fn defeat_enemy(&mut self, site: Location, enemy_id: u32) -> Option<Location> {
+    pub(super) fn defeat_enemy(
+        &mut self,
+        site: Location,
+        enemy_id: u32,
+    ) -> (Option<Location>, Option<StoryBeat>) {
         self.clear(site);
-        let door = self.red_key_gate.record_victory(site, enemy_id)?;
-        self.clear(door);
-        Some(door)
+        let (captain_door, dialogue) = self.captain.record_victory(site, enemy_id);
+        let door = self
+            .red_key_gate
+            .record_victory(site, enemy_id)
+            .or(captain_door);
+        if let Some(door) = door {
+            self.clear(door);
+        }
+        (door, dialogue)
+    }
+
+    pub(super) fn confirm_captain(
+        &mut self,
+        hero: Location,
+        beat: CaptainBeat,
+    ) -> Option<Vec<Location>> {
+        self.captain.confirm(&mut self.floors, hero, beat)
     }
 
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {
-        self.links.get(&stair).copied()
+        self.links
+            .get(&stair)
+            .copied()
+            .or_else(|| self.captain.exit(stair))
     }
 }
 
@@ -160,6 +193,7 @@ fn read_floor(
     stats: &HashMap<u32, EnemyStats>,
     properties: &PropertyTable,
     ambush: Location,
+    captain_trap: Location,
 ) -> Result<(Floor, TilePos)> {
     let mut floor = Floor::default();
     let mut start = None;
@@ -189,17 +223,21 @@ fn read_floor(
             (ResourceKind::Environment, 10) if ambush == (Location { floor: id, at }) => {
                 Tile::Story(StoryBeat::Ambush)
             }
+            (ResourceKind::Environment, 13) if captain_trap == (Location { floor: id, at }) => {
+                Tile::Story(StoryBeat::Captain(CaptainBeat::Muster))
+            }
             (ResourceKind::Environment, 11) => Tile::Blocker(Blocker::IronDoor),
             (ResourceKind::Environment, 12) => Tile::SecretDoor,
             (ResourceKind::Item, 1) => Tile::Item(ItemKind::YellowKey),
             (ResourceKind::Item, 2) => Tile::Item(ItemKind::BlueKey),
             (ResourceKind::Item, 3) => Tile::Item(ItemKind::RedKey),
             (ResourceKind::Item, 5) => Tile::Item(ItemKind::Potion(200)),
-            (ResourceKind::Item, 6) => Tile::Item(ItemKind::Potion(500)),
-            (ResourceKind::Item, 7) => Tile::Item(ItemKind::AttackGem(3)),
-            (ResourceKind::Item, 8) => Tile::Item(ItemKind::DefenseGem(3)),
+            (ResourceKind::Item, 6) => Tile::Item(ItemKind::LARGE_POTION),
+            (ResourceKind::Item, 7) => Tile::Item(ItemKind::RED_GEM),
+            (ResourceKind::Item, 8) => Tile::Item(ItemKind::BLUE_GEM),
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
+            (ResourceKind::Item, 27) => Tile::Blocker(Blocker::SilverShield),
             (ResourceKind::Item, 24) => Tile::Item(ItemKind::Weapon {
                 kind: super::Weapon::IronSword,
                 attack_bonus: properties
