@@ -1,6 +1,6 @@
 use super::captain::{CaptainBeat, CaptainContact};
 use super::combat::{CombatOutcome, resolve_combat};
-use super::floor::{Blocker, Direction, DoorColor, ItemKind, Stair, Tile, TilePos};
+use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
@@ -55,6 +55,9 @@ pub enum ActionResult {
         color: DoorColor,
     },
     RevealedPassage {
+        at: TilePos,
+    },
+    RevealedWall {
         at: TilePos,
     },
     ChangedFloor {
@@ -126,7 +129,11 @@ pub fn step_player(
             }
             ActionResult::Dialogue(beat)
         }
-        Some(Tile::Wall) => ActionResult::Bumped,
+        Some(Tile::Wall | Tile::LetterWall(LetterWall::Revealed)) => ActionResult::Bumped,
+        Some(Tile::LetterWall(LetterWall::Hidden)) => {
+            tower.set(site, Tile::LetterWall(LetterWall::Revealed));
+            ActionResult::RevealedWall { at: to }
+        }
         Some(Tile::Lava) => ActionResult::Lava,
         Some(Tile::SecretDoor) => {
             tower.clear(site);

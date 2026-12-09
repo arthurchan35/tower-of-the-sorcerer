@@ -18,6 +18,11 @@ pub(super) const BLUE_KEY_MERCHANT: Location = Location {
     at: TilePos { col: 10, row: 0 },
 };
 
+pub(super) const LETTER_GUIDE: Location = Location {
+    floor: 23,
+    at: TilePos { col: 10, row: 0 },
+};
+
 const BLUE_KEY_PRICE: i32 = 200;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -30,6 +35,7 @@ pub enum StoryBeat {
     VampireIntro,
     VampireVictory,
     ArchmageHint,
+    LetterHint,
     FireJarOffer,
     BlueKeyOffer,
     BlueKeyTip,
@@ -59,6 +65,7 @@ impl StoryBeat {
             Self::VampireVictory => {
                 "VAMPIRE\nYou have broken my hold on these halls. Take the stairs, then. See what waits above."
             }
+            Self::LetterHint => "OLD MAN\nThere is a secret on this floor. I wonder what it means.",
             Self::ArchmageHint => {
                 "OLD MAN\nThis tower belongs to the Archmage on floor 25. Find stronger equipment before you face him."
             }
@@ -92,6 +99,7 @@ impl StoryBeat {
             Self::Captain(beat) => beat.aftermath(),
             Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
             Self::VampireVictory => "The gates open. The Vampire leaves twelve treasures.",
+            Self::LetterHint => "The old man leaves the mystery to you.",
             Self::ArchmageHint => "The old man leaves. The path back remains open.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
@@ -190,6 +198,7 @@ impl PrisonBreak {
             | StoryBeat::VampireIntro
             | StoryBeat::VampireVictory
             | StoryBeat::ArchmageHint
+            | StoryBeat::LetterHint
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
             | StoryBeat::FireJarOffer
@@ -240,6 +249,7 @@ pub(super) fn confirm(
             return super::vampire::confirm(tower, *hero, beat).map(done);
         }
         StoryBeat::ArchmageHint => super::vampire::HINT,
+        StoryBeat::LetterHint => LETTER_GUIDE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::UpperPassage => tower.passage.thief,
@@ -280,7 +290,10 @@ pub(super) fn confirm(
     }
     if matches!(
         beat,
-        StoryBeat::StoneManHint | StoryBeat::BlueKeyTip | StoryBeat::ArchmageHint
+        StoryBeat::StoneManHint
+            | StoryBeat::BlueKeyTip
+            | StoryBeat::ArchmageHint
+            | StoryBeat::LetterHint
     ) {
         tower.clear(site);
         return Some(done(vec![site]));

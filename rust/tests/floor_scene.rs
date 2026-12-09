@@ -599,3 +599,41 @@ fn hidden_cross_changes_sprite_before_it_changes_possession_or_gear() {
 
 #[path = "floor_scene/market.rs"]
 mod market;
+
+#[test]
+fn a_letter_has_no_sprite_until_contact_then_keeps_the_ordinary_wall_art() {
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.world_mut().insert_resource(CurrentFloor(22));
+    app.update();
+    let wall = tile_entities(app.world_mut())[&TilePos::new(6, 2)];
+    let masonry = app.world().get::<Sprite>(wall).unwrap().clone();
+
+    app.world_mut().insert_resource(CurrentFloor(23));
+    let landing = TilePos::new(0, 9);
+    let stroke = TilePos::new(1, 9);
+    app.world_mut().entity_mut(hero).insert(landing);
+    app.update();
+    let before = tile_entities(app.world_mut());
+    assert_eq!(
+        before.len(),
+        3,
+        "only two stairs and the old man are visible"
+    );
+    assert!(!before.contains_key(&stroke));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Right));
+    app.update();
+    let after = tile_entities(app.world_mut());
+    assert_eq!(after.len(), before.len() + 1);
+    assert!(before.iter().all(|(pos, id)| after.get(pos) == Some(id)));
+    let revealed = app.world().get::<Sprite>(after[&stroke]).unwrap();
+    assert_eq!(revealed.image, masonry.image);
+    assert_eq!(revealed.texture_atlas, masonry.texture_atlas);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&landing));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Right));
+    app.update();
+    assert_eq!(tile_entities(app.world_mut()), after);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&landing));
+}

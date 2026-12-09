@@ -211,6 +211,38 @@ fn preflight_before_payment_and_again_before_trap_never_strands_a_weak_hero() {
     assert_eq!(r.hero, vampire::MOUTH);
 }
 
+fn collect_spoils_and_exit(r: &mut Run) {
+    r.follow("D2 L R2"); // include collected trigger-cell potion and collected baseline-empty rewards.
+    resume(r);
+    r.follow("L3 U3 R4 D2 U3 L3 R U3");
+    assert_eq!(
+        (
+            r.hero,
+            r.stats.health,
+            r.stats.attack,
+            r.stats.defense,
+            r.stats.gold,
+            r.stats.yellow_keys
+        ),
+        (loc(21, 5, 9), 1719, 84, 135, 539, 3)
+    );
+}
+
+pub(super) fn at_floor21() -> Run {
+    static SLOT: OnceLock<Value> = OnceLock::new();
+    load(
+        SLOT.get_or_init(|| {
+            let mut r = victory();
+            collect_spoils_and_exit(&mut r);
+            let mut v = save(&r);
+            v["content"] = json!("tower-f01-f21-v1");
+            v
+        })
+        .clone(),
+    )
+    .unwrap()
+}
+
 #[test]
 fn authentic_victory_places_twelve_individual_one_time_prizes_and_a_reversible_exit() {
     let mut r = victory();
@@ -234,20 +266,7 @@ fn authentic_victory_places_twelve_individual_one_time_prizes_and_a_reversible_e
     for s in [vampire::UPPER, vampire::DOOR] {
         assert_eq!(tile(&r, s), None);
     }
-    r.follow("D2 L R2"); // include collected trigger-cell potion and collected baseline-empty rewards.
-    resume(&mut r);
-    r.follow("L3 U3 R4 D2 U3 L3 R U3");
-    assert_eq!(
-        (
-            r.hero,
-            r.stats.health,
-            r.stats.attack,
-            r.stats.defense,
-            r.stats.gold,
-            r.stats.yellow_keys
-        ),
-        (loc(21, 5, 9), 1719, 84, 135, 539, 3)
-    );
+    collect_spoils_and_exit(&mut r);
     let earned = r.stats;
     resume(&mut r);
     r.follow("D3");
@@ -257,9 +276,9 @@ fn authentic_victory_places_twelve_individual_one_time_prizes_and_a_reversible_e
     r.follow("D5");
     assert!(matches!(
         r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        ActionResult::ChangedFloor { to } if to == loc(22, 5, 1)
     ));
-    assert_eq!(r.hero, loc(21, 5, 1));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(21, 5, 1)));
     resume(&mut r);
     r.follow("U9");
     assert_eq!((r.hero, r.stats), (loc(20, 5, 9), earned));
@@ -296,6 +315,9 @@ fn legacy_and_corrupt_slots_cannot_forge_a_chapter_or_escape_the_arena() {
     change(&mut prev, vampire::DOOR, Some(json!("empty")));
     assert!(load(prev).is_err());
     let active = save(&fight_ready());
+    let mut old_active = active.clone();
+    old_active["content"] = json!("tower-f01-f21-v1");
+    assert_eq!(save(&load(old_active).unwrap()), active);
     for s in [vampire::MOUTH, loc(19, 5, 1), loc(21, 5, 9), vampire::BOSS] {
         let mut v = active.clone();
         v["hero"] = json!(s);

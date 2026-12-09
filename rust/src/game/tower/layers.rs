@@ -38,6 +38,9 @@ impl LayeredCell {
                 [(Environment, 12), (Item, 19)],
                 Tile::ConcealedItem(ItemKind::Cross),
             ),
+            // The authored F22 export contains two identical wall rows on this
+            // one cell. Require exactly both; don't deduplicate arbitrary rows.
+            22 => ([6, 2], [(Environment, 6); 2], Tile::Wall),
             _ => return None,
         };
         Some(Self {
@@ -55,7 +58,8 @@ impl LayeredCell {
         let i = self
             .pair
             .iter()
-            .position(|member| *member == (row.kind, row.id))
+            .zip(self.seen)
+            .position(|(member, seen)| !seen && *member == (row.kind, row.id))
             .with_context(|| {
                 format!(
                     "unexpected {:?} {} on {:?} at {at:?}",
@@ -63,8 +67,8 @@ impl LayeredCell {
                 )
             })?;
         ensure!(
-            !self.seen[i] && row.point.x.fract() == 0.0 && row.point.y.fract() == 0.0,
-            "duplicate or off-grid member of {:?} at {at:?}",
+            row.point.x.fract() == 0.0 && row.point.y.fract() == 0.0,
+            "off-grid member of {:?} at {at:?}",
             self.tile
         );
         self.seen[i] = true;

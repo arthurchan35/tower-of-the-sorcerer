@@ -10,7 +10,9 @@ mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGates;
-use super::story::{BLUE_KEY_MERCHANT, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
+use super::story::{
+    BLUE_KEY_MERCHANT, LETTER_GUIDE, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
+};
 use super::vampire;
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
@@ -203,7 +205,7 @@ impl Tower {
     }
 
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {
-        if matches!(stair, vampire::EXIT | vampire::RETURN)
+        if (stair == vampire::EXIT || stair.floor >= vampire::RETURN.floor)
             && self.vampire != vampire::Phase::Complete
         {
             return None;
@@ -229,6 +231,13 @@ fn read_floor(
     let mut occupied = HashSet::new();
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
+        let upper_corridor = (22..=24).contains(&id);
+        if upper_corridor {
+            ensure!(
+                m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
+                "off-grid upper corridor placement"
+            );
+        }
         let at = TilePos::from_origin_centered(m.point.x, m.point.y);
         if let Some(cell) = &mut layered
             && cell.take(at, m)?
@@ -248,6 +257,15 @@ fn read_floor(
             );
             floor.set(at, tile);
             continue;
+        }
+        // Every encounter and stair on these three source floors was matched
+        // above. Only plain masonry and the player marker may remain.
+        if upper_corridor {
+            ensure!(
+                (m.kind, m.id) == (ResourceKind::Actor, 1)
+                    || (id != 23 && (m.kind, m.id) == (ResourceKind::Environment, 6)),
+                "unexpected corridor placement at {at:?}"
+            );
         }
         let tile = match (m.kind, m.id) {
             (ResourceKind::Actor, 1) => {
@@ -362,11 +380,8 @@ fn read_floor(
             "missing Stone Man guide"
         );
     }
-    if id == 21 {
-        ensure!(
-            start == Some(TilePos::new(5, 9)),
-            "invalid floor 21 landing marker"
-        );
+    if let Some(marker) = foothold::entry_marker(id) {
+        ensure!(start == Some(marker), "invalid floor {id} landing marker");
     }
     foothold::validate_layout(id, &floor)?;
     Ok((floor, start.context("missing player marker")?))
