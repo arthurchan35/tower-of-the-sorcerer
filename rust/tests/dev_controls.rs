@@ -98,3 +98,36 @@ fn toggles_precede_movement_and_cannot_disable_no_clip_inside_a_wall() {
     let stopped = badge(&mut app).unwrap();
     assert!(stopped.contains("Invulnerability: ON") && stopped.contains("No-clip: OFF"));
 }
+
+#[cfg(feature = "dev-tools")]
+#[path = "support/manual.rs"]
+mod manual;
+
+#[cfg(feature = "dev-tools")]
+#[test]
+fn dev_build_never_writes_and_loading_a_normal_slot_resets_both_tools() {
+    use KeyCode::*;
+    use std::fs;
+    use tower_of_the_sorcerer::game::{StatusMessage, save_slot::SaveSlot};
+    let slot = manual::Slot::new("dev");
+    let mut app = game();
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    press(&mut app, &[F5]);
+    assert!(!slot.0.exists());
+    fs::write(&slot.0, manual::V1).unwrap();
+    for _ in 0..3 {
+        press(&mut app, &[F6, F7]);
+        press(&mut app, &[F5]);
+        assert_eq!(
+            app.world().resource::<StatusMessage>().0,
+            "Save disabled in dev-tools builds."
+        );
+        assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
+    }
+    assert!(badge(&mut app).unwrap().contains("No-clip: ON"));
+    press(&mut app, &[F9, ArrowDown]);
+    assert_eq!(player(&mut app), [5, 1].into());
+    let after = badge(&mut app).unwrap();
+    assert!(after.contains("Invulnerability: OFF") && after.contains("No-clip: OFF"));
+    assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
+}

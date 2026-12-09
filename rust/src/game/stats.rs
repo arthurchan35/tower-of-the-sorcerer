@@ -1,6 +1,8 @@
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Weapon {
     IronSword,
 }
@@ -13,7 +15,8 @@ impl Weapon {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Shield {
     IronShield,
 }
@@ -26,7 +29,8 @@ impl Shield {
     }
 }
 
-#[derive(Clone, Copy, Component, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Component, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlayerStats {
     pub health: i32,
     pub attack: i32,

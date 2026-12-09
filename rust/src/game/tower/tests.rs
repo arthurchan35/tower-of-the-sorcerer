@@ -254,3 +254,5 @@ mod prison;
 mod red_key;
 mod shield;
 mod sword;
+
+mod checkpoints;

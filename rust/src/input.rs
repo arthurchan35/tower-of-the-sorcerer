@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::{
     app_state::AppState,
-    game::{Direction, GameTurn},
+    game::{Direction, save_slot::CheckpointInput},
 };
 
 #[derive(Clone, Copy, Debug, Message)]
@@ -16,7 +16,7 @@ pub struct InputPlugin;
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<TurnIntent>()
-            .add_systems(Update, keyboard_input.before(GameTurn));
+            .add_systems(Update, keyboard_input.before(CheckpointInput));
     }
 }
 

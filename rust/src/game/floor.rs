@@ -7,14 +7,16 @@ use super::{
     story::StoryBeat,
 };
 use crate::data::EnemyStats;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub const GRID_SIZE: i32 = 11;
 
 /// Integer tile coordinate within a single floor. Origin is bottom-left,
 /// columns and rows run `0..GRID_SIZE`.
-#[derive(Clone, Copy, Component, Debug, Eq, Hash, PartialEq, Deserialize)]
-#[serde(from = "[i32; 2]")]
+#[derive(
+    Clone, Copy, Component, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize,
+)]
+#[serde(from = "[i32; 2]", into = "[i32; 2]")]
 pub struct TilePos {
     pub col: i32,
     pub row: i32,
@@ -23,6 +25,12 @@ pub struct TilePos {
 impl From<[i32; 2]> for TilePos {
     fn from([col, row]: [i32; 2]) -> Self {
         Self { col, row }
+    }
+}
+
+impl From<TilePos> for [i32; 2] {
+    fn from(pos: TilePos) -> Self {
+        [pos.col, pos.row]
     }
 }
 
@@ -68,7 +76,7 @@ pub enum DoorColor {
     Red,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
     YellowKey,
     BlueKey,
@@ -94,7 +102,7 @@ impl ItemKind {
     pub(super) const BLUE_GEM: Self = Self::DefenseGem(3);
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EnemyTile {
     pub id: u32,
     pub stats: EnemyStats,
@@ -119,7 +127,7 @@ pub enum Blocker {
     SilverShield,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tile {
     Wall,
     SecretDoor,
