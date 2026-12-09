@@ -286,7 +286,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=35).contains(&id) {
+        if id == 2 || (22..=36).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -372,6 +372,16 @@ fn read_floor(
                         && at.row == 6
                         && (4..=6).contains(&at.col),
                 "unexpected Dragon-floor placement at {at:?}"
+            );
+        }
+        if id == 36 {
+            use ResourceKind::{Actor, Enemy, Environment};
+            ensure!(
+                matches!(
+                    (m.kind, m.id),
+                    (Actor, 1) | (Environment, 6) | (Enemy, 13 | 18..=20 | 22 | 24)
+                ),
+                "unexpected route-floor placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {

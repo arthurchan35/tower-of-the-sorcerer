@@ -277,3 +277,5 @@ mod slime_gate;
 mod upper_corridors;
 
 mod late_rescue;
+
+mod movement_routes;

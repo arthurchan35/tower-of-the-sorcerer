@@ -1,6 +1,7 @@
 {
   "tile_size": 32,
   "sheets": {
+    "F36-Corridors.png": { "columns": 2, "rows": 2 },
     "F35-Encounters.png": { "columns": 2, "rows": 2 },
     "Actor01-Braver01.png": {
       "columns": 4,
@@ -52,6 +53,8 @@
     }
   },
   "entries": {
+    "movement_guide": { "sheet": "F36-Corridors.png", "frames": [[0, 0], [1, 0]], "fps": 1.5 },
+    "orc_warrior": { "sheet": "F36-Corridors.png", "frames": [[0, 1], [1, 1]], "fps": 2.0 },
     "magic_dragon": { "sheet": "F35-Encounters.png", "frames": [[0, 0], [1, 0]], "fps": 2.0 },
     "late_thief": { "sheet": "F35-Encounters.png", "frames": [[0, 1], [1, 1]], "fps": 2.0 },
     "player": {

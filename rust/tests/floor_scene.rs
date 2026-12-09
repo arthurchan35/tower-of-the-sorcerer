@@ -670,3 +670,6 @@ mod guard_cache;
 
 #[path = "floor_scene/late_rescue.rs"]
 mod late_rescue;
+
+#[path = "floor_scene/movement_routes.rs"]
+mod movement_routes;

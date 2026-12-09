@@ -28,6 +28,11 @@ pub(super) const SWORDSMAN_GUIDE: Location = Location {
     at: TilePos { col: 10, row: 10 },
 };
 
+pub(super) const MOVEMENT_GUIDE: Location = Location {
+    floor: 36,
+    at: TilePos { col: 0, row: 10 },
+};
+
 pub(super) const READINESS_GUIDE: Location = Location {
     floor: 27,
     at: TilePos { col: 5, row: 10 },
@@ -63,6 +68,7 @@ pub enum StoryBeat {
     LetterHint,
     ReadinessHint,
     SwordsmanHint,
+    MovementHint,
     KnightCharge,
     KnightRetreat,
     FindLetters,
@@ -96,6 +102,9 @@ impl StoryBeat {
             }
             Self::KnightRetreat => {
                 "KNIGHT CAPTAIN\nI was only warming up. Meet me on floor 40 for the real fight!"
+            }
+            Self::MovementHint => {
+                "OLD MAN\nFour artifacts can change how you travel. With them, you can climb past enemies too strong to fight."
             }
             Self::SwordsmanHint => {
                 "OLD MAN\nA Two-Handed Swordsman hits hard. Wait until you can defeat one in a single blow."
@@ -158,6 +167,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::KnightCharge => "The Knight Captain charges.",
             Self::KnightRetreat => "The Knight Captain leaves for floor 40.",
             Self::SwordsmanHint => "The old man leaves after his warning.",
+            Self::MovementHint => "The old man leaves after his advice.",
             Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
             Self::VampireVictory => "The gates open. The Vampire leaves twelve treasures.",
             Self::LetterHint => "The old man leaves the mystery to you.",
@@ -267,6 +277,7 @@ impl PrisonBreak {
             | StoryBeat::KnightCharge
             | StoryBeat::KnightRetreat
             | StoryBeat::SwordsmanHint
+            | StoryBeat::MovementHint
             | StoryBeat::VampireVictory
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
@@ -338,6 +349,7 @@ pub(super) fn confirm(
         StoryBeat::ArchmageHint => super::vampire::HINT,
         StoryBeat::LetterHint => LETTER_GUIDE,
         StoryBeat::SwordsmanHint => SWORDSMAN_GUIDE,
+        StoryBeat::MovementHint => MOVEMENT_GUIDE,
         StoryBeat::KnightCharge | StoryBeat::KnightRetreat => {
             return super::knight_captain::confirm(tower, stats, *hero, beat, rules);
         }
@@ -414,6 +426,7 @@ pub(super) fn confirm(
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
             | StoryBeat::SwordsmanHint
+            | StoryBeat::MovementHint
     ) {
         tower.clear(site);
         return Some(done(vec![site]));

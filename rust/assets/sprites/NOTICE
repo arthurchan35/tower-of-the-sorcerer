@@ -1,4 +1,4 @@
-Except for F35-Encounters.png, the PNG files in this directory are pixel-art sprites originally distributed
+Except for F35-Encounters.png and F36-Corridors.png, the PNG files in this directory are pixel-art sprites originally distributed
 under the Apache License 2.0 by the open-source 魔塔 (Magic Tower) remake at
 https://gitee.com/duan-zhao-yu/MoTa.
 
@@ -12,3 +12,6 @@ Full license: https://www.apache.org/licenses/LICENSE-2.0
 
 F35-Encounters.png: original pixel artwork drawn for this Rust port. It contains
 the Magic Dragon and late thief; neither sprite is copied from the reference game.
+
+F36-Corridors.png: original pixel artwork drawn for this Rust port. It contains
+the travelling old man and an Orc Warrior. No external artwork was used.

@@ -34,7 +34,8 @@ const SLIMES: &str = "tower-f01-f30-v1";
 const KNIGHT_CAPTAIN: &str = "tower-f01-f32-v1";
 const KNIGHT_VAULT: &str = "tower-f01-f33-v1";
 const GUARD_CACHE: &str = "tower-f01-f34-v1";
-pub(super) const CONTENT: &str = "tower-f01-f35-v1";
+const LATE_RESCUE: &str = "tower-f01-f35-v1";
+pub(super) const CONTENT: &str = "tower-f01-f36-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -209,7 +210,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 35,
+            CONTENT => 36,
+            LATE_RESCUE => 35,
             GUARD_CACHE => 34,
             KNIGHT_VAULT => 33,
             KNIGHT_CAPTAIN => 32,
@@ -237,15 +239,18 @@ impl Checkpoint {
         let supports_cross = supports_market || self.content == CROSS;
         // The first visit leaves its only mark on F2. Don't skip the proof of
         // the climb just because the hero is back downstairs.
-        let visited_dragon = self.hero.floor == 35
-            || self
-                .cells
-                .iter()
-                .any(|d| d.site.floor == 35 || d.site == late_thief::JAIL);
-        let highest_floor = self.cells.iter().fold(
-            if visited_dragon { 35 } else { self.hero.floor },
-            |highest, d| highest.max(d.site.floor),
-        );
+        let highest_board = self
+            .cells
+            .iter()
+            .map(|d| d.site.floor)
+            .fold(self.hero.floor, i32::max);
+        let visited_dragon =
+            highest_board >= 35 || self.cells.iter().any(|d| d.site == late_thief::JAIL);
+        let highest_floor = if visited_dragon {
+            highest_board.max(35)
+        } else {
+            highest_board
+        };
         ensure!(
             highest_floor <= max_floor
                 && (supports_cross || !self.stats.has_cross)
@@ -433,7 +438,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=34)
+                        || matches!(site.floor, 31..=36)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
@@ -482,7 +487,8 @@ impl Checkpoint {
                     StoryBeat::LetterHint
                     | StoryBeat::ArchmageHint
                     | StoryBeat::ReadinessHint
-                    | StoryBeat::SwordsmanHint,
+                    | StoryBeat::SwordsmanHint
+                    | StoryBeat::MovementHint,
                 )) => phase == vampire::Phase::Complete,
                 Some(Tile::Story(StoryBeat::StoneManHint)) => {
                     site == STONE_MAN_GUIDE
