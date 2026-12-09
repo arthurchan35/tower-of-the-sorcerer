@@ -31,6 +31,11 @@ impl Progress {
         let jailed = changes.get(&JAIL) == Some(&Cell::JailedAgain);
         let returned = changes.get(&FRIEND) == Some(&Cell::DragonFarewell);
         let dug = empty(WALL);
+        // Upstairs progress requires the dug passage, not the optional farewell.
+        ensure!(
+            (hero.floor < 36 && changes.keys().all(|s| s.floor < 36)) || dug,
+            "upper floor before the F35 rescue passage"
+        );
         let visit = match (visited, jailed, returned, dug) {
             (false, false, false, false) => Visit::Unseen,
             (true, true, false, false) => Visit::Jailed,

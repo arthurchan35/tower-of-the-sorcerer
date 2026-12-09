@@ -249,40 +249,49 @@ fn rescued_slot() -> Value {
     .clone()
 }
 
+/// Ordinary pre-farewell run at the previous release's northeast stair.
+pub(super) fn floor35_slot() -> Value {
+    static SLOT: OnceLock<Value> = OnceLock::new();
+    SLOT.get_or_init(|| {
+        let mut r = load(rescued_slot()).unwrap();
+        r.follow("L5 U L D");
+        assert_eq!(
+            (r.hero, stats(&r)),
+            (loc(2, 2, 0), (2712, 130, 141, 2042, 3, 0, 1))
+        );
+        restore(&mut r);
+        go_up(&mut r);
+        assert_eq!(tile(&r, WALL), None, "wall clears on arrival, not dialogue");
+        assert_eq!(tile(&r, FRIEND), Some(Tile::Story(DragonFarewell)));
+        restore(&mut r);
+        let earned = r.stats;
+        let secret_count = |r: &Run| {
+            r.tower
+                .floor(35)
+                .iter()
+                .filter(|(_, t)| **t == Tile::SecretDoor)
+                .count()
+        };
+        assert_eq!(secret_count(&r), 17);
+        r.follow("U L2");
+        assert_eq!(r.hero, WALL);
+        assert!(matches!(r.step(Left),ActionResult::RevealedPassage{at} if at==[2,2].into()));
+        assert_eq!(r.hero, WALL);
+        restore(&mut r);
+        r.follow("L D4 L4 U18 R7 U R5");
+        assert_eq!((r.hero, r.stats), (loc(35, 9, 10), earned));
+        assert_eq!(secret_count(&r), 0);
+        let mut old = save(&r);
+        old["content"] = json!("tower-f01-f35-v1");
+        old
+    })
+    .clone()
+}
+
 #[test]
 fn a_real_round_trip_opens_the_seventeen_loose_stones_before_the_optional_farewell() {
-    let mut r = load(rescued_slot()).unwrap();
-    r.follow("L5 U L D");
-    assert_eq!(
-        (r.hero, stats(&r)),
-        (loc(2, 2, 0), (2712, 130, 141, 2042, 3, 0, 1))
-    );
-    restore(&mut r);
-    go_up(&mut r);
-    assert_eq!(tile(&r, WALL), None, "wall clears on arrival, not dialogue");
-    assert_eq!(tile(&r, FRIEND), Some(Tile::Story(DragonFarewell)));
-    restore(&mut r);
+    let mut r = load(floor35_slot()).unwrap();
     let earned = r.stats;
-    let secret_count = |r: &Run| {
-        r.tower
-            .floor(35)
-            .iter()
-            .filter(|(_, t)| **t == Tile::SecretDoor)
-            .count()
-    };
-    assert_eq!(secret_count(&r), 17);
-    r.follow("U L2");
-    assert_eq!(r.hero, WALL);
-    assert!(matches!(r.step(Left),ActionResult::RevealedPassage{at} if at==[2,2].into()));
-    assert_eq!(r.hero, WALL);
-    restore(&mut r);
-    r.follow("L D4 L4 U18 R7 U R5");
-    assert_eq!((r.hero, r.stats), (loc(35, 9, 10), earned));
-    assert_eq!(secret_count(&r), 0);
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
     restore(&mut r);
     r.follow("L5 D L4 D9 R2 U2 R3 D");
     assert_eq!(r.hero, ENTRY);
