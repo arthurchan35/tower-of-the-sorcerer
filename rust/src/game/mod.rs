@@ -5,6 +5,7 @@ mod fire_jar;
 pub mod floor;
 mod guard_gate;
 mod knight_captain;
+mod knight_vault;
 pub mod save_slot;
 pub mod stats;
 pub mod story;
@@ -13,7 +14,7 @@ mod vampire;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
-pub use action::{ActionResult, TurnRules, step_player};
+pub use action::{ActionResult, GateOpening, TurnRules, step_player};
 pub use combat::{CombatOutcome, resolve_combat};
 pub use floor::{
     Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, LetterWall, Stair, Tile,
@@ -153,13 +154,21 @@ fn advance_turn(
                     floor: location.floor,
                     at,
                 }));
-                if let Some(door) = opened_gate {
-                    feedback.changed.write(TileChanged(door));
+                if let Some(seal) = opened_gate {
+                    feedback
+                        .changed
+                        .write_batch(seal.cells().iter().copied().map(TileChanged));
                 }
                 if let Some(beat) = dialogue {
                     feedback.next_state.set(AppState::Dialogue(beat));
                     break;
                 }
+            }
+            ActionResult::VaultEntered { changes, .. } => {
+                feedback
+                    .changed
+                    .write_batch(changes.into_iter().map(TileChanged));
+                break;
             }
             ActionResult::Scene { beat, changes } => {
                 feedback
@@ -190,6 +199,18 @@ fn advance_turn(
 fn describe(result: &ActionResult) -> String {
     match result {
         ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
+        ActionResult::VaultEntered { sealed: false, .. } => {
+            "The guards are gone. Both vault doors stay open.".into()
+        }
+        ActionResult::VaultEntered { sealed: true, .. } => {
+            "Both vault doors shut. Defeat the remaining guards to reopen them.".into()
+        }
+        ActionResult::VaultRefused {
+            hp_needed: Some(hp),
+        } => format!("The guards together would kill you. Need {hp} more HP to enter."),
+        ActionResult::VaultRefused { hp_needed: None } => {
+            "You cannot pierce every guard’s armor. The vault stays open.".into()
+        }
         ActionResult::KnightRefused { hp_needed: None } => {
             "You cannot pierce the Knight Captain’s armor. The stairs behind you are clear.".into()
         }
@@ -239,6 +260,7 @@ fn describe(result: &ActionResult) -> String {
             "There is no way down here yet.".into()
         }
         ActionResult::BlockedBy { blocker } => match blocker {
+            Blocker::VaultSidePassage => "This side passage is not open yet.",
             Blocker::MagicDoor => "The magic door is sealed.",
             Blocker::IronDoor => "The iron door is shut.",
             Blocker::Thief => "The thief blocks the way.",
@@ -272,8 +294,10 @@ fn describe(result: &ActionResult) -> String {
                     "Won at ({}, {}): -{hp_lost} HP, +{gold_gained} gold.",
                     at.col, at.row
                 );
-                if opened_gate.is_some() {
-                    line.push_str(" A guard seal opens.");
+                match opened_gate {
+                    Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
+                    Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),
+                    None => {}
                 }
                 line
             }

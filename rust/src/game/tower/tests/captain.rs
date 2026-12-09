@@ -40,7 +40,7 @@ pub(super) fn after_captain() -> Run {
     run.follow("L U R R D D L");
     assert!(is_gate(&run, [5, 8]));
     assert!(
-        matches!(run.step(Left), ActionResult::Fought { opened_gate: Some(site), .. } if site == loc(10,5,8))
+        matches!(run.step(Left), ActionResult::Fought { opened_gate: Some(GateOpening::One(site)), .. } if site == loc(10,5,8))
     );
     assert!(!is_gate(&run, [5, 8]) && is_gate(&run, [5, 4]));
     assert_eq!((run.stats.health, run.stats.gold), (709, 196));

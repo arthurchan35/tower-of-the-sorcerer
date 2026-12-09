@@ -96,7 +96,7 @@ pub(super) fn after_silver_sword() -> Run {
             assert!(matches!(run.step(guard), ActionResult::Fought {
                 outcome: CombatOutcome::PlayerWins {hp_lost:0, gold_gained:12},
                 opened_gate, ..
-            } if opened_gate == expected_door));
+            } if opened_gate == expected_door.map(GateOpening::One)));
             super::checkpoints::restore(&mut run);
             run.step(if matches!(guard, Left) { Right } else { Left });
         }
@@ -160,7 +160,7 @@ fn east_and_west_guard_pairs_are_independent_in_both_victory_orders() {
                 assert!(matches!(run.tower.floor(17).get(center.at.step(guard)),
                                 Some(Tile::Enemy(e)) if e.id == id));
                 assert!(
-                    matches!(run.step(guard), ActionResult::Fought { opened_gate,.. } if opened_gate==expected)
+                    matches!(run.step(guard), ActionResult::Fought { opened_gate,.. } if opened_gate == expected.map(GateOpening::One))
                 );
                 assert_eq!(closed(&run, col, row + 1), expected.is_none());
             }

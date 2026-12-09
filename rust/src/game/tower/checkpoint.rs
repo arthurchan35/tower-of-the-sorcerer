@@ -28,7 +28,8 @@ const VAMPIRE: &str = "tower-f01-f21-v1";
 const LETTERS: &str = "tower-f01-f24-v1";
 const ORACLE: &str = "tower-f01-f27-v1";
 const SLIMES: &str = "tower-f01-f30-v1";
-pub(super) const CONTENT: &str = "tower-f01-f32-v1";
+const KNIGHT_CAPTAIN: &str = "tower-f01-f32-v1";
+pub(super) const CONTENT: &str = "tower-f01-f33-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -183,7 +184,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 32,
+            CONTENT => 33,
+            KNIGHT_CAPTAIN => 32,
             SLIMES => 30,
             ORACLE => 27,
             LETTERS => 24,
@@ -213,6 +215,7 @@ impl Checkpoint {
         ensure!(
             highest_floor <= max_floor
                 && (supports_cross || !self.stats.has_cross)
+                && (max_floor >= 33 || self.stats.weapon != Some(Weapon::KnightSword))
                 && (max_floor >= 17 || self.stats.weapon != Some(Weapon::SilverSword))
                 && (!pre_shield || self.stats.shield != Some(Shield::SilverShield)),
             "save contains content unavailable in the previous tower"
@@ -281,6 +284,21 @@ impl Checkpoint {
             .restore(&mut staged.floors, self.captain, &empty, highest_floor)?;
 
         vampire::project(&mut staged, phase);
+        // Derive the entire paired lock from the consumed trigger and the
+        // actual guard cells. The general delta pass must match both seals.
+        let vault_started = empty(knight_vault::TRIGGER);
+        let vault_cleared = knight_vault::GUARDS.iter().all(|(g, _)| empty(*g));
+        if vault_started {
+            knight_vault::project(&mut staged, !vault_cleared);
+        }
+        let knight_collected = empty(knight_vault::SWORD);
+        let Some(&Tile::Item(ItemKind::Weapon {
+            attack_bonus: knight_bonus,
+            ..
+        })) = baseline.floor(33).get(knight_vault::SWORD.at)
+        else {
+            bail!("missing Knight Sword");
+        };
         // Projection produces the maximal board for the requested story phase.
         // A cell must match exactly, or be an ordinary consumed pickup, door or
         // defeated enemy. Even a valid enemy ID cannot be moved to another cell.
@@ -303,6 +321,9 @@ impl Checkpoint {
             };
             if matches {
                 continue;
+            }
+            if site == knight_vault::TRIGGER || knight_vault::SEALS.contains(&site) {
+                bail!("incorrect Knight Sword vault lock at {site:?}");
             }
             if vampire::owns(site) {
                 // Exact projected boss, formation, trigger and locks are mandatory.
@@ -363,11 +384,16 @@ impl Checkpoint {
                 Some(Tile::Enemy(e)) => {
                     // Attack only increases on these routes. The Cross can multiply
                     // penetrating damage, but cannot bypass an enemy's armor.
-                    if (site.floor == 19 && e.id == 14) || matches!(site.floor, 31 | 32) {
-                        ensure!(
-                            self.stats.attack > e.stats.defense,
-                            "undamageable chamber guard"
-                        );
+                    if (site.floor == 19 && e.id == 14) || matches!(site.floor, 31..=33) {
+                        // The sword beyond these guards cannot retroactively make
+                        // the hero strong enough to defeat them.
+                        let attack =
+                            if knight_collected && knight_vault::GUARDS.contains(&(site, e.id)) {
+                                self.stats.attack - knight_bonus
+                            } else {
+                                self.stats.attack
+                            };
+                        ensure!(attack > e.stats.defense, "undamageable chamber guard");
                     }
                     staged.captain.contact(site, e.id).is_none()
                 }
@@ -384,6 +410,15 @@ impl Checkpoint {
                 })) => {
                     sword_collected = true;
                     sword_reachable
+                }
+                Some(Tile::Item(ItemKind::Weapon {
+                    kind: Weapon::KnightSword,
+                    ..
+                })) => {
+                    site == knight_vault::SWORD
+                        && vault_started
+                        && vault_cleared
+                        && self.stats.weapon.is_some()
                 }
                 // A completed charge leaves a single empty trigger. No saved
                 // phase or temporary actor is needed for this event.
@@ -429,6 +464,10 @@ impl Checkpoint {
             "equipped silver sword has not been collected"
         );
         ensure!(
+            self.stats.weapon != Some(Weapon::KnightSword) || knight_collected,
+            "equipped Knight Sword has not been collected"
+        );
+        ensure!(
             self.stats.has_cross == staged.floor(19).get([5, 8].into()).is_none(),
             "Cross possession and its pickup disagree"
         );
@@ -463,7 +502,10 @@ impl Checkpoint {
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if vampire::owns(*s) && !phase.dormant() {
+                            if knight_vault::SEALS.contains(s) && knight_vault::active(&staged) {
+                                // The two projected doors aren't themselves standable.
+                                true
+                            } else if vampire::owns(*s) && !phase.dormant() {
                                 // These cells were projected and checked individually
                                 // above. Live bosses, seals and prizes aren't standable.
                                 true

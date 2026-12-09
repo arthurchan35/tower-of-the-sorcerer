@@ -97,7 +97,7 @@ pub(super) fn after_red_cache() -> Run {
     let mut run = stage(slot(&run)).unwrap();
     run.step(Right);
     assert!(
-        matches!(run.step(Right),ActionResult::Fought { opened_gate:Some(s), outcome:CombatOutcome::PlayerWins {hp_lost:118,gold_gained:30},.. } if s==cache)
+        matches!(run.step(Right),ActionResult::Fought { opened_gate:Some(GateOpening::One(s)), outcome:CombatOutcome::PlayerWins {hp_lost:118,gold_gained:30},.. } if s==cache)
     );
     assert_eq!((run.stats.health, run.stats.red_keys), (181, 0));
     assert_eq!(
@@ -185,7 +185,7 @@ fn legacy_inert_cache_validates_then_reveals_or_resumes_remaining_roster() {
                 if count == 1 {
                     run.stats.attack = 999;
                     assert!(
-                        matches!(run.step(Right),ActionResult::Fought{opened_gate:Some(s),..} if s==cache)
+                        matches!(run.step(Right),ActionResult::Fought{opened_gate:Some(GateOpening::One(s)),..} if s==cache)
                     );
                 }
             } else {

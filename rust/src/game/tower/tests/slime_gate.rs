@@ -169,7 +169,7 @@ fn confirmed_message_opens_only_its_wall_and_six_real_victories_open_the_seal() 
     r.follow("R2");
     assert!(matches!(r.step(Right), ActionResult::Fought {
         outcome: CombatOutcome::PlayerWins {hp_lost:0,gold_gained:8},
-        opened_gate: Some(site), dialogue:None, ..
+        opened_gate: Some(GateOpening::One(site)), dialogue:None, ..
     } if site == loc(30,5,7)));
     let after = PlayerStats {
         gold: before.gold + 22,

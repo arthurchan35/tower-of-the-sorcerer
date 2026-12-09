@@ -661,3 +661,6 @@ mod slime_gate;
 
 #[path = "floor_scene/knight_captain.rs"]
 mod knight_captain;
+
+#[path = "floor_scene/knight_vault.rs"]
+mod knight_vault;

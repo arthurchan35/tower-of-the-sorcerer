@@ -134,6 +134,7 @@ pub enum Blocker {
     SealedRedGate,
     DormantPortal,
     ArchmageTrigger,
+    VaultSidePassage,
     Archmage,
     Princess,
 }
@@ -149,6 +150,7 @@ pub enum LetterWall {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tile {
     Wall,
+    KnightVaultTrigger,
     LetterWall(LetterWall),
     Lava,
     SecretDoor,
@@ -171,6 +173,7 @@ impl Tile {
                 | Blocker::DormantBat
                 | Blocker::SealedRedGate
                 | Blocker::DormantPortal
+                | Blocker::VaultSidePassage
                 | Blocker::ArchmageTrigger
                 | Blocker::Archmage
                 | Blocker::Princess,
