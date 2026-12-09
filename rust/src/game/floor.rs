@@ -125,11 +125,15 @@ pub enum Blocker {
     Shop,
     Notepad,
     ConcealedMerchant,
+    ConcealedRedKey,
+    SacredSword,
+    GiantOctopus,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tile {
     Wall,
+    Lava,
     SecretDoor,
     Door(DoorColor),
     Stairs(Stair),
@@ -141,10 +145,12 @@ pub enum Tile {
 
 impl Tile {
     pub(crate) fn can_phase_through(&self) -> bool {
-        matches!(
-            self,
-            Self::Wall | Self::SecretDoor | Self::Door(_) | Self::Blocker(_)
-        )
+        match self {
+            // These deferred encounters still represent an item and a monster, not terrain.
+            Self::Blocker(Blocker::SacredSword | Blocker::GiantOctopus) => false,
+            Self::Wall | Self::SecretDoor | Self::Door(_) | Self::Blocker(_) => true,
+            _ => false,
+        }
     }
 }
 

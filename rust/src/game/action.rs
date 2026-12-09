@@ -26,6 +26,7 @@ pub enum ActionResult {
     },
     Dialogue(StoryBeat),
     Bumped,
+    Lava,
     CaptainProtected,
     AwaitingThief,
     Fought {
@@ -95,6 +96,7 @@ pub fn step_player(
             ActionResult::Dialogue(beat)
         }
         Some(Tile::Wall) => ActionResult::Bumped,
+        Some(Tile::Lava) => ActionResult::Lava,
         Some(Tile::SecretDoor) => {
             tower.clear(site);
             ActionResult::RevealedPassage { at: to }

@@ -13,6 +13,7 @@ pub enum StoryBeat {
     Ambush,
     Tunnel,
     Farewell,
+    UpperPassage,
     Captain(CaptainBeat),
 }
 
@@ -30,6 +31,9 @@ impl StoryBeat {
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
             }
+            Self::UpperPassage => {
+                "THIEF\nThere’s no need to fight that thing. Give me a moment with these loose stones. The stairs are just beyond."
+            }
             Self::Tunnel => {
                 "THIEF\nKeep your voice down. I loosened the stones on this side of the cell. Follow me through."
             }
@@ -45,6 +49,7 @@ impl StoryBeat {
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
+            Self::UpperPassage => "The thief opens the passage to the stairs.",
         }
     }
 }
@@ -130,7 +135,7 @@ impl PrisonBreak {
                 tower.clear(exit);
                 vec![exit]
             }
-            StoryBeat::Captain(_) => unreachable!(),
+            StoryBeat::Captain(_) | StoryBeat::UpperPassage => unreachable!(),
         }
     }
 
@@ -161,6 +166,7 @@ pub(super) fn confirm(
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat),
+        StoryBeat::UpperPassage => tower.passage.thief,
         StoryBeat::Ambush => script.ambush,
         StoryBeat::Tunnel => thief,
         StoryBeat::Farewell => exit,
@@ -176,6 +182,9 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if beat == StoryBeat::UpperPassage {
+        return tower.passage.open(tower);
+    }
     if beat == StoryBeat::Ambush {
         stats.health = script.weakened.health;
         stats.attack = script.weakened.attack;
@@ -185,4 +194,66 @@ pub(super) fn confirm(
         *hero = script.cell;
     }
     Some(script.change_board(tower, beat))
+}
+
+// Both the dialogue and a restored checkpoint must open the same two cells.
+#[derive(Clone, Copy, Deserialize)]
+pub(super) struct ThiefPassage {
+    pub(super) thief: Location,
+    wall: TilePos,
+}
+
+impl ThiefPassage {
+    pub(super) fn bundled() -> Result<Self> {
+        Ok(serde_json::from_str(include_str!(
+            "../../assets/data/thief_passage.json"
+        ))?)
+    }
+
+    fn wall(self) -> Location {
+        Location {
+            at: self.wall,
+            ..self.thief
+        }
+    }
+
+    fn closed(self, floor: &Floor) -> bool {
+        floor.get(self.thief.at) == Some(&Tile::Story(StoryBeat::UpperPassage))
+            && floor.get(self.wall) == Some(&Tile::Wall)
+    }
+
+    pub(super) fn validate(self, floors: &HashMap<i32, Floor>) -> Result<()> {
+        let floor = floors
+            .get(&self.thief.floor)
+            .context("missing floor for thief passage")?;
+        ensure!(
+            self.wall == self.thief.at.step(super::Direction::Left) && self.closed(floor),
+            "invalid thief passage"
+        );
+        Ok(())
+    }
+
+    fn open(self, tower: &mut Tower) -> Option<Vec<Location>> {
+        if !self.closed(tower.floor(self.thief.floor)) {
+            return None;
+        }
+        let cells = [self.thief, self.wall()];
+        for site in cells {
+            tower.clear(site);
+        }
+        Some(cells.to_vec())
+    }
+
+    pub(super) fn restore(
+        self,
+        tower: &mut Tower,
+        empty: &impl Fn(Location) -> bool,
+    ) -> Result<()> {
+        let spoken = empty(self.thief);
+        ensure!(spoken == empty(self.wall()), "incomplete thief passage");
+        if spoken {
+            self.open(tower).context("invalid thief passage")?;
+        }
+        Ok(())
+    }
 }

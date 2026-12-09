@@ -35,7 +35,9 @@ After finding the shield, revisit the lower floors for attack gems and supplies.
 
 Use the red key on floor 10 to reach the Skeleton Captain. Enter the center of the room and confirm the encounter. Defeat his summoned guards to open the upper gate, then approach the captain, confirm his challenge, and attack. When he falls, confirm the victory to open the lower gate and reveal the spoils and south stair. Speak to the thief on your way out. The formation, collected rewards, and stair persist when you return. Floor 11 leads to the Silver Shield. Its magic door opens only after both High Mages flanking it fall; the third High Mage elsewhere on this floor does not count. The shield adds 20 defense, on top of any bonus from the Iron Shield, and the HUD shows the new equipment.
 
-If you arrive with no keys, collect the captain’s spoils and the red gem in floor 10’s right wing. The southeast stair on floor 11 leads to floor 12. Beyond one yellow door and an Orc is a blue key for the shield route back on floor 11. The merchants and Fire Jar Shop on floor 12 do not trade yet; the concealed merchant stays behind a solid wall. The stair toward floor 13 is still unlinked.
+If you arrive with no keys, collect the captain’s spoils and the red gem in floor 10’s right wing. The southeast stair on floor 11 leads to floor 12. Beyond one yellow door and an Orc is a blue key for the shield route back on floor 11. The merchants and Fire Jar Shop on floor 12 do not trade yet; the concealed merchant stays behind a solid wall.
+
+Cross the bottom corridor on floor 13 rather than the lava lake: opening the yellow door does not make the lava walkable or grant the Sacred Sword. On floor 14, a concealed passage on the south side leads to the up stair. On floor 15 the Giant Octopus blocks the center. Take the eastern route and talk to the thief in the northeast; press Enter and he opens a way through the wall to the northern stair. The passage stays open when you return or reload. The stair to floor 16 is not linked yet. The [guarded red-key wall](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/SpecialWallController1.cs) on floor 14 remains sealed. The floor-15 [thief event](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel15Actor2.cs) opens only his passage; the octopus, its [magic gate](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/MagicDoorOctopusController.cs), the pickaxe and the merchant remain for a later slice.
 
 The floor-6 elder and merchants on floors 6 and 7 remain noninteractive. Earlier unfinished encounters include the floor-4 shop and elder, floor-5 notepad, floor-3 handbook, and floor-2 guard/captive rewards.
 
@@ -55,14 +57,14 @@ The Rust crate lives in `rust/`. Run the commands below from that directory.
 
 **F5** saves the current run to one slot; **F9** restores it, even after closing and restarting the game. Use them between turns, outside dialogue. There is no autosave. If a slot is missing, damaged, or from an incompatible content revision, the HUD explains why it was not loaded and your current game is untouched. The developer build can load the normal slot, resetting both test controls to off, but **never writes it**.
 
-The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. Schema 1 slots from the previous floor-11 release still load. If both shield guards were already defeated, the door now opens; if one remains, defeating it opens the door normally. Loading never rewrites the file. The next F5 writes the floor-12 content revision. Unknown revisions are rejected.
+The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. Schema 1 slots from both the floor-11 and floor-12 releases still load. In floor-11 slots, if both shield guards were already defeated, the previously inert door now opens; if one remains, defeating it opens the door normally. Loading never rewrites the file. The next F5 writes the floor-15 content revision. Unknown revisions are rejected.
 
 ### Developer controls (opt-in)
 
 Run `cargo run --locked --features dev-tools` for a test build. The bottom badge shows both controls; each starts **off** on every launch. The normal build has no badge or developer key bindings.
 
 - **F6 — Invulnerability:** winning fights cost no HP, even if they would ordinarily be lethal. You still need enough attack to damage the enemy, and a win awards the usual gold once.
-- **F7 — No-clip:** walk through walls, concealed passages, colored doors, iron/magic doors, and noninteractive NPCs without altering them or spending keys. Step onto open ground before switching it off. Board edges still block movement; monsters, items, stairs, and active story encounters still resolve normally. Invulnerability affects combat damage, not the scripted capture.
+- **F7 — No-clip:** walk through walls, concealed passages, colored doors, iron/magic doors, and noninteractive NPCs without altering them or spending keys. Step onto open ground before switching it off. Board edges and lava still block movement; monsters, items, stairs, and active story encounters still resolve normally. Invulnerability affects combat damage, not the scripted capture.
 
 First Bevy compile takes several minutes; the dev profile is configured to fully optimize dependencies (`opt-level = 3` for deps, `1` for our crate) so incremental rebuilds of our own code stay fast.
 
@@ -77,6 +79,7 @@ rust/
 │   ├── map.json            tile placements per floor
 │   ├── floor_links.json    enabled floors and directed stair landings
 │   ├── prison_break.json   capture landing, tunnel, and weakened stats
+│   ├── thief_passage.json  upper-floor thief and the wall he opens
 │   ├── guard_gates.json    floor-8 red key and floor-11 Silver Shield guard groups
 │   ├── captain_chapter.json floor-10 formation, spoils, and stage exit
 │   ├── enemy_stats.json    combat stats keyed by monster ID

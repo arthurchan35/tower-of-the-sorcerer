@@ -81,8 +81,7 @@ fn has_shield(run: &Run) -> bool {
     )
 }
 
-#[test]
-fn unassisted_blue_key_detour_and_second_shield_resume_without_duplicate_rewards() {
+pub(super) fn after_silver_shield() -> Run {
     let mut run = victory_slot();
     collect_captain_spoils(&mut run);
     assert!(door_closed(&run) && has_shield(&run));
@@ -144,6 +143,12 @@ fn unassisted_blue_key_detour_and_second_shield_resume_without_duplicate_rewards
     );
     assert_eq!(run.stats.weapon, Some(Weapon::IronSword));
     assert_eq!(run.stats.shield, Some(Shield::SilverShield));
+    run
+}
+
+#[test]
+fn unassisted_blue_key_detour_and_second_shield_resume_without_duplicate_rewards() {
+    let mut run = after_silver_shield();
     let before = run.stats;
     super::checkpoints::restore(&mut run);
     run.follow("D U");
@@ -192,7 +197,7 @@ fn old_guard_cells_migrate_only_after_validation_and_upgrade_on_next_capture() {
             assert!(has_shield(&migrated));
             let saved_again = snapshot(&migrated);
             assert_eq!(saved_again["schema"], 1);
-            assert_eq!(saved_again["content"], NEW);
+            assert_eq!(saved_again["content"], checkpoint::CONTENT);
             assert_eq!(
                 saved_again["cells"].as_array().unwrap().len(),
                 old_cells + usize::from(wins == 2)
@@ -323,6 +328,7 @@ fn only_the_exact_f12_secret_wall_and_merchant_may_share_a_cell_in_either_order(
             &props,
             PrisonBreak::bundled().unwrap().ambush,
             CaptainChapter::bundled().unwrap().trap(),
+            ThiefPassage::bundled().unwrap().thief,
         )
     };
     let mut reversed = rows.clone();

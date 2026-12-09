@@ -1,0 +1,70 @@
+//! Authored overlays that don't fit the sparse one-tile board. Resolve only
+//! these exact pairs; never let JSON order award the hidden item.
+use super::*;
+
+pub(super) struct LayeredCell {
+    at: TilePos,
+    pair: [(ResourceKind, u32); 2],
+    blocker: Blocker,
+    seen: [bool; 2],
+}
+
+impl LayeredCell {
+    pub(super) fn for_floor(floor: i32) -> Option<Self> {
+        use ResourceKind::{Actor, Enemy, Environment, Item};
+        let (at, pair, blocker) = match floor {
+            12 => (
+                [10, 10],
+                [(Environment, 12), (Actor, 10)],
+                Blocker::ConcealedMerchant,
+            ),
+            14 => (
+                [0, 8],
+                [(Environment, 16), (Item, 3)],
+                Blocker::ConcealedRedKey,
+            ),
+            15 => ([5, 6], [(Enemy, 15), (Item, 13)], Blocker::GiantOctopus),
+            _ => return None,
+        };
+        Some(Self {
+            at: at.into(),
+            pair,
+            blocker,
+            seen: [false; 2],
+        })
+    }
+
+    pub(super) fn take(&mut self, at: TilePos, row: &MapResourceInfo) -> Result<bool> {
+        if self.at != at {
+            return Ok(false);
+        }
+        let i = self
+            .pair
+            .iter()
+            .position(|member| *member == (row.kind, row.id))
+            .with_context(|| {
+                format!(
+                    "unexpected {:?} {} on {:?} at {at:?}",
+                    row.kind, row.id, self.blocker
+                )
+            })?;
+        ensure!(
+            !self.seen[i] && row.point.x.fract() == 0.0 && row.point.y.fract() == 0.0,
+            "duplicate or off-grid member of {:?} at {at:?}",
+            self.blocker
+        );
+        self.seen[i] = true;
+        Ok(true)
+    }
+
+    pub(super) fn finish(self, floor: &mut Floor) -> Result<()> {
+        ensure!(
+            self.seen == [true, true],
+            "incomplete {:?} at {:?}",
+            self.blocker,
+            self.at
+        );
+        floor.set(self.at, Tile::Blocker(self.blocker));
+        Ok(())
+    }
+}

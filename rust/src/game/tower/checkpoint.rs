@@ -14,7 +14,8 @@ use crate::game::{GRID_SIZE, PlayerStats, Shield, captain::StablePhase};
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
 const PRE_SHIELD: &str = "tower-f01-f11-v1";
-const CONTENT: &str = "tower-f01-f12-v1";
+const SHIELD: &str = "tower-f01-f12-v1";
+pub(super) const CONTENT: &str = "tower-f01-f15-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -143,17 +144,20 @@ impl Checkpoint {
 
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
-        let legacy = match self.content.as_str() {
-            CONTENT => false,
-            PRE_SHIELD => true,
+        let max_floor = match self.content.as_str() {
+            CONTENT => 15,
+            SHIELD => 12,
+            PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
+        let pre_shield = self.content == PRE_SHIELD;
         let highest_floor = self
             .cells
             .iter()
             .fold(self.hero.floor, |highest, d| highest.max(d.site.floor));
         ensure!(
-            !legacy || (highest_floor <= 11 && self.stats.shield != Some(Shield::SilverShield)),
+            highest_floor <= max_floor
+                && (!pre_shield || self.stats.shield != Some(Shield::SilverShield)),
             "save contains content unavailable in the previous tower"
         );
         let baseline = Tower::bundled()?;
@@ -188,11 +192,12 @@ impl Checkpoint {
 
         let mut staged = Tower::bundled()?;
         staged.prison.restore(&mut staged, &empty);
+        staged.passage.restore(&mut staged, &empty)?;
         staged
             .guard_gates
             .red_key
             .restore(&mut staged.floors, &empty);
-        if !legacy {
+        if !pre_shield {
             staged
                 .guard_gates
                 .silver_shield
@@ -206,7 +211,7 @@ impl Checkpoint {
         // A cell must match exactly, or be an ordinary consumed pickup, door or
         // defeated enemy. Even a valid enemy ID cannot be moved to another cell.
         let shield_door = staged.guard_gates.silver_shield.door();
-        let shield_reachable = !legacy
+        let shield_reachable = !pre_shield
             && staged
                 .floor(shield_door.floor)
                 .get(shield_door.at)
@@ -245,7 +250,7 @@ impl Checkpoint {
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
         self.validate_hero(&staged)?;
-        if legacy {
+        if pre_shield {
             staged
                 .guard_gates
                 .silver_shield

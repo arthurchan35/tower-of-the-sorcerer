@@ -255,5 +255,6 @@ mod red_key;
 mod shield;
 mod silver_shield;
 mod sword;
+mod thief_bypass;
 
 mod checkpoints;
