@@ -8,12 +8,18 @@ use serde::Deserialize;
 use super::captain::CaptainBeat;
 use super::{Blocker, Floor, Location, PlayerStats, Tile, TilePos, Tower};
 
+pub(super) const STONE_MAN_GUIDE: Location = Location {
+    floor: 18,
+    at: TilePos { col: 2, row: 9 },
+};
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StoryBeat {
     Ambush,
     Tunnel,
     Farewell,
     UpperPassage,
+    StoneManHint,
     Captain(CaptainBeat),
 }
 
@@ -30,6 +36,9 @@ impl StoryBeat {
             Self::Captain(beat) => beat.dialogue(),
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
+            }
+            Self::StoneManHint => {
+                "OLD MAN\nA Stone Man’s armor turns aside weak blows. Strengthen your attack before you try to fight one."
             }
             Self::UpperPassage => {
                 "THIEF\nThere’s no need to fight that thing. Give me a moment with these loose stones. The stairs are just beyond."
@@ -50,6 +59,7 @@ impl StoryBeat {
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
             Self::UpperPassage => "The thief opens the passage to the stairs.",
+            Self::StoneManHint => "The old man leaves you to prepare.",
         }
     }
 }
@@ -135,7 +145,9 @@ impl PrisonBreak {
                 tower.clear(exit);
                 vec![exit]
             }
-            StoryBeat::Captain(_) | StoryBeat::UpperPassage => unreachable!(),
+            StoryBeat::Captain(_) | StoryBeat::UpperPassage | StoryBeat::StoneManHint => {
+                unreachable!()
+            }
         }
     }
 
@@ -167,6 +179,7 @@ pub(super) fn confirm(
     let site = match beat {
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat),
         StoryBeat::UpperPassage => tower.passage.thief,
+        StoryBeat::StoneManHint => STONE_MAN_GUIDE,
         StoryBeat::Ambush => script.ambush,
         StoryBeat::Tunnel => thief,
         StoryBeat::Farewell => exit,
@@ -181,6 +194,10 @@ pub(super) fn confirm(
         || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == beat)
     {
         return None;
+    }
+    if beat == StoryBeat::StoneManHint {
+        tower.clear(site);
+        return Some(vec![site]);
     }
     if beat == StoryBeat::UpperPassage {
         return tower.passage.open(tower);

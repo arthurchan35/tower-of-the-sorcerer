@@ -477,3 +477,60 @@ fn upper_thief_dialogue_updates_only_the_two_authored_sprites_on_confirmation() 
     assert!(after.iter().all(|(at, id)| before.get(at) == Some(id)));
     assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
 }
+
+#[test]
+fn stone_man_hint_waits_for_confirm_then_removes_only_the_guide() {
+    use tower_of_the_sorcerer::{
+        app_state::AppState,
+        game::{PlayerStats, story::StoryBeat},
+        render::hud::DialogueLabel,
+    };
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let label = singleton::<With<DialogueLabel>>(app.world_mut());
+    let start = TilePos::new(1, 9);
+    app.world_mut().insert_resource(CurrentFloor(18));
+    app.world_mut().entity_mut(hero).insert(start);
+    app.update();
+    let before = tile_entities(app.world_mut());
+    let stats = *app.world().get::<PlayerStats>(hero).unwrap();
+    for intent in [TurnIntent::Move(Direction::Right), TurnIntent::Confirm] {
+        app.world_mut().write_message(intent);
+    }
+    app.update();
+    app.update();
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Dialogue(StoryBeat::StoneManHint)
+    );
+    assert_eq!(
+        app.world().get::<Visibility>(label),
+        Some(&Visibility::Visible)
+    );
+    assert!(
+        app.world()
+            .get::<Text>(label)
+            .unwrap()
+            .contains("Stone Man")
+    );
+    assert_eq!(tile_entities(app.world_mut()), before);
+    app.world_mut().write_message(TurnIntent::Confirm);
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Right));
+    app.update();
+    app.update();
+    let after = tile_entities(app.world_mut());
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Playing
+    );
+    assert_eq!(
+        app.world().get::<Visibility>(label),
+        Some(&Visibility::Hidden)
+    );
+    assert!(!after.contains_key(&[2, 9].into()));
+    assert_eq!(after.len() + 1, before.len());
+    assert!(after.iter().all(|(at, e)| before.get(at) == Some(e)));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&stats));
+}

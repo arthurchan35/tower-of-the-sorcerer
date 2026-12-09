@@ -81,8 +81,7 @@ fn west_vestibule() -> Run {
     run
 }
 
-#[test]
-fn previous_thief_slot_reaches_silver_sword_and_improves_the_next_warrior_fight() {
+pub(super) fn after_silver_sword() -> Run {
     let mut run = west_vestibule();
     for y in [3, 6] {
         assert_eq!(run.hero, loc(17, 1, y));
@@ -119,6 +118,13 @@ fn previous_thief_slot_reaches_silver_sword_and_improves_the_next_warrior_fight(
         (equipped.weapon, equipped.shield),
         (Some(Weapon::SilverSword), Some(Shield::SilverShield))
     );
+    run
+}
+
+#[test]
+fn previous_thief_slot_reaches_silver_sword_and_improves_the_next_warrior_fight() {
+    let mut run = after_silver_sword();
+    let equipped = run.stats;
     super::checkpoints::restore(&mut run);
     run.follow("D U");
     assert_eq!(
