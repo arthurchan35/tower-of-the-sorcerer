@@ -26,7 +26,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             21 => [5, 9],
             22 => [5, 1],
             23 => [0, 9],
-            24 => [1, 0],
+            24..=27 => [1, 0],
             _ => return None,
         }
         .into(),
@@ -55,6 +55,14 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         }
         (24, 5, 3) => (Environment, 3, Tile::Blocker(Blocker::SealedRedGate)),
         (24, 5, 10) => (Environment, 37, Tile::Blocker(Blocker::DormantPortal)),
+        (25, 0, 0) | (26, 1, 1) | (27, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (25, 1, 1) | (26, 0, 0) | (27, 1, 1) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (25, 5, 1) | (26, 5, 1..=3) => (Environment, 3, Tile::Blocker(Blocker::SealedRedGate)),
+        (25, 5, 2) => (Environment, 36, Tile::Blocker(Blocker::ArchmageTrigger)),
+        (25, 5, 5) => (Enemy, 17, Tile::Blocker(Blocker::Archmage)),
+        (26, 5, 5) => (Actor, 22, Tile::Blocker(Blocker::Princess)),
+        (26, 4 | 6, 3) | (26, 3..=7, 4..=6) | (26, 4..=6, 7) => (Environment, 15, Tile::Lava),
+        (27, 5, 10) => (Actor, 23, Tile::Story(StoryBeat::ReadinessHint)),
         _ => return None,
     })
 }
@@ -68,7 +76,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             );
         }
     }
-    if matches!(id, 19..=24) {
+    if matches!(id, 19..=27) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

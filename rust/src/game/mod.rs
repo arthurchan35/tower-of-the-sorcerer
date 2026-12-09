@@ -240,7 +240,9 @@ fn describe(result: &ActionResult) -> String {
                 "The wall is solid."
             }
             Blocker::SealedRedGate => "This red gate is sealed; no key was spent.",
-            Blocker::DormantPortal => "Nothing happens here yet.",
+            Blocker::DormantPortal | Blocker::ArchmageTrigger => "Nothing happens here yet.",
+            Blocker::Archmage => "The Archmage waits inside his sealed chamber.",
+            Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",
             Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",
