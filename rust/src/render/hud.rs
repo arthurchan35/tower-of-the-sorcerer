@@ -22,13 +22,19 @@ pub fn spawn_hud(mut commands: Commands) {
         .with_children(|parent| {
             parent.spawn((
                 Text::new(""),
-                TextFont { font_size: 18.0, ..default() },
+                TextFont {
+                    font_size: 18.0,
+                    ..default()
+                },
                 TextColor(Color::srgb(0.95, 0.95, 0.95)),
                 StatsLabel,
             ));
             parent.spawn((
                 Text::new(""),
-                TextFont { font_size: 14.0, ..default() },
+                TextFont {
+                    font_size: 14.0,
+                    ..default()
+                },
                 TextColor(Color::srgb(0.75, 0.75, 0.80)),
                 StatusLabel,
             ));
@@ -40,17 +46,16 @@ pub fn sync_stats(
     mut stats_label: Query<&mut Text, With<StatsLabel>>,
 ) {
     let Ok(p) = player.single() else { return };
-    let Ok(mut text) = stats_label.single_mut() else { return };
+    let Ok(mut text) = stats_label.single_mut() else {
+        return;
+    };
     **text = format!(
         "HP {}   ATK {}   DEF {}   GOLD {}   KEYS Y{} B{} R{}",
         p.health, p.attack, p.defense, p.gold, p.yellow_keys, p.blue_keys, p.red_keys,
     );
 }
 
-pub fn sync_status(
-    status: Res<StatusMessage>,
-    mut q: Query<&mut Text, With<StatusLabel>>,
-) {
+pub fn sync_status(status: Res<StatusMessage>, mut q: Query<&mut Text, With<StatusLabel>>) {
     if !status.is_changed() {
         return;
     }

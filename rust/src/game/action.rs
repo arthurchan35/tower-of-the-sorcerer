@@ -1,4 +1,4 @@
-use super::combat::{resolve_combat, CombatOutcome};
+use super::combat::{CombatOutcome, resolve_combat};
 use super::floor::{Direction, DoorColor, Floor, ItemKind, Tile, TilePos};
 use super::stats::PlayerStats;
 
@@ -60,7 +60,11 @@ pub fn step_player(
         }
         Some(Tile::Enemy(enemy)) => {
             let outcome = resolve_combat(stats, &enemy.stats);
-            if let CombatOutcome::PlayerWins { gold_gained, hp_lost } = outcome {
+            if let CombatOutcome::PlayerWins {
+                gold_gained,
+                hp_lost,
+            } = outcome
+            {
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
                 floor.remove(to);

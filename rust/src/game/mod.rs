@@ -7,9 +7,9 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-pub use action::{step_player, ActionResult};
-pub use combat::{resolve_combat, CombatOutcome};
-pub use floor::{Direction, DoorColor, EnemyTile, Floor, ItemKind, Tile, TilePos, GRID_SIZE};
+pub use action::{ActionResult, step_player};
+pub use combat::{CombatOutcome, resolve_combat};
+pub use floor::{Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Tile, TilePos};
 pub use stats::PlayerStats;
 
 use crate::app_state::AppState;
@@ -39,8 +39,8 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         let stats_json = include_str!("../../assets/data/enemy_stats.json");
-        let stats_table = data::load_enemy_stats(stats_json)
-            .expect("enemy_stats.json: failed to parse");
+        let stats_table =
+            data::load_enemy_stats(stats_json).expect("enemy_stats.json: failed to parse");
 
         app.init_state::<AppState>()
             .init_resource::<Floor>()
@@ -133,7 +133,10 @@ fn describe(result: &ActionResult) -> String {
         }
         ActionResult::EnteredStairs => "Floor cleared!".into(),
         ActionResult::Fought { at, outcome } => match outcome {
-            CombatOutcome::PlayerWins { gold_gained, hp_lost } => format!(
+            CombatOutcome::PlayerWins {
+                gold_gained,
+                hp_lost,
+            } => format!(
                 "Won at ({}, {}): -{hp_lost} HP, +{gold_gained} gold.",
                 at.col, at.row
             ),
