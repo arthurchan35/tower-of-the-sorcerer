@@ -1,12 +1,13 @@
 use bevy::prelude::*;
 
-use crate::game::{DoorColor, Floor, GRID_SIZE, ItemKind, Player, Tile, TilePos};
+use crate::game::{
+    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Stair, Tile, TileCleared,
+    TilePos, Tower,
+};
 
 use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
 
-/// Marker component for the per-tile sprites spawned at the start of a floor.
-/// Lets `despawn_cleared_tiles` filter positively instead of relying on
-/// negative filters that could accidentally match the Player.
+/// Only the active floor's interactive/map tiles carry this marker.
 #[derive(Component)]
 pub struct TileSprite;
 
@@ -27,11 +28,7 @@ pub fn tile_to_world(pos: TilePos) -> Vec3 {
     Vec3::new(x, y, 0.0)
 }
 
-pub fn spawn_camera_and_tiles(
-    mut commands: Commands,
-    floor: Res<Floor>,
-    catalog: Res<SpriteCatalog>,
-) {
+pub fn spawn_board(mut commands: Commands) {
     commands.spawn(Camera2d);
 
     let span = GRID_SIZE as f32 * TILE_PX;
@@ -43,12 +40,40 @@ pub fn spawn_camera_and_tiles(
         },
         Transform::from_xyz(0.0, MAP_Y_OFFSET, -1.0),
     ));
+}
 
-    for (pos, tile) in floor.iter() {
+/// A floor change replaces the entire tile layer, including different tiles at
+/// identical coordinates. Normal turns remove only the tile actually cleared.
+pub fn sync_floor_tiles(
+    mut commands: Commands,
+    tower: Res<Tower>,
+    current: Res<CurrentFloor>,
+    catalog: Res<SpriteCatalog>,
+    tiles: Query<(Entity, &TilePos), With<TileSprite>>,
+    mut cleared: MessageReader<TileCleared>,
+) {
+    if !current.is_changed() {
+        for TileCleared(at) in cleared.read() {
+            if let Some((entity, _)) = tiles.iter().find(|(_, pos)| *pos == at) {
+                commands.entity(entity).despawn();
+            }
+        }
+        return;
+    }
+    cleared.clear();
+    for (entity, _) in &tiles {
+        commands.entity(entity).despawn();
+    }
+    for (pos, tile) in tower.floor(current.0).iter() {
         let key = tile_atlas_key(tile);
-        let sprite = key
+        let mut sprite = key
             .and_then(|k| catalog.make_sprite(k, TILE_PX))
             .unwrap_or_else(|| fallback_color_sprite(tile));
+        if matches!(tile, Tile::Stairs(Stair::Down)) {
+            // Reuse the bundled stair silhouette; descending steps run into shadow.
+            sprite.flip_y = true;
+            sprite.color = Color::srgb(0.62, 0.78, 1.0);
+        }
         let mut entity = commands.spawn((
             sprite,
             Transform::from_translation(tile_to_world(pos)),
@@ -94,7 +119,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => return None,
         Tile::Door(DoorColor::Red) => return None,
-        Tile::StairsUp => "stairs_up",
+        Tile::Stairs(_) => "stairs_up",
+        Tile::Blocker(_) => return None,
         Tile::Item(kind) => match kind {
             ItemKind::YellowKey => "yellow_key",
             ItemKind::BlueKey => return None,
@@ -128,7 +154,11 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
         Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
-        Tile::StairsUp => Color::srgb(0.85, 0.85, 0.88),
+        Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
+        Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
+        Tile::Blocker(Blocker::Thief) => Color::srgb(0.46, 0.30, 0.53),
+        Tile::Blocker(Blocker::OldMan) => Color::srgb(0.73, 0.64, 0.46),
+        Tile::Blocker(Blocker::Merchant) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
         Tile::Enemy(_) => Color::srgb(0.50, 0.55, 0.45),
     };
@@ -136,23 +166,5 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         color,
         custom_size: Some(Vec2::splat(TILE_PX * 0.92)),
         ..default()
-    }
-}
-
-/// Despawn tile sprites whose backing tile no longer exists in `Floor`
-/// (consumed items, opened doors, slain enemies). Filtered to `With<TileSprite>`
-/// so the Player entity is never matched.
-pub fn despawn_cleared_tiles(
-    mut commands: Commands,
-    floor: Res<Floor>,
-    tiles: Query<(Entity, &TilePos), With<TileSprite>>,
-) {
-    if !floor.is_changed() {
-        return;
-    }
-    for (entity, pos) in &tiles {
-        if floor.get(*pos).is_none() {
-            commands.entity(entity).despawn();
-        }
     }
 }

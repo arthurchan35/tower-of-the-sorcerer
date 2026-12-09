@@ -4,6 +4,5 @@ use bevy::prelude::*;
 pub enum AppState {
     #[default]
     Playing,
-    FloorCleared,
     GameOver,
 }

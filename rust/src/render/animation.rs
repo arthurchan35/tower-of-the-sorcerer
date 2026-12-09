@@ -58,6 +58,35 @@ pub fn animate_sprites(time: Res<Time>, mut q: Query<(&mut SpriteAnimation, &mut
     }
 }
 
+/// A stair is a scene cut, even if a walk on the old floor was in flight.
+pub fn snap_player(
+    mut commands: Commands,
+    catalog: Res<SpriteCatalog>,
+    mut player: Query<(Entity, &TilePos, &mut Transform, &mut Sprite), With<Player>>,
+) {
+    let Ok((entity, &pos, mut tf, mut sprite)) = player.single_mut() else {
+        return;
+    };
+    tf.translation = tile_to_world(pos).with_z(1.0);
+    reset_player_pose(&mut commands, entity, &catalog, &mut sprite);
+}
+
+fn reset_player_pose(
+    commands: &mut Commands,
+    entity: Entity,
+    catalog: &SpriteCatalog,
+    sprite: &mut Sprite,
+) {
+    commands
+        .entity(entity)
+        .remove::<(TileTransition, SpriteAnimation)>();
+    if let Some((frames, _)) = catalog.animation("player")
+        && let (Some(&idle), Some(atlas)) = (frames.first(), sprite.texture_atlas.as_mut())
+    {
+        atlas.index = idle;
+    }
+}
+
 /// On `Changed<TilePos>` for the Player, attach (or restart) a `TileTransition`
 /// that slides the visual `Transform` from its current position to the new
 /// tile's world position, and attach a walking `SpriteAnimation` so the legs
@@ -108,15 +137,6 @@ pub fn tick_player_walk(
     tf.translation = t.start.lerp(t.target, progress);
     if progress >= 1.0 {
         tf.translation = t.target;
-        commands
-            .entity(entity)
-            .remove::<TileTransition>()
-            .remove::<SpriteAnimation>();
-        if let Some((frames, _)) = catalog.animation("player") {
-            if let (Some(idle_index), Some(atlas)) = (frames.first(), sprite.texture_atlas.as_mut())
-            {
-                atlas.index = *idle_index;
-            }
-        }
+        reset_player_pose(&mut commands, entity, &catalog, &mut sprite);
     }
 }

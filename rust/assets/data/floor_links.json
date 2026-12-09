@@ -1,0 +1,8 @@
+{
+  "start_floor": 1,
+  "floors": [1, 2],
+  "stairs": [
+    { "floor": 1, "at": [0, 10], "to": 2 },
+    { "floor": 2, "at": [0, 10], "to": 1, "landing": [1, 10] }
+  ]
+}

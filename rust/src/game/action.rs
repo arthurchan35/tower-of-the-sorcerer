@@ -1,6 +1,7 @@
 use super::combat::{CombatOutcome, resolve_combat};
-use super::floor::{Direction, DoorColor, Floor, ItemKind, Tile, TilePos};
+use super::floor::{Blocker, Direction, DoorColor, ItemKind, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
+use super::tower::{Location, Tower};
 
 #[derive(Clone, Debug)]
 pub enum ActionResult {
@@ -10,26 +11,32 @@ pub enum ActionResult {
     PickedUp { at: TilePos, item: ItemKind },
     OpenedDoor { at: TilePos, color: DoorColor },
     LockedDoor { color: DoorColor },
-    EnteredStairs,
+    ChangedFloor { to: Location },
+    UnlinkedStair { stair: Stair },
+    BlockedBy { blocker: Blocker },
 }
 
 /// Resolve one player input into a single discrete game step. Mutates the
 /// floor and player state in place; returns a description of what happened
 /// for the UI / status layer to consume.
 pub fn step_player(
-    floor: &mut Floor,
+    tower: &mut Tower,
     stats: &mut PlayerStats,
-    pos: &mut TilePos,
+    player: &mut Location,
     dir: Direction,
 ) -> ActionResult {
-    let to = pos.step(dir);
+    let to = player.at.step(dir);
+    let site = Location {
+        floor: player.floor,
+        at: to,
+    };
     if !to.in_bounds() {
         return ActionResult::Bumped;
     }
 
-    match floor.get(to).copied() {
+    match tower.floor(player.floor).get(to).copied() {
         None => {
-            *pos = to;
+            player.at = to;
             ActionResult::Moved { to }
         }
         Some(Tile::Wall) => ActionResult::Bumped,
@@ -41,21 +48,25 @@ pub fn step_player(
             };
             if *key > 0 {
                 *key -= 1;
-                floor.remove(to);
-                *pos = to;
+                tower.clear(site);
+                player.at = to;
                 ActionResult::OpenedDoor { at: to, color }
             } else {
                 ActionResult::LockedDoor { color }
             }
         }
-        Some(Tile::StairsUp) => {
-            *pos = to;
-            ActionResult::EnteredStairs
-        }
+        Some(Tile::Stairs(stair)) => match tower.landing(site) {
+            Some(to) => {
+                *player = to;
+                ActionResult::ChangedFloor { to }
+            }
+            None => ActionResult::UnlinkedStair { stair },
+        },
+        Some(Tile::Blocker(blocker)) => ActionResult::BlockedBy { blocker },
         Some(Tile::Item(kind)) => {
             apply_item(stats, kind);
-            floor.remove(to);
-            *pos = to;
+            tower.clear(site);
+            player.at = to;
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
@@ -67,8 +78,8 @@ pub fn step_player(
             {
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
-                floor.remove(to);
-                *pos = to;
+                tower.clear(site);
+                player.at = to;
             }
             ActionResult::Fought { at: to, outcome }
         }

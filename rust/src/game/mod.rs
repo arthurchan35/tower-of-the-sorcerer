@@ -2,122 +2,110 @@ pub mod action;
 pub mod combat;
 pub mod floor;
 pub mod stats;
-
-use std::collections::HashMap;
+pub mod tower;
 
 use bevy::prelude::*;
 
 pub use action::{ActionResult, step_player};
 pub use combat::{CombatOutcome, resolve_combat};
-pub use floor::{Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Tile, TilePos};
+pub use floor::{
+    Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Stair, Tile, TilePos,
+};
 pub use stats::PlayerStats;
+pub use tower::{Location, Tower};
 
 use crate::app_state::AppState;
-use crate::data::{self, EnemyStats, ResourceKind};
 use crate::input::MoveIntent;
-
-const FLOOR_TO_PLAY: i32 = 1;
 
 #[derive(Component)]
 pub struct Player;
 
+#[derive(Resource, Eq, PartialEq)]
+pub struct CurrentFloor(pub i32);
+
+#[derive(Message)]
+pub struct TileCleared(pub TilePos);
+
 #[derive(Default, Resource)]
 pub struct StatusMessage(pub String);
 
-/// Lookup table from monster ID to combat stats. Loaded once at plugin build
-/// from `assets/data/enemy_stats.json`.
-#[derive(Resource)]
-pub struct EnemyStatsTable(pub HashMap<u32, EnemyStats>);
-
-/// System set every game-startup system runs in. Render systems that need the
-/// initial `Floor` and `Player` to exist depend on this set with `.after()`.
 #[derive(SystemSet, Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct GameSetup;
+
+#[derive(SystemSet, Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct GameTurn;
 
 pub struct GamePlugin;
 
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
-        let stats_json = include_str!("../../assets/data/enemy_stats.json");
-        let stats_table =
-            data::load_enemy_stats(stats_json).expect("enemy_stats.json: failed to parse");
-
+        let tower = Tower::bundled().expect("invalid bundled tower");
         app.init_state::<AppState>()
-            .init_resource::<Floor>()
+            .insert_resource(CurrentFloor(tower.start.floor))
+            .insert_resource(tower)
             .init_resource::<StatusMessage>()
-            .insert_resource(EnemyStatsTable(stats_table))
-            .add_systems(Startup, setup_floor.in_set(GameSetup))
+            .add_message::<TileCleared>()
+            .add_systems(Startup, setup_player.in_set(GameSetup))
             .add_systems(
                 Update,
                 advance_turn
+                    .in_set(GameTurn)
                     .after(crate::input::keyboard_to_move_intent)
                     .run_if(in_state(AppState::Playing)),
             );
     }
 }
 
-fn setup_floor(
-    mut commands: Commands,
-    mut floor: ResMut<Floor>,
-    mut status: ResMut<StatusMessage>,
-    enemy_stats: Res<EnemyStatsTable>,
-) {
-    let map_json = include_str!("../../assets/data/map.json");
-    let all_map = data::load_map(map_json).expect("map.json: failed to parse");
-    let placements = data::filter_floor(&all_map, FLOOR_TO_PLAY);
-
-    let mut player_pos = None;
-
-    for m in &placements {
-        let pos = TilePos::from_origin_centered(m.point.x, m.point.y);
-        match m.kind {
-            ResourceKind::Actor => {
-                if m.id == 1 {
-                    player_pos = Some(pos);
-                }
-            }
-            ResourceKind::Environment => {
-                if let Some(tile) = environment_tile(m.id) {
-                    floor.set(pos, tile);
-                }
-            }
-            ResourceKind::Item => {
-                if let Some(kind) = item_kind(m.id) {
-                    floor.set(pos, Tile::Item(kind));
-                }
-            }
-            ResourceKind::Enemy => {
-                if let Some(&stats) = enemy_stats.0.get(&m.id) {
-                    floor.set(pos, Tile::Enemy(EnemyTile { id: m.id, stats }));
-                }
-            }
-        }
-    }
-
-    let pos = player_pos.expect("no player placement on selected floor");
-    commands.spawn((Player, PlayerStats::default(), pos));
-    status.0 = format!("Floor {FLOOR_TO_PLAY} — find the stairs.");
+fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<StatusMessage>) {
+    commands.spawn((Player, PlayerStats::default(), tower.start.at));
+    status.0 = format!("Floor {} — find the stairs.", tower.start.floor);
 }
 
 fn advance_turn(
     mut intents: MessageReader<MoveIntent>,
-    mut floor: ResMut<Floor>,
+    mut tower: ResMut<Tower>,
+    mut current: ResMut<CurrentFloor>,
     mut status: ResMut<StatusMessage>,
+    mut cleared: MessageWriter<TileCleared>,
     mut next_state: ResMut<NextState<AppState>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
+    if intents.is_empty() {
+        return;
+    }
     let Ok((mut pos, mut stats)) = player_q.single_mut() else {
         return;
     };
+    let mut location = Location {
+        floor: current.0,
+        at: *pos,
+    };
+    let mut next_stats = *stats;
     for intent in intents.read() {
-        let result = step_player(&mut floor, &mut stats, &mut pos, intent.0);
+        let result = step_player(&mut tower, &mut next_stats, &mut location, intent.0);
         status.0 = describe(&result);
-        if matches!(result, ActionResult::EnteredStairs) {
-            next_state.set(AppState::FloorCleared);
-        } else if stats.health <= 0 {
+        match result {
+            ActionResult::OpenedDoor { at, .. }
+            | ActionResult::PickedUp { at, .. }
+            | ActionResult::Fought {
+                at,
+                outcome: CombatOutcome::PlayerWins { .. },
+            } => {
+                cleared.write(TileCleared(at));
+            }
+            ActionResult::ChangedFloor { .. } => break,
+            _ => {}
+        }
+        if next_stats.health <= 0 {
             next_state.set(AppState::GameOver);
+            break;
         }
     }
+    // Do not send buffered old-floor input to the new floor on the next frame.
+    intents.clear();
+    current.set_if_neq(CurrentFloor(location.floor));
+    pos.set_if_neq(location.at);
+    stats.set_if_neq(next_stats);
 }
 
 fn describe(result: &ActionResult) -> String {
@@ -131,7 +119,20 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }
-        ActionResult::EnteredStairs => "Floor cleared!".into(),
+        ActionResult::ChangedFloor { to } => format!("Entered floor {}.", to.floor),
+        ActionResult::UnlinkedStair { stair: Stair::Up } => {
+            "The next floor is not available yet.".into()
+        }
+        ActionResult::UnlinkedStair { stair: Stair::Down } => {
+            "There is no way down here yet.".into()
+        }
+        ActionResult::BlockedBy { blocker } => match blocker {
+            Blocker::IronDoor => "The iron door is shut.",
+            Blocker::Thief => "The thief blocks the way.",
+            Blocker::OldMan => "The old man blocks the way.",
+            Blocker::Merchant => "The merchant blocks the way.",
+        }
+        .into(),
         ActionResult::Fought { at, outcome } => match outcome {
             CombatOutcome::PlayerWins {
                 gold_gained,
@@ -146,29 +147,4 @@ fn describe(result: &ActionResult) -> String {
             }
         },
     }
-}
-
-fn environment_tile(env_id: u32) -> Option<Tile> {
-    Some(match env_id {
-        1 => Tile::Door(DoorColor::Yellow),
-        2 => Tile::Door(DoorColor::Blue),
-        3 => Tile::Door(DoorColor::Red),
-        6 => Tile::Wall,
-        7 => Tile::StairsUp,
-        _ => return None,
-    })
-}
-
-fn item_kind(item_id: u32) -> Option<ItemKind> {
-    Some(match item_id {
-        1 => ItemKind::YellowKey,
-        2 => ItemKind::BlueKey,
-        3 => ItemKind::RedKey,
-        5 => ItemKind::Potion(200),
-        6 => ItemKind::Potion(500),
-        7 => ItemKind::AttackGem(3),
-        8 => ItemKind::DefenseGem(3),
-        9 => ItemKind::Unimplemented,
-        _ => return None,
-    })
 }
