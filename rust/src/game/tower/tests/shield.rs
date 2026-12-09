@@ -34,8 +34,7 @@ fn climb_to_ninth_floor(spent_blue_key: bool) -> Run {
     run
 }
 
-#[test]
-fn ordinary_play_reaches_the_shield_and_its_defense_reduces_real_damage() {
+pub(super) fn after_post_shield_slime() -> Run {
     let mut run = climb_to_ninth_floor(false);
     run.follow("D2 L R5 D");
     assert_eq!(run.hero, loc(9, 9, 7));
@@ -62,7 +61,12 @@ fn ordinary_play_reaches_the_shield_and_its_defense_reduces_real_damage() {
         }
     ));
     assert_eq!(run.hero, loc(9, 6, 5));
+    run
+}
 
+#[test]
+fn ordinary_play_reaches_the_shield_and_its_defense_reduces_real_damage() {
+    let mut run = after_post_shield_slime();
     // Return to floor 8 and climb back using only cleared tiles.
     run.follow("U2 L U3");
     assert_eq!(run.hero, loc(8, 5, 9));
@@ -95,7 +99,7 @@ fn taking_the_prison_blue_door_does_not_lock_out_the_shield() {
 }
 
 #[test]
-fn new_stairs_return_to_the_authored_landings_and_deferred_events_stay_blocked() {
+fn stairs_return_to_authored_landings_and_restricted_tiles_start_blocked() {
     let mut run = Run::new();
     for (source, direction, landing) in [
         (loc(6, 0, 9), Up, loc(5, 0, 9)),

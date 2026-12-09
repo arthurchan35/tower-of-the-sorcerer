@@ -298,3 +298,32 @@ fn picking_up_the_shield_displays_both_slots_and_removes_only_the_pickup() {
     let text = app.world().get::<Text>(gear).unwrap();
     assert!(text.contains("Iron Sword") && text.contains("Iron Shield"));
 }
+
+#[test]
+fn winning_the_last_guard_fight_removes_only_that_guard_and_its_gate() {
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.world_mut().insert_resource(CurrentFloor(8));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(9, 6));
+    app.update();
+    let walk = |app: &mut App, dir| {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+    };
+    let first = TilePos::new(8, 6);
+    let last = TilePos::new(10, 6);
+    let gate = TilePos::new(9, 7);
+    let all = tile_entities(app.world_mut());
+    walk(&mut app, Direction::Left);
+    walk(&mut app, Direction::Right);
+    let guarded = tile_entities(app.world_mut());
+    assert!(!guarded.contains_key(&first));
+    assert_eq!(guarded.len() + 1, all.len());
+    assert_eq!(guarded[&gate], all[&gate]);
+    walk(&mut app, Direction::Right);
+    let opened = tile_entities(app.world_mut());
+    assert_eq!(opened.len() + 2, guarded.len());
+    assert!(!opened.contains_key(&last) && !opened.contains_key(&gate));
+    assert!(opened.iter().all(|(at, id)| guarded.get(at) == Some(id)));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&last));
+}
