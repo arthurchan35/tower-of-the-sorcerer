@@ -77,8 +77,8 @@ The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DA
 
 Run `cargo run --locked --features dev-tools` for a test build. The bottom badge shows both controls; each starts **off** on every launch. The normal build has no badge or developer key bindings.
 
-- **F6 — Invulnerability:** winning fights cost no HP, even if they would ordinarily be lethal. You still need enough attack to damage the enemy, and a win awards the usual gold once.
-- **F7 — No-clip:** walk through walls, concealed passages, colored doors, iron/magic doors, and noninteractive NPCs without altering them or spending keys. Step onto open ground before switching it off. Board edges and lava still block movement; monsters, items, stairs, and active story encounters still resolve normally. Invulnerability affects combat damage, not the scripted capture.
+- **F6 — Invulnerability:** winning fights cost no HP, even if they would ordinarily be lethal. You still need enough attack to damage the enemy, and a win awards the usual gold once. The Vampire still checks whether you could survive without invulnerability before accepting the key and again before sealing the room. After entry, F6 can still prevent damage in the fight. Invulnerability does not bypass the scripted capture.
+- **F7 — No-clip:** walk through ordinary walls, concealed passages, doors, and noninteractive NPCs without altering them or spending keys. The Vampire’s red entrance still requires a real key, and an active Vampire chamber stays sealed even with no-clip. Step onto open ground before switching it off. Board edges and lava still block movement; monsters, items, stairs, and active story encounters still resolve normally.
 
 First Bevy compile takes several minutes; the dev profile is configured to fully optimize dependencies (`opt-level = 3` for deps, `1` for our crate) so incremental rebuilds of our own code stay fast.
 

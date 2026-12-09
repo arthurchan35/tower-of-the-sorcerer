@@ -1,7 +1,7 @@
-//! Validate the floor-19 relic chamber and validate the Vampire chapter’s authored markers.
+//! Validate the authored upper-floor markers and restore walkable routes.
 use super::*;
 use crate::game::Direction::{Down, Left, Right, Up};
-use crate::game::{CombatOutcome, GRID_SIZE, PlayerStats, TurnRules};
+use crate::game::{CombatOutcome, GRID_SIZE, PlayerStats};
 
 /// The chamber entrance and encounter markers must match their exact source rows.
 /// Keep the lookup in one place so incomplete or displaced source rows fail.
@@ -86,7 +86,7 @@ pub(super) fn reachable(
             ensure!(
                 vampire::inside(hero)
                     && matches!(
-                        vampire::preview(tower, stats, TurnRules::STANDARD),
+                        vampire::preview(tower, stats),
                         CombatOutcome::PlayerWins { .. }
                     ),
                 "invalid hero trapped with Vampire"

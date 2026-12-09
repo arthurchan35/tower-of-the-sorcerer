@@ -344,42 +344,202 @@ fn legacy_and_corrupt_slots_cannot_forge_a_chapter_or_escape_the_arena() {
 }
 
 #[cfg(feature = "dev-tools")]
+const INVULNERABLE: TurnRules = TurnRules {
+    invulnerable: true,
+    ..TurnRules::STANDARD
+};
+
+#[cfg(feature = "dev-tools")]
+const NO_CLIP: TurnRules = TurnRules {
+    no_clip: true,
+    ..TurnRules::STANDARD
+};
+
+#[cfg(feature = "dev-tools")]
 #[test]
-fn phasing_a_paid_door_is_not_payment_and_invulnerability_still_needs_penetrating_damage() {
+fn invulnerability_cannot_spend_the_key_or_spring_a_normally_lethal_trap() {
     let mut r = weak();
-    let phase = TurnRules {
-        no_clip: true,
-        invulnerable: false,
-    };
-    assert!(matches!(r.step_with(Up, phase), ActionResult::Moved { .. }));
-    assert_eq!(r.stats.red_keys, 1);
+    let original = save(&r);
     assert!(matches!(
-        r.step_with(Up, phase),
+        r.step_with(Up, INVULNERABLE),
+        ActionResult::VampireRefused {
+            hp_needed: Some(6614)
+        }
+    ));
+    assert_eq!(save(&r), original);
+    r.stats.attack = 66;
+    assert!(matches!(
+        r.step_with(Up, INVULNERABLE),
+        ActionResult::VampireRefused { hp_needed: None }
+    ));
+
+    let mut r = prepared();
+    assert!(matches!(
+        r.step_with(Up, INVULNERABLE),
+        ActionResult::OpenedDoor {
+            color: DoorColor::Red,
+            ..
+        }
+    ));
+    r.step(Down); // Backtrack as a paid hero, who may legitimately return with less HP.
+    r.stats.health = 1752; // Equality is lethal: the win must leave at least 1 HP.
+    r.step(Up);
+    let original = save(&r);
+    assert!(matches!(
+        r.step_with(Up, INVULNERABLE),
+        ActionResult::VampireRefused { hp_needed: Some(1) }
+    ));
+    assert_eq!(save(&r), original);
+
+    r.stats.health += 1;
+    assert!(matches!(
+        r.step_with(Up, INVULNERABLE),
+        ActionResult::Scene {
+            beat: VampireIntro,
+            ..
+        }
+    ));
+    r.confirm(VampireIntro).unwrap();
+    resume(&mut r); // Active dev runs still pass the normal checkpoint proof.
+    r.step(Up);
+    assert!(matches!(
+        r.step(Up), // F6 switched off before approaching the boss.
+        ActionResult::Fought {
+            outcome: CombatOutcome::PlayerWins {
+                hp_lost: 1752,
+                gold_gained: 144
+            },
+            ..
+        }
+    ));
+    assert_eq!(r.stats.health, 1);
+}
+
+#[cfg(feature = "dev-tools")]
+#[test]
+fn invulnerability_can_still_cancel_damage_in_an_admitted_fight() {
+    let mut r = fight_ready();
+    let before = r.stats;
+    r.step(Up);
+    assert!(matches!(
+        r.step_with(Up, INVULNERABLE),
+        ActionResult::Fought {
+            outcome: CombatOutcome::PlayerWins {
+                hp_lost: 0,
+                gold_gained: 144
+            },
+            dialogue: Some(VampireVictory),
+            ..
+        }
+    ));
+    assert_eq!(
+        (r.stats.health, r.stats.gold),
+        (before.health, before.gold + 144)
+    );
+}
+
+#[cfg(feature = "dev-tools")]
+#[test]
+fn no_clip_does_not_bypass_vampire_gates_but_keeps_ordinary_phasing() {
+    let mut r = weak();
+    let original = save(&r);
+    assert!(matches!(
+        r.step_with(Up, NO_CLIP),
+        ActionResult::VampireRefused {
+            hp_needed: Some(6614)
+        }
+    ));
+    assert_eq!(save(&r), original);
+
+    // Off to the side, normal phasing toward the chamber still works for
+    // testing. It neither pays the red door nor authorizes the dormant trigger.
+    r.step(Left);
+    assert!(matches!(r.step_with(Up, NO_CLIP), ActionResult::Moved { to } if to == [4,2].into()));
+    r.step_with(Up, NO_CLIP);
+    assert!(matches!(
+        r.step_with(Right, NO_CLIP),
         ActionResult::LockedDoor {
             color: DoorColor::Red
         }
     ));
-    assert_eq!(r.tower.vampire, vampire::Phase::Dormant);
-    r.step(Down);
-    let safe = TurnRules {
-        no_clip: false,
-        invulnerable: true,
-    };
-    r.stats.attack = 66;
+    assert_eq!(
+        (r.hero, r.stats.red_keys, r.tower.vampire),
+        (loc(20, 4, 3), 1, vampire::Phase::Dormant)
+    );
+    assert_eq!(tile(&r, vampire::DOOR), Some(Tile::Door(DoorColor::Red)));
+
+    // Reach the outer stair approach by phasing the scenery; neither
+    // the dormant upper seal nor the unearned F21 link opens.
+    r.step(Left);
+    for _ in 0..6 {
+        r.step_with(Up, NO_CLIP);
+    }
+    r.follow("R2");
+    assert_eq!(r.hero, loc(20, 5, 9));
     assert!(matches!(
-        r.step_with(Up, safe),
-        ActionResult::VampireRefused { hp_needed: None }
+        r.step_with(Down, NO_CLIP),
+        ActionResult::BlockedBy {
+            blocker: Blocker::MagicDoor
+        }
     ));
-    r.stats.attack = 70;
-    r.step_with(Up, safe);
-    r.step_with(Up, safe);
-    r.confirm(VampireIntro).unwrap();
-    r.step_with(Up, safe);
     assert!(matches!(
-        r.step_with(Up, safe),
-        ActionResult::Fought {
-            outcome: CombatOutcome::PlayerWins { hp_lost: 0, .. },
+        r.step_with(Up, NO_CLIP),
+        ActionResult::UnlinkedStair { .. }
+    ));
+    assert_eq!(r.hero, loc(20, 5, 9));
+
+    // The reverse link cannot lead into the chapter early either.
+    r.hero = loc(21, 5, 9);
+    assert!(matches!(
+        r.step_with(Up, NO_CLIP),
+        ActionResult::UnlinkedStair { .. }
+    ));
+
+    // An ordinary locked door on this same floor keeps the old behavior.
+    let mut corridor = Run::new();
+    corridor.hero = loc(20, 0, 1);
+    corridor.stats.yellow_keys = 1;
+    let side_door = loc(20, 0, 2);
+    let keys = corridor.stats;
+    assert!(
+        matches!(corridor.step_with(Up, NO_CLIP),ActionResult::Moved {to} if to == side_door.at)
+    );
+    assert_eq!(
+        tile(&corridor, side_door),
+        Some(Tile::Door(DoorColor::Yellow))
+    );
+    assert_eq!(corridor.stats, keys);
+
+    let mut r = prepared();
+    assert!(matches!(
+        r.step_with(Up, NO_CLIP),
+        ActionResult::OpenedDoor {
+            color: DoorColor::Red,
             ..
         }
     ));
+    assert_eq!((r.hero, r.stats.red_keys), (vampire::DOOR, 0));
+    r.step_with(Up, NO_CLIP);
+    r.confirm(VampireIntro).unwrap();
+    assert!(matches!(
+        r.step_with(Down, NO_CLIP),
+        ActionResult::BlockedBy {
+            blocker: Blocker::MagicDoor
+        }
+    ));
+    assert_eq!(r.hero, vampire::TRIGGER);
+
+    r.follow("L2");
+    assert!(matches!(r.step_with(Left, NO_CLIP), ActionResult::Bumped));
+    assert_eq!(r.hero, loc(20, 3, 3));
+    r.follow("U4 R2");
+    assert!(matches!(
+        r.step_with(Up, NO_CLIP),
+        ActionResult::BlockedBy {
+            blocker: Blocker::MagicDoor
+        }
+    ));
+    assert_eq!(r.hero, loc(20, 5, 7));
+    assert!(r.tower.landing(vampire::EXIT).is_none());
+    resume(&mut r);
 }

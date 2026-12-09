@@ -70,8 +70,16 @@ pub(super) fn inside(s: Location) -> bool {
     s.floor == 20 && (3..=7).contains(&s.at.col) && (3..=7).contains(&s.at.row)
 }
 
-pub(super) fn preview(tower: &Tower, stats: &PlayerStats, rules: TurnRules) -> CombatOutcome {
-    resolve_combat(stats, &tower.vampire_enemy, rules)
+/// Encounter doors always require their real transaction. Once trapped, a hero
+/// cannot use a wall to leave the active room and return with less health.
+pub(super) fn blocks_phasing(phase: Phase, from: Location, to: Location) -> bool {
+    matches!(to, DOOR | UPPER) || (phase == Phase::Active && inside(from) && !inside(to))
+}
+
+/// Both admission and checkpoint validation use normal combat, irrespective
+/// of the developer toggles. Only the actual fight can use invulnerability.
+pub(super) fn preview(tower: &Tower, stats: &PlayerStats) -> CombatOutcome {
+    resolve_combat(stats, &tower.vampire_enemy, TurnRules::STANDARD)
 }
 
 pub(super) fn unlock(tower: &mut Tower) {
