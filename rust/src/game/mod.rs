@@ -4,9 +4,9 @@ pub mod floor;
 pub mod stats;
 pub mod tower;
 
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
 
-pub use action::{ActionResult, step_player};
+pub use action::{ActionResult, TurnRules, step_player};
 pub use combat::{CombatOutcome, resolve_combat};
 pub use floor::{
     Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Stair, Tile, TilePos,
@@ -61,12 +61,18 @@ fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<St
     status.0 = format!("Floor {} — find the stairs.", tower.start.floor);
 }
 
+#[derive(SystemParam)]
+struct TurnFeedback<'w> {
+    status: ResMut<'w, StatusMessage>,
+    cleared: MessageWriter<'w, TileCleared>,
+}
+
 fn advance_turn(
     mut intents: MessageReader<MoveIntent>,
     mut tower: ResMut<Tower>,
     mut current: ResMut<CurrentFloor>,
-    mut status: ResMut<StatusMessage>,
-    mut cleared: MessageWriter<TileCleared>,
+    mut feedback: TurnFeedback,
+    #[cfg(feature = "dev-tools")] tools: Option<Res<crate::dev_tools::DevTools>>,
     mut next_state: ResMut<NextState<AppState>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
@@ -81,9 +87,13 @@ fn advance_turn(
         at: *pos,
     };
     let mut next_stats = *stats;
+    #[cfg(feature = "dev-tools")]
+    let rules = tools.map_or(TurnRules::STANDARD, |tools| tools.0);
+    #[cfg(not(feature = "dev-tools"))]
+    let rules = TurnRules::STANDARD;
     for intent in intents.read() {
-        let result = step_player(&mut tower, &mut next_stats, &mut location, intent.0);
-        status.0 = describe(&result);
+        let result = step_player(&mut tower, &mut next_stats, &mut location, intent.0, rules);
+        feedback.status.0 = describe(&result);
         match result {
             ActionResult::OpenedDoor { at, .. }
             | ActionResult::PickedUp { at, .. }
@@ -91,7 +101,7 @@ fn advance_turn(
                 at,
                 outcome: CombatOutcome::PlayerWins { .. },
             } => {
-                cleared.write(TileCleared(at));
+                feedback.cleared.write(TileCleared(at));
             }
             ActionResult::ChangedFloor { .. } => break,
             _ => {}

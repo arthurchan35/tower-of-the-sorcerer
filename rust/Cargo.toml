@@ -3,6 +3,9 @@ name = "tower_of_the_sorcerer"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+dev-tools = []
+
 [dependencies]
 anyhow = "1.0.105"
 # The game uses sprites and a text HUD; it does not need a 3D or audio pipeline.

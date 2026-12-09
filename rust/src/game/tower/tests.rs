@@ -1,5 +1,5 @@
 use super::*;
-use crate::game::{ActionResult, Direction, PlayerStats, step_player};
+use crate::game::{ActionResult, Direction, PlayerStats, TurnRules, step_player};
 use Direction::{Down, Left, Right, Up};
 
 struct Run {
@@ -19,7 +19,11 @@ impl Run {
     }
 
     fn step(&mut self, dir: Direction) -> ActionResult {
-        step_player(&mut self.tower, &mut self.stats, &mut self.hero, dir)
+        self.step_with(dir, TurnRules::STANDARD)
+    }
+
+    fn step_with(&mut self, dir: Direction, rules: TurnRules) -> ActionResult {
+        step_player(&mut self.tower, &mut self.stats, &mut self.hero, dir, rules)
     }
 
     fn walk(&mut self, dir: Direction, count: usize) {
@@ -205,3 +209,6 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
         assert!(Tower::load(links, &map, &stats).is_err());
     }
 }
+
+#[cfg(feature = "dev-tools")]
+mod dev_tools;
