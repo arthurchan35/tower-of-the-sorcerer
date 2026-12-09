@@ -25,7 +25,8 @@ const FOOTHOLD: &str = "tower-f01-f20-v1";
 const CROSS: &str = "tower-f01-f20-v2";
 const MARKET: &str = "tower-f01-f20-v3";
 const VAMPIRE: &str = "tower-f01-f21-v1";
-pub(super) const CONTENT: &str = "tower-f01-f24-v1";
+const LETTERS: &str = "tower-f01-f24-v1";
+pub(super) const CONTENT: &str = "tower-f01-f27-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,7 +177,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 24,
+            CONTENT => 27,
+            LETTERS => 24,
             VAMPIRE => 21,
             MARKET | CROSS | FOOTHOLD => 20,
             SUPPLIES => 18,
@@ -374,12 +376,9 @@ impl Checkpoint {
                 }
                 // A guide can leave only from his authored cell. The upper guides
                 // require the Vampire victory; F18 needs an open approach instead.
-                Some(Tile::Story(StoryBeat::LetterHint)) => {
-                    phase == vampire::Phase::Complete && site == LETTER_GUIDE
-                }
-                Some(Tile::Story(StoryBeat::ArchmageHint)) => {
-                    phase == vampire::Phase::Complete && site == vampire::HINT
-                }
+                Some(Tile::Story(
+                    StoryBeat::LetterHint | StoryBeat::ArchmageHint | StoryBeat::ReadinessHint,
+                )) => phase == vampire::Phase::Complete,
                 Some(Tile::Story(StoryBeat::StoneManHint)) => {
                     site == STONE_MAN_GUIDE
                         && [[3, 10], [0, 8]].into_iter().any(|at| {

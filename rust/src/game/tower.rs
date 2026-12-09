@@ -10,9 +10,7 @@ mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGates;
-use super::story::{
-    BLUE_KEY_MERCHANT, LETTER_GUIDE, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
-};
+use super::story::{BLUE_KEY_MERCHANT, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
 use super::vampire;
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
@@ -231,7 +229,7 @@ fn read_floor(
     let mut occupied = HashSet::new();
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
-        let upper_corridor = (22..=24).contains(&id);
+        let upper_corridor = (22..=27).contains(&id);
         if upper_corridor {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
@@ -258,8 +256,8 @@ fn read_floor(
             floor.set(at, tile);
             continue;
         }
-        // Every encounter and stair on these three source floors was matched
-        // above. Only plain masonry and the player marker may remain.
+        // Special tiles (including the F26 lava moat) were matched above.
+        // A misplaced actor, trigger or reward must not gain a generic effect.
         if upper_corridor {
             ensure!(
                 (m.kind, m.id) == (ResourceKind::Actor, 1)

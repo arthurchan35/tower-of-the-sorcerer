@@ -4,16 +4,17 @@ use super::checkpoints::restore;
 use super::*;
 use crate::game::{
     LetterWall::{Hidden, Revealed},
+    story::LETTER_GUIDE,
     story::StoryBeat::{ArchmageHint, LetterHint},
     tower::checkpoint::Checkpoint,
 };
 use serde_json::{Value, json};
 
-fn save(r: &Run) -> Value {
+pub(super) fn save(r: &Run) -> Value {
     serde_json::to_value(Checkpoint::capture(&r.tower, r.hero, r.stats).unwrap()).unwrap()
 }
 
-fn load(v: Value) -> anyhow::Result<Run> {
+pub(super) fn load(v: Value) -> anyhow::Result<Run> {
     let (tower, hero, stats) = serde_json::from_value::<Checkpoint>(v)?.stage()?;
     Ok(Run { tower, hero, stats })
 }
@@ -43,8 +44,7 @@ fn to_letters() -> Run {
     r
 }
 
-#[test]
-fn all_forty_three_strokes_solidify_in_place_and_survive_reloads() {
+pub(super) fn at_floor24() -> Run {
     let mut r = to_letters();
     let earned = r.stats;
     assert!(matches!(r.step(Right), ActionResult::RevealedWall { at } if at == [1,9].into()));
@@ -72,10 +72,13 @@ fn all_forty_three_strokes_solidify_in_place_and_survive_reloads() {
     r.follow("U9");
     assert_eq!((r.hero, r.stats), (loc(24, 1, 0), earned));
     restore(&mut r);
-    assert!(matches!(
-        r.step(Up),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    r
+}
+
+#[test]
+fn all_forty_three_strokes_solidify_in_place_and_survive_reloads() {
+    let mut r = at_floor24();
+    let earned = r.stats;
     r.follow("R4 U2");
     assert!(matches!(
         r.step(Up),
@@ -126,7 +129,7 @@ fn neither_the_letters_nor_the_old_man_is_a_toll_for_the_stairs() {
     );
 }
 
-fn append(v: &mut Value, site: Location, val: &str) {
+pub(super) fn append(v: &mut Value, site: Location, val: &str) {
     let cells = v["cells"].as_array_mut().unwrap();
     cells.push(json!({"site":site, "value":val}));
     cells.sort_by_key(|c| serde_json::from_value::<Location>(c["site"].clone()).unwrap());
@@ -168,7 +171,7 @@ fn checkpoints_prove_reveal_kind_reachability_and_old_floor_limits() {
         loc(24, 5, 3),
         loc(24, 5, 5),
         loc(24, 5, 10),
-        loc(25, 1, 0),
+        loc(28, 1, 0),
     ] {
         let mut forged = after.clone();
         forged["hero"] = json!(hero);
@@ -207,6 +210,21 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
         (23, [10, 0]),
         (24, [5, 3]),
         (24, [5, 10]),
+        (25, [0, 0]),
+        (25, [1, 1]),
+        (25, [5, 1]),
+        (25, [5, 2]),
+        (25, [5, 5]),
+        (26, [0, 0]),
+        (26, [1, 1]),
+        (26, [5, 1]),
+        (26, [5, 2]),
+        (26, [5, 3]),
+        (26, [5, 4]),
+        (26, [5, 5]),
+        (27, [1, 1]),
+        (27, [10, 0]),
+        (27, [5, 10]),
     ] {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == id).collect();
         rows.reverse(); // source order does not matter
@@ -231,7 +249,7 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
     let i = rows.iter().position(|r| at(r) == [1, 9].into()).unwrap();
     rows[i].point.x += 1.0;
     assert!(read(23, &rows).is_err());
-    for floor in [22, 23, 24] {
+    for floor in 22..=27 {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == floor).collect();
         let i = rows
             .iter()
@@ -259,10 +277,6 @@ fn no_clip_does_not_complete_letters_charge_the_red_gate_or_activate_an_exit() {
     r.step_with(Left, tools);
     r.follow("D4 R10 U5");
     assert_eq!(r.hero, loc(24, 1, 0));
-    assert!(matches!(
-        r.step_with(Up, tools),
-        ActionResult::UnlinkedStair { .. }
-    ));
     r.stats.red_keys = 1;
     let before = r.stats;
     r.follow("R4 U2");

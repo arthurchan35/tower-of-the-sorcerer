@@ -269,4 +269,5 @@ mod red_cache;
 
 mod vampire_chapter;
 
+mod oracle;
 mod upper_corridors;

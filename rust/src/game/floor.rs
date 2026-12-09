@@ -133,6 +133,9 @@ pub enum Blocker {
     DormantBat,
     SealedRedGate,
     DormantPortal,
+    ArchmageTrigger,
+    Archmage,
+    Princess,
 }
 
 /// An invisible wall is already solid. Revealing it draws masonry in the same
@@ -167,7 +170,10 @@ impl Tile {
                 | Blocker::GiantOctopus
                 | Blocker::DormantBat
                 | Blocker::SealedRedGate
-                | Blocker::DormantPortal,
+                | Blocker::DormantPortal
+                | Blocker::ArchmageTrigger
+                | Blocker::Archmage
+                | Blocker::Princess,
             ) => false,
             Self::Wall
             | Self::LetterWall(_)

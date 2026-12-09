@@ -93,7 +93,8 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     // In particular an unrevealed letter looks exactly like empty ground.
     if matches!(
         tile,
-        Tile::LetterWall(LetterWall::Hidden) | Tile::Blocker(Blocker::DormantPortal)
+        Tile::LetterWall(LetterWall::Hidden)
+            | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger)
     ) {
         return;
     }
@@ -231,7 +232,10 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.85, 0.25, 0.25)
         }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
-        Tile::LetterWall(LetterWall::Hidden) | Tile::Blocker(Blocker::DormantPortal) => Color::NONE,
+        Tile::LetterWall(LetterWall::Hidden)
+        | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger) => Color::NONE,
+        Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
+        Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::GiantOctopus) => Color::srgb(0.76, 0.23, 0.49),
@@ -248,9 +252,12 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.46, 0.30, 0.53)
         }
         Tile::Blocker(Blocker::OldMan)
-        | Tile::Story(StoryBeat::StoneManHint | StoryBeat::ArchmageHint | StoryBeat::LetterHint) => {
-            Color::srgb(0.73, 0.64, 0.46)
-        }
+        | Tile::Story(
+            StoryBeat::StoneManHint
+            | StoryBeat::ArchmageHint
+            | StoryBeat::LetterHint
+            | StoryBeat::ReadinessHint,
+        ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip)
