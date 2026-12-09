@@ -16,8 +16,7 @@ fn roster(run: &Run, at: [i32; 2], id: u32) -> bool {
     matches!(tile(run, at), Some(Tile::Enemy(enemy)) if enemy.id == id)
 }
 
-#[test]
-fn unassisted_first_chapter_ends_on_floor_eleven_and_all_rewards_persist() {
+pub(super) fn after_captain() -> Run {
     let mut run = super::red_key::after_red_key_supplies();
     run.follow("R D7 L3 U4 L U3 D3 R D6 L6");
     assert_eq!((run.hero, run.stats.health), (loc(10, 0, 1), 1182));
@@ -99,6 +98,12 @@ fn unassisted_first_chapter_ends_on_floor_eleven_and_all_rewards_persist() {
     assert!(run.confirm(StoryBeat::Captain(Outro)).is_some());
     run.follow("D2");
     assert_eq!(run.hero, loc(11, 5, 1));
+    run
+}
+
+#[test]
+fn unassisted_first_chapter_ends_on_floor_eleven_and_all_rewards_persist() {
+    let mut run = after_captain();
     run.step(Down);
     assert_eq!(run.hero, loc(10, 5, 1));
     assert!(tile(&run, [5, 2]).is_none() && tile(&run, [5, 10]).is_none());
@@ -206,27 +211,6 @@ fn empty_roster_unlocks_immediately_and_inconsistent_relocation_is_atomic() {
     run.confirm(trap).unwrap();
     assert!(is_gate(&run, [5, 4]) && !is_gate(&run, [5, 8]));
     assert!(roster(&run, [5, 10], 8) && tile(&run, [5, 7]).is_none());
-}
-
-#[test]
-fn eleventh_floor_has_its_down_stair_but_not_its_next_chapter() {
-    let mut run = Run::new();
-    assert!(matches!(
-        run.tower.floor(11).get([1, 7].into()),
-        Some(Tile::Blocker(Blocker::MagicDoor))
-    ));
-    run.hero = loc(11, 1, 8);
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SilverShield
-        }
-    ));
-    run.hero = loc(11, 10, 1);
-    assert!(matches!(
-        run.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
 }
 
 #[test]

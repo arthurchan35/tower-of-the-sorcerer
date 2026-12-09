@@ -239,7 +239,7 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
                 &stats,
                 &properties(),
                 PrisonBreak::bundled().unwrap(),
-                GuardGate::bundled().unwrap(),
+                GuardGates::bundled().unwrap(),
             )
             .is_err()
         );
@@ -253,6 +253,7 @@ mod captain;
 mod prison;
 mod red_key;
 mod shield;
+mod silver_shield;
 mod sword;
 
 mod checkpoints;

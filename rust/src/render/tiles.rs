@@ -98,6 +98,16 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         sprite.flip_y = true;
         sprite.color = Color::srgb(0.62, 0.78, 1.0);
     }
+    if matches!(
+        tile,
+        Tile::Item(ItemKind::Shield {
+            kind: Shield::SilverShield,
+            ..
+        })
+    ) {
+        // Use the bundled shield emblem, with a cooler tint for the second tier.
+        sprite.color = Color::srgb(0.70, 0.87, 1.0);
+    }
     let mut entity = commands.spawn((
         sprite,
         Transform::from_translation(tile_to_world(pos)),
@@ -142,12 +152,11 @@ pub fn outfit_player(
 /// plain colored sprite without panicking.
 fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
-        Tile::Wall | Tile::SecretDoor => "wall",
+        Tile::Wall | Tile::SecretDoor | Tile::Blocker(Blocker::ConcealedMerchant) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) => "door_red",
         Tile::Stairs(_) => "stairs_up",
-        Tile::Blocker(Blocker::SilverShield) => "iron_shield",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::MagicDoor) => "door_magic",
         Tile::Blocker(_) | Tile::Story(_) => return None,
@@ -168,10 +177,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
                 kind: Weapon::IronSword,
                 ..
             } => "iron_sword",
-            ItemKind::Shield {
-                kind: Shield::IronShield,
-                ..
-            } => "iron_shield",
+            ItemKind::Shield { .. } => "iron_shield",
             ItemKind::Unimplemented => "pharaoh_scepter",
         },
         Tile::Enemy(e) => match e.id {
@@ -182,6 +188,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             5 => "skeleton",
             6 => "skeleton_soldier",
             8 => "skeleton_captain",
+            11 => "high_mage",
             _ => return None,
         },
     })
@@ -189,7 +196,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
 
 fn fallback_color_sprite(tile: &Tile) -> Sprite {
     let color = match tile {
-        Tile::Wall | Tile::SecretDoor => Color::srgb(0.45, 0.40, 0.42),
+        Tile::Wall | Tile::SecretDoor | Tile::Blocker(Blocker::ConcealedMerchant) => {
+            Color::srgb(0.45, 0.40, 0.42)
+        }
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
         Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
@@ -197,7 +206,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::MagicDoor) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
         Tile::Story(StoryBeat::Ambush | StoryBeat::Captain(_)) => Color::NONE,
-        Tile::Blocker(Blocker::SilverShield) => Color::srgb(0.7, 0.76, 0.82),
         Tile::Blocker(Blocker::Thief) | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell) => {
             Color::srgb(0.46, 0.30, 0.53)
         }

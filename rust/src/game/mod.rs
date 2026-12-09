@@ -207,7 +207,7 @@ fn describe(result: &ActionResult) -> String {
             Blocker::OldMan => "The old man blocks the way.",
             Blocker::Merchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
-            Blocker::SilverShield => "The silver shield is not available yet.",
+            Blocker::ConcealedMerchant => "The wall is solid.",
             Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),

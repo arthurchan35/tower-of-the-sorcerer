@@ -519,6 +519,7 @@
       "ID": 27,
       "Name": "Silver Shield",
       "Info": "+20 Defense",
+      "DefenseBonus": 20,
       "Path": "Items/Item-Equipment-Shield-2",
       "IconPath": "Icons/Item-Equipment-Shield-2"
     },

@@ -9,11 +9,12 @@ use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::game::{GRID_SIZE, PlayerStats, captain::StablePhase};
+use crate::game::{GRID_SIZE, PlayerStats, Shield, captain::StablePhase};
 
 const SCHEMA: u32 = 1;
-// Bump for incompatible authored data or encounter semantics, not for code-only fixes.
-const CONTENT: &str = "tower-f01-f11-v1";
+// Same wire schema; the previous board had an inert F11 guard door and shield.
+const PRE_SHIELD: &str = "tower-f01-f11-v1";
+const CONTENT: &str = "tower-f01-f12-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -142,7 +143,19 @@ impl Checkpoint {
 
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
-        ensure!(self.content == CONTENT, "incompatible tower content");
+        let legacy = match self.content.as_str() {
+            CONTENT => false,
+            PRE_SHIELD => true,
+            _ => bail!("incompatible tower content"),
+        };
+        let highest_floor = self
+            .cells
+            .iter()
+            .fold(self.hero.floor, |highest, d| highest.max(d.site.floor));
+        ensure!(
+            !legacy || (highest_floor <= 11 && self.stats.shield != Some(Shield::SilverShield)),
+            "save contains content unavailable in the previous tower"
+        );
         let baseline = Tower::bundled()?;
         ensure!(
             self.cells.len() <= baseline.floors.len() * (GRID_SIZE * GRID_SIZE) as usize,
@@ -175,14 +188,30 @@ impl Checkpoint {
 
         let mut staged = Tower::bundled()?;
         staged.prison.restore(&mut staged, &empty);
-        staged.red_key_gate.restore(&mut staged.floors, &empty);
+        staged
+            .guard_gates
+            .red_key
+            .restore(&mut staged.floors, &empty);
+        if !legacy {
+            staged
+                .guard_gates
+                .silver_shield
+                .restore(&mut staged.floors, &empty);
+        }
         staged
             .captain
-            .restore(&mut staged.floors, self.captain, &empty, self.hero)?;
+            .restore(&mut staged.floors, self.captain, &empty, highest_floor)?;
 
         // Projection produces the maximal board for the requested story phase.
         // A cell must match exactly, or be an ordinary consumed pickup, door or
         // defeated enemy. Even a valid enemy ID cannot be moved to another cell.
+        let shield_door = staged.guard_gates.silver_shield.door();
+        let shield_reachable = !legacy
+            && staged
+                .floor(shield_door.floor)
+                .get(shield_door.at)
+                .is_none();
+        let mut silver_collected = false;
         for site in board_cells(&baseline) {
             let expected = staged.floor(site.floor).get(site.at);
             let matches = match changes.get(&site) {
@@ -194,6 +223,13 @@ impl Checkpoint {
             }
             let removable = match expected {
                 Some(Tile::Enemy(e)) => staged.captain.contact(site, e.id).is_none(),
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: Shield::SilverShield,
+                    ..
+                })) => {
+                    silver_collected = true;
+                    shield_reachable
+                }
                 Some(Tile::Item(_) | Tile::Door(_) | Tile::SecretDoor) => true,
                 _ => false,
             };
@@ -202,7 +238,19 @@ impl Checkpoint {
             }
             staged.clear(site);
         }
+        ensure!(
+            self.stats.shield != Some(Shield::SilverShield) || silver_collected,
+            "equipped silver shield has not been collected"
+        );
+        // Validate the old board first: neither a cleared door nor a hero standing
+        // on it was legal in that revision, even with both High Mages defeated.
         self.validate_hero(&staged)?;
+        if legacy {
+            staged
+                .guard_gates
+                .silver_shield
+                .restore(&mut staged.floors, &empty);
+        }
         Ok((staged, self.hero, self.stats))
     }
 }

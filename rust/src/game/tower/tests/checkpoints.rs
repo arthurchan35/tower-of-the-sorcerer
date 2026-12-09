@@ -7,7 +7,7 @@ fn bytes(run: &Run) -> Vec<u8> {
     serde_json::to_vec(&save).unwrap()
 }
 
-fn restore(run: &mut Run) {
+pub(super) fn restore(run: &mut Run) {
     let before = bytes(run);
     let save: Checkpoint = serde_json::from_slice(&before).unwrap();
     let (tower, hero, stats) = save.stage().unwrap();

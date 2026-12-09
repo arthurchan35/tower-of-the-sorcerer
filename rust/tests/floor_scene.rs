@@ -256,7 +256,7 @@ fn opening_the_disguised_passage_updates_one_sprite_and_the_sword_updates_the_hu
 }
 
 #[test]
-fn picking_up_the_shield_displays_both_slots_and_removes_only_the_pickup() {
+fn shield_upgrades_refresh_the_gear_label_and_remove_only_the_pickup() {
     use tower_of_the_sorcerer::game::{PlayerStats, Shield, Weapon};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
@@ -297,6 +297,31 @@ fn picking_up_the_shield_displays_both_slots_and_removes_only_the_pickup() {
     assert_eq!((p.attack, p.defense), (20, 20));
     let text = app.world().get::<Text>(gear).unwrap();
     assert!(text.contains("Iron Sword") && text.contains("Iron Shield"));
+
+    // Isolate HUD/render reconciliation; the core route test actually unlocks the room.
+    app.world_mut().insert_resource(CurrentFloor(11));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(1, 8));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    let mage = before[&TilePos::new(0, 6)];
+    assert!(app.world().get::<SpriteAnimation>(mage).is_some());
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
+    app.update();
+    let after = tile_entities(app.world_mut());
+    assert!(!after.contains_key(&TilePos::new(1, 9)));
+    assert_eq!(after.len() + 1, before.len());
+    assert!(
+        after
+            .iter()
+            .all(|(at, entity)| before.get(at) == Some(entity))
+    );
+    let p = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((p.shield, p.defense), (Some(Shield::SilverShield), 40));
+    assert_eq!(
+        app.world().get::<Text>(gear).unwrap().as_str(),
+        "Iron Sword  /  Silver Shield"
+    );
 }
 
 #[test]

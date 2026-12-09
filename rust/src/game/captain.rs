@@ -333,11 +333,11 @@ impl CaptainChapter {
         floors: &mut HashMap<i32, Floor>,
         tag: StablePhase,
         empty: &impl Fn(Location) -> bool,
-        hero: Location,
+        highest_saved_floor: i32,
     ) -> Result<()> {
         let a = &self.arena;
         ensure!(
-            hero.floor != a.landing.floor || tag == StablePhase::Complete,
+            highest_saved_floor < a.landing.floor || tag == StablePhase::Complete,
             "captain exit is not open"
         );
         if tag == StablePhase::Dormant {

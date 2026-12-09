@@ -19,12 +19,14 @@ impl Weapon {
 #[serde(rename_all = "snake_case")]
 pub enum Shield {
     IronShield,
+    SilverShield,
 }
 
 impl Shield {
     pub fn name(self) -> &'static str {
         match self {
             Self::IronShield => "Iron Shield",
+            Self::SilverShield => "Silver Shield",
         }
     }
 }
