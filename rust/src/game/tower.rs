@@ -9,8 +9,11 @@ mod foothold;
 mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
-use super::guard_gate::GuardGates;
-use super::story::{BLUE_KEY_MERCHANT, PrisonBreak, STONE_MAN_GUIDE, StoryBeat, ThiefPassage};
+use super::guard_gate::{GuardGates, SLIME_SEAL};
+use super::story::{
+    BLUE_KEY_MERCHANT, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak, STONE_MAN_GUIDE, StoryBeat,
+    ThiefPassage,
+};
 use super::vampire;
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
@@ -202,7 +205,32 @@ impl Tower {
         self.captain.confirm(&mut self.floors, hero, beat)
     }
 
+    pub(super) fn all_letters_revealed(&self) -> bool {
+        foothold::all_letters_revealed(self.floor(23))
+    }
+
+    fn letter_passage_closed(&self) -> bool {
+        self.floor(LETTER_PASSAGE.thief.floor)
+            .get(LETTER_PASSAGE.thief.at)
+            .is_some()
+    }
+
+    /// F7 must not enter a story-gated room sideways through its enclosing masonry.
+    /// Ordinary walls elsewhere retain their normal developer behavior.
+    pub(super) fn blocks_upper_phasing(&self, site: Location) -> bool {
+        (site.floor == LETTER_EXIT.floor
+            && site.at.row < LETTER_PASSAGE.thief.at.row
+            && (3..=7).contains(&site.at.col)
+            && self.letter_passage_closed())
+            || (site.floor == SLIME_SEAL.floor
+                && site.at.row == SLIME_SEAL.at.row
+                && self.floor(site.floor).get(SLIME_SEAL.at).is_some())
+    }
+
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {
+        if stair == LETTER_EXIT && self.letter_passage_closed() {
+            return None;
+        }
         if (stair == vampire::EXIT || stair.floor >= vampire::RETURN.floor)
             && self.vampire != vampire::Phase::Complete
         {
@@ -229,7 +257,7 @@ fn read_floor(
     let mut occupied = HashSet::new();
     let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
-        let upper_corridor = (22..=27).contains(&id);
+        let upper_corridor = (22..=30).contains(&id);
         if upper_corridor {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
@@ -261,7 +289,11 @@ fn read_floor(
         if upper_corridor {
             ensure!(
                 (m.kind, m.id) == (ResourceKind::Actor, 1)
-                    || (id != 23 && (m.kind, m.id) == (ResourceKind::Environment, 6)),
+                    || (id != 23 && (m.kind, m.id) == (ResourceKind::Environment, 6))
+                    || (id == 30
+                        && m.kind == ResourceKind::Enemy
+                        && at.row == 6
+                        && matches!(at.col, 2..=4 | 6..=8)),
                 "unexpected corridor placement at {at:?}"
             );
         }

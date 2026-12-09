@@ -28,6 +28,19 @@ pub(super) const READINESS_GUIDE: Location = Location {
     at: TilePos { col: 5, row: 10 },
 };
 
+// Both the ordinary board and a restored checkpoint use these same two cells.
+pub(super) const LETTER_PASSAGE: ThiefPassage = ThiefPassage {
+    thief: Location {
+        floor: 29,
+        at: TilePos { col: 5, row: 9 },
+    },
+    wall: TilePos { col: 5, row: 8 },
+};
+pub(super) const LETTER_EXIT: Location = Location {
+    floor: 29,
+    at: TilePos { col: 5, row: 0 },
+};
+
 const BLUE_KEY_PRICE: i32 = 200;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -42,6 +55,8 @@ pub enum StoryBeat {
     ArchmageHint,
     LetterHint,
     ReadinessHint,
+    FindLetters,
+    LetterPassage,
     FireJarOffer,
     BlueKeyOffer,
     BlueKeyTip,
@@ -72,6 +87,14 @@ impl StoryBeat {
                 "VAMPIRE\nYou have broken my hold on these halls. Take the stairs, then. See what waits above."
             }
             Self::LetterHint => "OLD MAN\nThere is a secret on this floor. I wonder what it means.",
+            Self::FindLetters => {
+                "THIEF
+There's writing hidden in the walls of floor 23. Find every stroke, then come back."
+            }
+            Self::LetterPassage => {
+                "THIEF
+You found the whole message! I can loosen this wall. The stairs are below us."
+            }
             Self::ReadinessHint => {
                 "OLD MAN\nA traveler who reaches this floor with 1500 HP, 80 attack, 98 defense, one blue key and five yellow keys is well prepared for the climb."
             }
@@ -109,6 +132,10 @@ impl StoryBeat {
             Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
             Self::VampireVictory => "The gates open. The Vampire leaves twelve treasures.",
             Self::LetterHint => "The old man leaves the mystery to you.",
+            Self::FindLetters => {
+                "The thief waits for you to finish revealing the walls on floor 23."
+            }
+            Self::LetterPassage => "The thief opens the wall and leaves. The stairs are clear.",
             Self::ReadinessHint => "The old man leaves you to choose your own path.",
             Self::ArchmageHint => "The old man leaves. The path back remains open.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
@@ -210,6 +237,8 @@ impl PrisonBreak {
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
+            | StoryBeat::FindLetters
+            | StoryBeat::LetterPassage
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
             | StoryBeat::FireJarOffer
@@ -265,6 +294,7 @@ pub(super) fn confirm(
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::UpperPassage => tower.passage.thief,
+        StoryBeat::FindLetters | StoryBeat::LetterPassage => LETTER_PASSAGE.thief,
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
         StoryBeat::Ambush => script.ambush,
         StoryBeat::Tunnel => thief,
@@ -275,11 +305,29 @@ pub(super) fn confirm(
     } else {
         (hero.at.col - site.at.col).abs() + (hero.at.row - site.at.row).abs() == 1
     };
+    let actor = if beat == StoryBeat::FindLetters {
+        StoryBeat::LetterPassage
+    } else {
+        beat
+    };
     if hero.floor != site.floor
         || !in_range
-        || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == beat)
+        || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == actor)
     {
         return None;
+    }
+    if matches!(beat, StoryBeat::LetterPassage | StoryBeat::FindLetters) {
+        // Recheck the live board on confirmation, not just when showing the hint.
+        if tower.floor(hero.floor).get(hero.at).is_some()
+            || tower.all_letters_revealed() != (beat == StoryBeat::LetterPassage)
+        {
+            return None;
+        }
+        return if beat == StoryBeat::LetterPassage {
+            LETTER_PASSAGE.open(tower, beat).map(done)
+        } else {
+            Some(done(vec![]))
+        };
     }
     if beat == StoryBeat::FireJarOffer {
         return Some(Confirmation {
@@ -312,7 +360,7 @@ pub(super) fn confirm(
         return Some(done(vec![site]));
     }
     if beat == StoryBeat::UpperPassage {
-        return tower.passage.open(tower).map(done);
+        return tower.passage.open(tower, beat).map(done);
     }
     if beat == StoryBeat::Ambush {
         stats.health = script.weakened.health;
@@ -346,8 +394,8 @@ impl ThiefPassage {
         }
     }
 
-    fn closed(self, floor: &Floor) -> bool {
-        floor.get(self.thief.at) == Some(&Tile::Story(StoryBeat::UpperPassage))
+    fn closed(self, floor: &Floor, beat: StoryBeat) -> bool {
+        floor.get(self.thief.at) == Some(&Tile::Story(beat))
             && floor.get(self.wall) == Some(&Tile::Wall)
     }
 
@@ -356,14 +404,15 @@ impl ThiefPassage {
             .get(&self.thief.floor)
             .context("missing floor for thief passage")?;
         ensure!(
-            self.wall == self.thief.at.step(super::Direction::Left) && self.closed(floor),
+            self.wall == self.thief.at.step(super::Direction::Left)
+                && self.closed(floor, StoryBeat::UpperPassage),
             "invalid thief passage"
         );
         Ok(())
     }
 
-    fn open(self, tower: &mut Tower) -> Option<Vec<Location>> {
-        if !self.closed(tower.floor(self.thief.floor)) {
+    fn open(self, tower: &mut Tower, beat: StoryBeat) -> Option<Vec<Location>> {
+        if !self.closed(tower.floor(self.thief.floor), beat) {
             return None;
         }
         let cells = [self.thief, self.wall()];
@@ -376,12 +425,13 @@ impl ThiefPassage {
     pub(super) fn restore(
         self,
         tower: &mut Tower,
+        beat: StoryBeat,
         empty: &impl Fn(Location) -> bool,
     ) -> Result<()> {
         let spoken = empty(self.thief);
         ensure!(spoken == empty(self.wall()), "incomplete thief passage");
         if spoken {
-            self.open(tower).context("invalid thief passage")?;
+            self.open(tower, beat).context("invalid thief passage")?;
         }
         Ok(())
     }

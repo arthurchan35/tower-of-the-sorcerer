@@ -7,6 +7,11 @@ use serde::Deserialize;
 
 use super::{Blocker, Floor, ItemKind, Location, Tile, TilePos};
 
+pub(super) const SLIME_SEAL: Location = Location {
+    floor: 30,
+    at: TilePos { col: 5, row: 7 },
+};
+
 #[derive(Deserialize)]
 pub(super) struct GuardGates {
     red_key: GuardGate,
@@ -15,6 +20,7 @@ pub(super) struct GuardGates {
     // Each wing lists its entrance gate first, then the treasury gate.
     pub(super) silver_sword: [GuardGate; 2],
     east_vault: [GuardGate; 2],
+    pub(super) slime_gate: GuardGate,
 }
 
 impl GuardGates {
@@ -23,6 +29,7 @@ impl GuardGates {
             &mut self.red_key,
             &mut self.silver_shield,
             &mut self.red_cache,
+            &mut self.slime_gate,
         ]
         .into_iter()
         .chain(&mut self.silver_sword)
@@ -32,10 +39,15 @@ impl GuardGates {
     pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {
         let mut doors = HashSet::new();
         let mut guards = HashSet::new();
-        for gate in [&self.red_key, &self.silver_shield, &self.red_cache]
-            .into_iter()
-            .chain(&self.silver_sword)
-            .chain(&self.east_vault)
+        for gate in [
+            &self.red_key,
+            &self.silver_shield,
+            &self.red_cache,
+            &self.slime_gate,
+        ]
+        .into_iter()
+        .chain(&self.silver_sword)
+        .chain(&self.east_vault)
         {
             gate.validate(floors)?;
             ensure!(
@@ -43,14 +55,27 @@ impl GuardGates {
                 "two guard gates credited to {:?}",
                 gate.door
             );
-            for &at in &gate.guards {
+            for guard in &gate.guards {
                 let site = Location {
                     floor: gate.door.floor,
-                    at,
+                    at: guard.at,
                 };
                 ensure!(guards.insert(site), "guard is credited twice at {site:?}");
             }
         }
+        // The slime formation occupies this entire row's six enemy cells. Unlike the
+        // two-guard rooms, a missing member must not silently make the seal cheaper.
+        let door = self.slime_gate.door;
+        ensure!(
+            door == SLIME_SEAL
+                && self.slime_gate.guards.len() == 6
+                && floors[&door.floor]
+                    .iter()
+                    .filter(|(_, t)| matches!(t, Tile::Enemy(_)))
+                    .count()
+                    == 6,
+            "wrong slime formation"
+        );
         Ok(())
     }
 
@@ -60,9 +85,9 @@ impl GuardGates {
         for [entrance, upper] in [&self.silver_sword, &self.east_vault] {
             ensure!(
                 empty(entrance.door)
-                    || !upper.guards.iter().any(|&at| empty(Location {
+                    || !upper.guards.iter().any(|guard| empty(Location {
                         floor: upper.door.floor,
-                        at
+                        at: guard.at
                     })),
                 "defeated guard behind sealed entrance at {:?}",
                 entrance.door
@@ -88,13 +113,18 @@ enum GateEffect {
 }
 
 #[derive(Deserialize)]
+struct Guard {
+    at: TilePos,
+    enemy_id: u32,
+}
+
+#[derive(Deserialize)]
 pub(super) struct GuardGate {
     #[serde(default)]
     effect: GateEffect,
     door: Location,
-    enemy_id: u32,
     // Starts with the authored roster; the live list contains uncredited guards.
-    guards: Vec<TilePos>,
+    guards: Vec<Guard>,
 }
 
 impl GuardGate {
@@ -103,9 +133,12 @@ impl GuardGate {
     }
 
     pub(super) fn any_defeated(&self, empty: &impl Fn(Location) -> bool) -> bool {
-        self.guards
-            .iter()
-            .any(|&at| empty(Location { at, ..self.door }))
+        self.guards.iter().any(|guard| {
+            empty(Location {
+                at: guard.at,
+                ..self.door
+            })
+        })
     }
 
     pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {
@@ -123,12 +156,12 @@ impl GuardGate {
         );
         let mut unique = HashSet::new();
         ensure!(!self.guards.is_empty(), "guard gate has no guards");
-        for &at in &self.guards {
+        for &Guard { at, enemy_id } in &self.guards {
             ensure!(unique.insert(at), "duplicate guard at {at:?}");
             ensure!(
-                matches!(floor.get(at), Some(Tile::Enemy(enemy)) if enemy.id == self.enemy_id),
+                matches!(floor.get(at), Some(Tile::Enemy(enemy)) if enemy.id == enemy_id),
                 "expected guard {} at {at:?} on floor {}",
-                self.enemy_id,
+                enemy_id,
                 self.door.floor
             );
         }
@@ -141,10 +174,10 @@ impl GuardGate {
         floors: &mut HashMap<i32, Floor>,
         empty: &impl Fn(Location) -> bool,
     ) {
-        self.guards.retain(|&at| {
+        self.guards.retain(|guard| {
             !empty(Location {
                 floor: self.door.floor,
-                at,
+                at: guard.at,
             })
         });
         if self.guards.is_empty() {
@@ -170,10 +203,13 @@ impl GuardGate {
         site: Location,
         enemy_id: u32,
     ) -> Option<Location> {
-        if site.floor != self.door.floor || enemy_id != self.enemy_id {
+        if site.floor != self.door.floor {
             return None;
         }
-        let i = self.guards.iter().position(|&at| at == site.at)?;
+        let i = self
+            .guards
+            .iter()
+            .position(|g| g.at == site.at && g.enemy_id == enemy_id)?;
         self.guards.swap_remove(i);
         if self.guards.is_empty() {
             self.open(floors);

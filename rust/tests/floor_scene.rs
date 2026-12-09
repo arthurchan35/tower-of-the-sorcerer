@@ -655,3 +655,6 @@ fn a_letter_has_no_sprite_until_contact_then_keeps_the_ordinary_wall_art() {
     assert_eq!(tile_entities(app.world_mut()), after);
     assert_eq!(app.world().get::<TilePos>(hero), Some(&landing));
 }
+
+#[path = "floor_scene/slime_gate.rs"]
+mod slime_gate;

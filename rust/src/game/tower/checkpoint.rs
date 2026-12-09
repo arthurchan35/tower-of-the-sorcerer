@@ -26,7 +26,8 @@ const CROSS: &str = "tower-f01-f20-v2";
 const MARKET: &str = "tower-f01-f20-v3";
 const VAMPIRE: &str = "tower-f01-f21-v1";
 const LETTERS: &str = "tower-f01-f24-v1";
-pub(super) const CONTENT: &str = "tower-f01-f27-v1";
+const ORACLE: &str = "tower-f01-f27-v1";
+pub(super) const CONTENT: &str = "tower-f01-f30-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -177,7 +178,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 27,
+            CONTENT => 30,
+            ORACLE => 27,
             LETTERS => 24,
             VAMPIRE => 21,
             MARKET | CROSS | FOOTHOLD => 20,
@@ -241,7 +243,10 @@ impl Checkpoint {
 
         let mut staged = Tower::bundled()?;
         staged.prison.restore(&mut staged, &empty);
-        staged.passage.restore(&mut staged, &empty)?;
+        staged
+            .passage
+            .restore(&mut staged, StoryBeat::UpperPassage, &empty)?;
+        LETTER_PASSAGE.restore(&mut staged, StoryBeat::LetterPassage, &empty)?;
         let shield_door = staged.guard_gates.silver_shield.door();
         staged.guard_gates.validate_wings(&empty)?;
         let red_cache = staged.guard_gates.red_cache.door();
@@ -396,6 +401,10 @@ impl Checkpoint {
             }
             staged.clear(site);
         }
+        ensure!(
+            staged.letter_passage_closed() || staged.all_letters_revealed(),
+            "the thief opened the passage before all the wall letters were revealed"
+        );
         ensure!(
             self.stats.shield != Some(Shield::SilverShield) || shield_collected,
             "equipped silver shield has not been collected"

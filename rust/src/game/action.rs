@@ -97,7 +97,9 @@ pub fn step_player(
     }
 
     // Phasing treats a solid tile as open ground for this step only.
-    let can_phase = rules.no_clip && !vampire::blocks_phasing(tower.vampire, *player, site);
+    let can_phase = rules.no_clip
+        && !vampire::blocks_phasing(tower.vampire, *player, site)
+        && !tower.blocks_upper_phasing(site);
     let tile = tower
         .floor(player.floor)
         .get(to)
@@ -122,6 +124,9 @@ pub fn step_player(
                 beat: StoryBeat::VampireIntro,
                 changes: vampire::summon(tower),
             }
+        }
+        Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
+            ActionResult::Dialogue(StoryBeat::FindLetters)
         }
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {

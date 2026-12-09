@@ -89,6 +89,20 @@
       ],
       "fps": 2.0
     },
+    "great_slime": {
+      "sheet": "Monster01-01.png",
+      "frames": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "fps": 2.0
+    },
     "small_bat": {
       "sheet": "Monster03-01.png",
       "frames": [

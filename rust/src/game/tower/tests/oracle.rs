@@ -58,12 +58,13 @@ fn outer_stairs_work_in_both_directions_oracle_is_optional_costless_and_once_onl
     }
     r.step(Up);
     assert_eq!(r.hero, loc(27, 1, 0));
-    // The unlinked F28 stair is reachable without a conversation or any keys.
+    // F28 is reachable without a conversation or any keys; take its eastern stair back.
     r.follow("R8");
     assert!(matches!(
         r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        ActionResult::ChangedFloor { to } if to == loc(28, 9, 0)
     ));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(27, 9, 0)));
     r.follow("L4 U9");
     assert_eq!(r.hero, loc(27, 5, 9));
     let before = save(&r);
@@ -85,7 +86,8 @@ fn outer_stairs_work_in_both_directions_oracle_is_optional_costless_and_once_onl
     );
 
     r.follow("D10 R4");
-    assert!(matches!(r.step(Right), ActionResult::UnlinkedStair { .. }));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(28,9,0)));
+    r.step(Right);
     r.follow("L8");
     for (floor, descent) in [(26, Up), (25, Left), (24, Up)] {
         assert!(
@@ -139,7 +141,7 @@ fn older_revisions_cannot_claim_new_floors_and_sealed_rooms_cannot_be_forged() {
         append(&mut forged, loc(25, x, 3), "red_key");
         assert!(load(forged).is_err(), "invented a future Archmage prize");
     }
-    for site in [loc(25, 4, 5), loc(26, 5, 4), READINESS_GUIDE, loc(28, 1, 0)] {
+    for site in [loc(25, 4, 5), loc(26, 5, 4), READINESS_GUIDE, loc(31, 1, 0)] {
         let mut forged = baseline.clone();
         forged["hero"] = json!(site);
         assert!(
@@ -201,9 +203,9 @@ fn check_dormant_contacts(rules: TurnRules) {
     r.hero = loc(27, 9, 0);
     assert!(matches!(
         r.step_with(Right, rules),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        ActionResult::ChangedFloor { to } if to == loc(28,9,0)
     ));
-    assert_eq!((r.hero, r.stats), (loc(27, 9, 0), stats));
+    assert_eq!((r.hero, r.stats), (loc(28, 9, 0), stats));
 }
 
 #[test]
