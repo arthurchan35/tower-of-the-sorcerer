@@ -8,6 +8,20 @@ use serde::Deserialize;
 use super::{Blocker, Floor, Location, Tile, TilePos};
 
 #[derive(Deserialize)]
+pub(super) struct GuardGates {
+    pub(super) red_key: GuardGate,
+    pub(super) silver_shield: GuardGate,
+}
+
+impl GuardGates {
+    pub(super) fn bundled() -> Result<Self> {
+        Ok(serde_json::from_str(include_str!(
+            "../../assets/data/guard_gates.json"
+        ))?)
+    }
+}
+
+#[derive(Deserialize)]
 pub(super) struct GuardGate {
     door: Location,
     enemy_id: u32,
@@ -16,10 +30,8 @@ pub(super) struct GuardGate {
 }
 
 impl GuardGate {
-    pub(super) fn bundled() -> Result<Self> {
-        Ok(serde_json::from_str(include_str!(
-            "../../assets/data/red_key_gate.json"
-        ))?)
+    pub(super) fn door(&self) -> Location {
+        self.door
     }
 
     pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {

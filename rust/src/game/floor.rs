@@ -124,7 +124,7 @@ pub enum Blocker {
     Merchant,
     Shop,
     Notepad,
-    SilverShield,
+    ConcealedMerchant,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

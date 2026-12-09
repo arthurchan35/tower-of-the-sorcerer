@@ -30,13 +30,16 @@ fn manual_load_restores_door_on_same_floor_or_across_a_restart_and_keeps_the_sce
     {
         assert_eq!(app.world().resource::<StatusMessage>().0, "Game saved.");
         let json = |s: &[u8]| serde_json::from_slice::<serde_json::Value>(s).unwrap();
-        assert_eq!(json(&fs::read(&slot.0).unwrap()), json(manual::V1));
+        let mut expected = json(manual::V1);
+        expected["content"] = "tower-f01-f12-v1".into();
+        assert_eq!(json(&fs::read(&slot.0).unwrap()), expected);
     }
     #[cfg(feature = "dev-tools")]
     {
         assert!(!slot.0.exists());
-        fs::write(&slot.0, manual::V1).unwrap();
     }
+    // Test upgrading the actual previous revision through the bound F9 input.
+    fs::write(&slot.0, manual::V1).unwrap();
 
     let hero = singleton::<With<Player>>(app.world_mut());
     let fixed = |w: &mut World| {
@@ -58,6 +61,11 @@ fn manual_load_restores_door_on_same_floor_or_across_a_restart_and_keeps_the_sce
     app.world_mut()
         .write_message(TileChanged(Location { floor: 1, at: door }));
     press(&mut app, F9);
+    assert_eq!(
+        fs::read(&slot.0).unwrap(),
+        manual::V1,
+        "loading must not rewrite the slot"
+    );
     let loaded = tile_entities(app.world_mut());
     assert!(loaded.contains_key(&door));
     assert!(!loaded.contains_key(&[4, 1].into()));

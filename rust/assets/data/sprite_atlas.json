@@ -117,6 +117,11 @@
       ],
       "fps": 2.0
     },
+    "high_mage": {
+      "sheet": "Monster06-01.png",
+      "frames": [[0, 1], [1, 1]],
+      "fps": 2.0
+    },
     "skeleton": {
       "sheet": "Monster02-01.png",
       "frames": [

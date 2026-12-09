@@ -1,5 +1,5 @@
 use super::*;
-use crate::game::CombatOutcome;
+use crate::game::{CombatOutcome, guard_gate::GuardGate};
 
 fn gate_present(run: &Run) -> bool {
     matches!(

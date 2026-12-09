@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub(super) mod checkpoint;
 
 use super::captain::{CaptainBeat, CaptainChapter};
-use super::guard_gate::GuardGate;
+use super::guard_gate::GuardGates;
 use super::story::{PrisonBreak, StoryBeat};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
@@ -43,7 +43,7 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
-    red_key_gate: GuardGate,
+    guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
@@ -61,7 +61,7 @@ impl Tower {
             &stats,
             &properties,
             PrisonBreak::bundled()?,
-            GuardGate::bundled()?,
+            GuardGates::bundled()?,
         )
     }
 
@@ -71,7 +71,7 @@ impl Tower {
         stats: &HashMap<u32, EnemyStats>,
         properties: &PropertyTable,
         prison: PrisonBreak,
-        red_key_gate: GuardGate,
+        guard_gates: GuardGates,
     ) -> Result<Self> {
         let captain = CaptainChapter::bundled()?;
         let mut starts = HashMap::new();
@@ -127,12 +127,13 @@ impl Tower {
             );
         }
         prison.validate(&floors)?;
-        red_key_gate.validate(&floors)?;
+        guard_gates.red_key.validate(&floors)?;
+        guard_gates.silver_shield.validate(&floors)?;
         captain.validate(&floors)?;
         Ok(Self {
             start,
             prison,
-            red_key_gate,
+            guard_gates,
             captain,
             floors,
             links,
@@ -164,10 +165,13 @@ impl Tower {
     ) -> (Option<Location>, Option<StoryBeat>) {
         self.clear(site);
         let (captain_door, dialogue) = self.captain.record_victory(site, enemy_id);
-        let door = self
-            .red_key_gate
-            .record_victory(site, enemy_id)
-            .or(captain_door);
+        let door = [
+            &mut self.guard_gates.red_key,
+            &mut self.guard_gates.silver_shield,
+        ]
+        .into_iter()
+        .find_map(|gate| gate.record_victory(site, enemy_id))
+        .or(captain_door);
         if let Some(door) = door {
             self.clear(door);
         }
@@ -201,8 +205,25 @@ fn read_floor(
     let mut floor = Floor::default();
     let mut start = None;
     let mut occupied = HashSet::new();
+    // F12's northeast corner has two authored records, unlike ordinary secret
+    // doors. Until its encounter is implemented it remains a single solid wall.
+    let merchant_corner = TilePos::new(10, 10);
+    let (mut wall_seen, mut merchant_seen) = (false, false);
     for m in placements.iter().filter(|m| m.level == id) {
         let at = TilePos::from_origin_centered(m.point.x, m.point.y);
+        if id == 12 && at == merchant_corner {
+            let seen = match (m.kind, m.id) {
+                (ResourceKind::Environment, 12) => &mut wall_seen,
+                (ResourceKind::Actor, 10) => &mut merchant_seen,
+                _ => bail!("unexpected placement on concealed merchant at {at:?}"),
+            };
+            ensure!(
+                !*seen && (m.point.x, m.point.y) == (5.0, 5.0),
+                "invalid concealed merchant placement"
+            );
+            *seen = true;
+            continue;
+        }
         ensure!(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
@@ -214,8 +235,8 @@ fn read_floor(
             }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
             (ResourceKind::Actor, 3..=5 | 32) => Tile::Blocker(Blocker::OldMan),
-            (ResourceKind::Actor, 15) => Tile::Blocker(Blocker::Shop),
-            (ResourceKind::Actor, 7 | 8 | 33) => Tile::Blocker(Blocker::Merchant),
+            (ResourceKind::Actor, 15 | 16) => Tile::Blocker(Blocker::Shop),
+            (ResourceKind::Actor, 7..=9 | 33) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
             (ResourceKind::Environment, 3) => Tile::Door(DoorColor::Red),
@@ -240,7 +261,6 @@ fn read_floor(
             (ResourceKind::Item, 8) => Tile::Item(ItemKind::BLUE_GEM),
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
-            (ResourceKind::Item, 27) => Tile::Blocker(Blocker::SilverShield),
             (ResourceKind::Item, 24) => Tile::Item(ItemKind::Weapon {
                 kind: super::Weapon::IronSword,
                 attack_bonus: properties
@@ -249,13 +269,17 @@ fn read_floor(
                     .filter(|&bonus| bonus > 0)
                     .context("missing or invalid iron sword AttackBonus")?,
             }),
-            (ResourceKind::Item, 25) => Tile::Item(ItemKind::Shield {
-                kind: super::Shield::IronShield,
+            (ResourceKind::Item, id @ (25 | 27)) => Tile::Item(ItemKind::Shield {
+                kind: if id == 25 {
+                    super::Shield::IronShield
+                } else {
+                    super::Shield::SilverShield
+                },
                 defense_bonus: properties
                     .get(&(m.kind, m.id))
                     .and_then(|p| p.defense_bonus)
                     .filter(|&bonus| bonus > 0)
-                    .context("missing or invalid iron shield DefenseBonus")?,
+                    .with_context(|| format!("missing or invalid DefenseBonus for shield {id}"))?,
             }),
             (ResourceKind::Enemy, id) => Tile::Enemy(EnemyTile {
                 id,
@@ -266,6 +290,13 @@ fn read_floor(
             (kind, id) => bail!("unhandled {kind:?} {id} at {at:?}"),
         };
         floor.set(at, tile);
+    }
+    if id == 12 {
+        ensure!(
+            wall_seen && merchant_seen,
+            "incomplete concealed merchant placement"
+        );
+        floor.set(merchant_corner, Tile::Blocker(Blocker::ConcealedMerchant));
     }
     Ok((floor, start.context("missing player marker")?))
 }
