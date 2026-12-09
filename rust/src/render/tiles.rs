@@ -165,12 +165,13 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
-        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::VampireSeal) => "door_red",
+        Tile::Door(DoorColor::Red) => "door_red",
         Tile::Stairs(_) => "stairs_up",
         Tile::Lava => return None,
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::MagicDoor) => "door_magic",
+        Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
             ItemKind::Cross => "cross",
@@ -198,7 +199,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             5 => "skeleton",
             6 => "skeleton_soldier",
             8 => "skeleton_captain",
+            10 => "great_bat",
             11 => "high_mage",
+            16 => "vampire",
             _ => return None,
         },
     })
@@ -214,21 +217,25 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         ) => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
-        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::VampireSeal) => {
-            Color::srgb(0.85, 0.25, 0.25)
-        }
+        Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::GiantOctopus) => Color::srgb(0.76, 0.23, 0.49),
         Tile::Blocker(Blocker::MagicDoor) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
-        Tile::Story(StoryBeat::Ambush | StoryBeat::Captain(_)) => Color::NONE,
+        Tile::Story(
+            StoryBeat::Ambush
+            | StoryBeat::VampireIntro
+            | StoryBeat::VampireVictory
+            | StoryBeat::Captain(_),
+        ) => Color::NONE,
         Tile::Blocker(Blocker::Thief)
         | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell | StoryBeat::UpperPassage) => {
             Color::srgb(0.46, 0.30, 0.53)
         }
-        Tile::Blocker(Blocker::OldMan) | Tile::Story(StoryBeat::StoneManHint) => {
+        Tile::Blocker(Blocker::OldMan)
+        | Tile::Story(StoryBeat::StoneManHint | StoryBeat::ArchmageHint) => {
             Color::srgb(0.73, 0.64, 0.46)
         }
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
@@ -236,7 +243,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip)
         | Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
-        Tile::Blocker(Blocker::VampireTrigger) => Color::NONE,
+
         Tile::Enemy(_) | Tile::Blocker(Blocker::DormantBat) => Color::srgb(0.50, 0.55, 0.45),
     };
     Sprite {

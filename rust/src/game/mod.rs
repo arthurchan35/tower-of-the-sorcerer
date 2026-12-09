@@ -8,6 +8,7 @@ pub mod save_slot;
 pub mod stats;
 pub mod story;
 pub mod tower;
+mod vampire;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
@@ -155,6 +156,13 @@ fn advance_turn(
                     break;
                 }
             }
+            ActionResult::Scene { beat, changes } => {
+                feedback
+                    .changed
+                    .write_batch(changes.into_iter().map(TileChanged));
+                feedback.next_state.set(AppState::Dialogue(beat));
+                break;
+            }
             ActionResult::ChangedFloor { .. } => break,
             ActionResult::Dialogue(beat) => {
                 feedback.next_state.set(AppState::Dialogue(beat));
@@ -177,7 +185,13 @@ fn advance_turn(
 fn describe(result: &ActionResult) -> String {
     match result {
         ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
-        ActionResult::Dialogue(_) => "Press Enter to continue.".into(),
+        ActionResult::VampireRefused { hp_needed: None } => {
+            "The Vampire's armor is too strong. Come back with more attack.".into()
+        }
+        ActionResult::VampireRefused {
+            hp_needed: Some(hp),
+        } => format!("The Vampire would kill you. Need {hp} more HP at your current strength."),
+        ActionResult::Dialogue(_) | ActionResult::Scene { .. } => "Press Enter to continue.".into(),
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
@@ -222,7 +236,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater => {
                 "The wall is solid."
             }
-            Blocker::VampireSeal | Blocker::VampireTrigger => "The Vampire's chamber is sealed.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",
             Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",

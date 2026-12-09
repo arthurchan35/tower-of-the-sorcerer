@@ -4,6 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, Stair, Tile, TilePos
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
+use super::vampire;
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,6 +26,13 @@ pub enum ActionResult {
         to: TilePos,
     },
     Dialogue(StoryBeat),
+    Scene {
+        beat: StoryBeat,
+        changes: Vec<Location>,
+    },
+    VampireRefused {
+        hp_needed: Option<i32>,
+    },
     Bumped,
     Lava,
     CaptainProtected,
@@ -70,6 +78,12 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    // Core turns cannot run ahead of the live Vampire modal, including queued inputs.
+    match tower.vampire {
+        vampire::Phase::Intro => return ActionResult::Dialogue(StoryBeat::VampireIntro),
+        vampire::Phase::Victory => return ActionResult::Dialogue(StoryBeat::VampireVictory),
+        _ => {}
+    }
     let to = player.at.step(dir);
     let site = Location {
         floor: player.floor,
@@ -89,6 +103,22 @@ pub fn step_player(
             player.at = to;
             ActionResult::Moved { to }
         }
+        Some(Tile::Story(StoryBeat::VampireIntro)) => {
+            if site != vampire::TRIGGER || tower.vampire != vampire::Phase::Unlocked {
+                return ActionResult::LockedDoor {
+                    color: DoorColor::Red,
+                };
+            }
+            // A paid door stays open. A hero may have gone back and lost HP since paying.
+            if let Some(refusal) = vampire_refusal(tower, stats, rules) {
+                return refusal;
+            }
+            player.at = to;
+            ActionResult::Scene {
+                beat: StoryBeat::VampireIntro,
+                changes: vampire::summon(tower),
+            }
+        }
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {
                 player.at = to;
@@ -106,6 +136,12 @@ pub fn step_player(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
+            if site == vampire::DOOR
+                && stats.red_keys > 0
+                && let Some(refusal) = vampire_refusal(tower, stats, rules)
+            {
+                return refusal;
+            }
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,
@@ -113,7 +149,11 @@ pub fn step_player(
             };
             if *key > 0 {
                 *key -= 1;
-                tower.clear(site);
+                if site == vampire::DOOR {
+                    vampire::unlock(tower);
+                } else {
+                    tower.clear(site);
+                }
                 player.at = to;
                 ActionResult::OpenedDoor { at: to, color }
             } else {
@@ -192,4 +232,14 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
         }
         ItemKind::Unimplemented => {}
     }
+}
+
+// Use the same resolver (including the Cross) before spending the key and before sealing the trap.
+fn vampire_refusal(tower: &Tower, stats: &PlayerStats, rules: TurnRules) -> Option<ActionResult> {
+    let hp_needed = match vampire::preview(tower, stats, rules) {
+        CombatOutcome::PlayerWins { .. } => return None,
+        CombatOutcome::Impossible => None,
+        CombatOutcome::PlayerDies { hp_needed } => Some(hp_needed),
+    };
+    Some(ActionResult::VampireRefused { hp_needed })
 }

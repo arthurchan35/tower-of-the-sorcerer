@@ -2,6 +2,9 @@ use super::*;
 use crate::game::{fire_jar::SITE, tower::checkpoint::Checkpoint};
 use serde_json::{Value, json};
 
+pub(super) const FROM_F20: &str = "D R D R4 U2 L U L9 U7 R U R3 D R U L D6 R D3 U3 L U2 R U4 R U R4 D3 L2 D7 L2 U L D U2 R3 D2 R2 D L9 R4 U";
+pub(super) const BACK_TO_F20: &str = "D L5 R9 L2 U2 L3 D3 R D R2 U7 R2 U3 L5 D3 L D2 R D4 U R U2 L U6 R U L U L4 D6 R9 D R D2 L4 U L D";
+
 fn snapshot(run: &Run) -> Value {
     serde_json::to_value(Checkpoint::capture(&run.tower, run.hero, run.stats).unwrap()).unwrap()
 }
@@ -14,11 +17,11 @@ fn stage(slot: Value) -> anyhow::Result<Run> {
 #[test]
 fn upgraded_f20_route_visits_repeatable_jar_and_returns_to_the_still_locked_seal() {
     let mut run = super::red_cache::after_red_cache();
-    let prep = snapshot(&run);
-    assert_eq!(prep["content"], "tower-f01-f20-v3");
+    let mut prep = snapshot(&run);
+    prep["content"] = "tower-f01-f20-v3".into(); // last revision before the Vampire
     run = stage(prep).unwrap();
     let initial = run.stats;
-    run.follow("D R D R4 U2 L U L9 U7 R U R3 D R U L D6 R D3 U3 L U2 R U4 R U R4 D3 L2 D7 L2 U L D U2 R3 D2 R2 D L9 R4 U");
+    run.follow(FROM_F20);
     assert_eq!((run.hero, run.stats), (loc(12, 5, 1), initial));
     let board = snapshot(&run)["cells"].clone();
     for _ in 0..2 {
@@ -46,14 +49,9 @@ fn upgraded_f20_route_visits_repeatable_jar_and_returns_to_the_still_locked_seal
         );
     }
     let paid = run.stats;
-    run.follow("D L5 R9 L2 U2 L3 D3 R D R2 U7 R2 U3 L5 D3 L D2 R D4 U R U2 L U6 R U L U L4 D6 R9 D R D2 L4 U L D");
+    run.follow(BACK_TO_F20);
     assert_eq!((run.hero, run.stats), (loc(20, 5, 1), paid));
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::VampireSeal
-        }
-    ));
+    assert!(matches!(run.step(Up), ActionResult::VampireRefused { .. }));
     assert_eq!(run.stats.red_keys, 1);
     let mut forged = snapshot(&run);
     forged["cells"]

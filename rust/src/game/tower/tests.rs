@@ -266,3 +266,5 @@ mod supplies;
 
 mod fire_jar;
 mod red_cache;
+
+mod vampire_chapter;
