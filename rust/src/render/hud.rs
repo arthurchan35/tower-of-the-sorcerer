@@ -77,9 +77,13 @@ pub fn sync_stats(
         return;
     };
     **text = format!(
-        "Floor {}   HP {}   ATK {}   DEF {}   GOLD {}   KEYS Y{} B{} R{}",
+        "Floor {}  HP {}  ATK {}  DEF {}  GOLD {}  KEYS Y{} B{} R{}",
         current.0, p.health, p.attack, p.defense, p.gold, p.yellow_keys, p.blue_keys, p.red_keys,
     );
+    if let Some(weapon) = p.weapon {
+        text.push_str("  ");
+        text.push_str(weapon.name());
+    }
 }
 
 pub fn sync_status(status: Res<StatusMessage>, mut q: Query<&mut Text, With<StatusLabel>>) {

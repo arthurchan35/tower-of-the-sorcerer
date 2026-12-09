@@ -225,6 +225,16 @@
       ],
       "fps": 0.0
     },
+    "iron_sword": {
+      "sheet": "Item01-05.png",
+      "frames": [[3, 1]],
+      "fps": 0.0
+    },
+    "notepad": {
+      "sheet": "Item01-05.png",
+      "frames": [[1, 0]],
+      "fps": 0.0
+    },
     "pharaoh_scepter": {
       "sheet": "Item01-05.png",
       "frames": [

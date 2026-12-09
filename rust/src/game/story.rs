@@ -134,6 +134,7 @@ pub(super) fn confirm(
         StoryBeat::Ambush => {
             stats.health = script.weakened.health;
             stats.attack = script.weakened.attack;
+            stats.weapon = None;
             stats.defense = script.weakened.defense;
             *hero = script.cell;
             tower.set(thief, Tile::Story(StoryBeat::Tunnel));

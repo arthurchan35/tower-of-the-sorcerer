@@ -6,7 +6,7 @@ use crate::game::story::StoryBeat;
 
 use crate::game::{
     Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Stair, Tile, TileChanged,
-    TilePos, Tower,
+    TilePos, Tower, Weapon,
 };
 
 use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
@@ -142,11 +142,12 @@ pub fn outfit_player(
 /// plain colored sprite without panicking.
 fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
-        Tile::Wall => "wall",
+        Tile::Wall | Tile::SecretDoor => "wall",
         Tile::Door(DoorColor::Yellow) => "door_yellow",
         Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) => return None,
         Tile::Stairs(_) => "stairs_up",
+        Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
             ItemKind::YellowKey => "yellow_key",
@@ -161,6 +162,10 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             }
             ItemKind::AttackGem(_) => "red_gem",
             ItemKind::DefenseGem(_) => "blue_gem",
+            ItemKind::Weapon {
+                kind: Weapon::IronSword,
+                ..
+            } => "iron_sword",
             ItemKind::Unimplemented => "pharaoh_scepter",
         },
         Tile::Enemy(e) => match e.id {
@@ -177,7 +182,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
 
 fn fallback_color_sprite(tile: &Tile) -> Sprite {
     let color = match tile {
-        Tile::Wall => Color::srgb(0.45, 0.40, 0.42),
+        Tile::Wall | Tile::SecretDoor => Color::srgb(0.45, 0.40, 0.42),
         Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
         Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
@@ -188,7 +193,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.46, 0.30, 0.53)
         }
         Tile::Blocker(Blocker::OldMan) => Color::srgb(0.73, 0.64, 0.46),
-        Tile::Blocker(Blocker::Merchant) => Color::srgb(0.37, 0.65, 0.60),
+        Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
+        Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
         Tile::Enemy(_) => Color::srgb(0.50, 0.55, 0.45),
     };

@@ -493,6 +493,7 @@
       "ID": 24,
       "Name": "Iron Sword",
       "Info": "+10 Attack",
+      "AttackBonus": 10,
       "Path": "Items/Item-Equipment-Sword-1",
       "IconPath": "Icons/Item-Equipment-Sword-1"
     },

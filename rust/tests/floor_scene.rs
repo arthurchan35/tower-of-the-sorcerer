@@ -196,3 +196,61 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
         }
     }
 }
+
+#[test]
+fn opening_the_disguised_passage_updates_one_sprite_and_the_sword_updates_the_hud() {
+    use tower_of_the_sorcerer::game::{PlayerStats, Weapon};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let label = singleton::<With<StatsLabel>>(app.world_mut());
+    app.world_mut().insert_resource(CurrentFloor(5));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(7, 0));
+    app.update();
+
+    let cells = tile_entities(app.world_mut());
+    let passage = TilePos::new(8, 0);
+    let plain_wall = app
+        .world()
+        .get::<Sprite>(cells[&TilePos::new(6, 0)])
+        .unwrap();
+    let secret = app.world().get::<Sprite>(cells[&passage]).unwrap();
+    assert!(plain_wall.texture_atlas.is_some());
+    assert_eq!(plain_wall.image, secret.image);
+    assert_eq!(
+        plain_wall
+            .texture_atlas
+            .as_ref()
+            .map(|a| (&a.layout, a.index)),
+        secret.texture_atlas.as_ref().map(|a| (&a.layout, a.index))
+    );
+
+    let right = |app: &mut App| {
+        app.world_mut()
+            .write_message(TurnIntent::Move(Direction::Right));
+        app.update();
+    };
+    right(&mut app);
+    let after = tile_entities(app.world_mut());
+    assert_eq!(after.len() + 1, cells.len());
+    assert!(!after.contains_key(&passage));
+    assert!(
+        after
+            .iter()
+            .all(|(at, entity)| cells.get(at) == Some(entity))
+    );
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(7, 0)));
+    for _ in 0..3 {
+        right(&mut app);
+    }
+    assert!(!tile_entities(app.world_mut()).contains_key(&TilePos::new(10, 0)));
+    assert_eq!(
+        app.world().get::<PlayerStats>(hero).unwrap().weapon,
+        Some(Weapon::IronSword)
+    );
+    assert!(
+        app.world()
+            .get::<Text>(label)
+            .unwrap()
+            .contains("Iron Sword")
+    );
+}

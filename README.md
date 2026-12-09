@@ -25,11 +25,11 @@ The repo's earlier C++ commits (`TowerOfTheSorcerer/Character.cpp`, `Hero.cpp`, 
 
 ### Current playable slice
 
-Floors 1–3 connect in both directions. On your first trip into floor 3, the Demon King's ambush sends you to the prison on floor 2. Bump into the thief and press **Enter** to finish each conversation. His tunnel leads back into the tower. After escaping, you can collect the blue key on floor 3 and use it on the north blue door on floor 2; no key is granted by the script.
+Floors 1–5 connect in both directions. On your first trip into floor 3, the Demon King's ambush sends you to the prison on floor 2. Bump into the thief and press **Enter** to finish each conversation. His tunnel leads back into the tower. After escaping, you can collect the blue key on floor 3 and use it on the north blue door on floor 2; no key is granted by the script.
 
-Capture sets HP/ATK/DEF to 400/10/10 and keeps your gold and keys. The capture, opened tunnel, NPC movement, and consumed items persist on revisits within this run, not across restarts. Floor 4, the handbook encounter, and the floor-2 guard/captive rewards are not enabled yet.
+Capture resets HP/ATK/DEF to 400/10/10 and unequips any weapon; it keeps your gold and keys. The capture, opened tunnel, NPC movement, and consumed items persist on revisits within this run, not across restarts. Floor 4 leads to the Iron Sword on floor 5. The concealed passage to it looks like an ordinary wall. Bump once to open it without spending a key, then move again to pass. Picking up the sword equips it and adds 10 attack; the HUD shows the equipped weapon. The floor-4 shop and elder, floor-5 notepad, floor-3 handbook, and floor-2 guard/captive rewards are not implemented. Floor 6 remains closed.
 
-The sequence and coordinates were checked against the reference remake's [ambush](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel3Floor.cs), [thief encounter](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel2Actor1.cs), and [stair data](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Manager/LevelManager.cs). This port uses its existing map and sprite sheets, new Rust logic, and original dialogue; no new external assets are bundled.
+The sequence and coordinates were checked against the reference remake's [ambush](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel3Floor.cs), [thief encounter](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel2Actor1.cs), and [stair data](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Manager/LevelManager.cs). The sword and hidden passage were checked against the [weapon pickup](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemEquipmentWeapon1.cs) and [keyless wall-door prefab](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Resources/Environments/Environment-Door-Wall.prefab) in the same reference project. This port uses its existing map and sprite sheets (including a generic crossed-swords icon), new Rust logic, and original dialogue; no new external assets are bundled.
 
 ## Build / run
 
@@ -46,7 +46,7 @@ The Rust crate lives in `rust/`. Run the commands below from that directory.
 Run `cargo run --locked --features dev-tools` for a test build. The bottom badge shows both controls; each starts **off** on every launch. The normal build has no badge or developer key bindings.
 
 - **F6 — Invulnerability:** winning fights cost no HP, even if they would ordinarily be lethal. You still need enough attack to damage the enemy, and a win awards the usual gold once.
-- **F7 — No-clip:** walk through walls, colored doors and currently blocking NPCs/iron doors without altering them or spending keys. Step onto open ground before switching it off. Board edges still block movement; monsters, items, stairs, and active story encounters still resolve normally. Invulnerability affects combat damage, not the scripted capture.
+- **F7 — No-clip:** walk through walls, concealed passages, colored doors and currently blocking NPCs/iron doors without altering them or spending keys. Step onto open ground before switching it off. Board edges still block movement; monsters, items, stairs, and active story encounters still resolve normally. Invulnerability affects combat damage, not the scripted capture.
 
 First Bevy compile takes several minutes; the dev profile is configured to fully optimize dependencies (`opt-level = 3` for deps, `1` for our crate) so incremental rebuilds of our own code stay fast.
 
@@ -62,7 +62,7 @@ rust/
 │   ├── floor_links.json    enabled floors and directed stair landings
 │   ├── prison_break.json   capture landing, tunnel, and weakened stats
 │   ├── enemy_stats.json    combat stats keyed by monster ID
-│   └── properties.json     resource catalog (env / item / actor / enemy)
+│   └── properties.json     resource catalog and numeric weapon bonus
 └── src/
     ├── lib.rs              re-exports the modules
     ├── main.rs             builds the App, adds DefaultPlugins + game/input/render plugins
@@ -126,7 +126,7 @@ Concrete defaults this project commits to:
 
 - **Add artwork for tiles not yet in the atlas.** Floor 1 entities have real sprites (`rust/assets/sprites/`, mapped via `assets/data/sprite_atlas.json`). `render::tiles::tile_atlas_key` returns `None` for tiles we don't have keys for yet (red doors/keys, NPCs). Those fall back to colored squares via `fallback_color_sprite`. When new floors need them, add the catalog entry + atlas key.
 - **Polish the HUD to match the screenshot reference.** Current HUD is a top-anchored row; the reference has left/right side panels (Tower / HP / ATK / DEF / GOLD on the left; weapon / shield / character portrait on the right).
-- **Further floor progression.** Implement the floor-3 handbook encounter, floor-2 guard and captive events, and the next verified floor connections. Map placements for later floors alone do not make those floors playable.
+- **Further floor progression.** Implement the floor-3 handbook encounter, floor-2 guard and captive events, and the floor-4 shop and elder, floor-5 notepad, and the next verified floor connections. Map placements for later floors alone do not make those floors playable.
 - **Implement the unhandled item kinds.** `ItemKind::Unimplemented` covers items whose effect we haven't wired up (e.g. the teleport scepter). When floor coverage demands them, expand `ItemKind` and `apply_item`.
 - **Asset hot-reload.** Floor and property JSON are baked in via `include_str!`. Migrate to `AssetServer` once edit-and-see-the-change becomes worthwhile (no rebuild needed; Bevy can watch the file and re-trigger the load system).
 - **Cyan / magic doors.** Floor 1 only uses yellow doors, but `properties.json` defines magic doors that open after defeating specific enemies. Needs a per-floor "guard list → door entity" wiring once we get to floors that have them.

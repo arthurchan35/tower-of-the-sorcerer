@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use super::story::StoryBeat;
+use super::{stats::Weapon, story::StoryBeat};
 use crate::data::EnemyStats;
 use serde::Deserialize;
 
@@ -73,6 +73,10 @@ pub enum ItemKind {
     Potion(i32),
     AttackGem(i32),
     DefenseGem(i32),
+    Weapon {
+        kind: Weapon,
+        attack_bonus: i32,
+    },
     /// Items whose effect we haven't implemented yet (e.g. teleporters).
     Unimplemented,
 }
@@ -96,11 +100,14 @@ pub enum Blocker {
     Thief,
     OldMan,
     Merchant,
+    Shop,
+    Notepad,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub enum Tile {
     Wall,
+    SecretDoor,
     Door(DoorColor),
     Stairs(Stair),
     Blocker(Blocker),
@@ -111,7 +118,10 @@ pub enum Tile {
 
 impl Tile {
     pub(crate) fn can_phase_through(&self) -> bool {
-        matches!(self, Self::Wall | Self::Door(_) | Self::Blocker(_))
+        matches!(
+            self,
+            Self::Wall | Self::SecretDoor | Self::Door(_) | Self::Blocker(_)
+        )
     }
 }
 
