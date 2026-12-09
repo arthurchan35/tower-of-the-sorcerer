@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use bevy::prelude::Resource;
 use serde::Deserialize;
 
+use super::guard_gate::GuardGate;
 use super::story::{PrisonBreak, StoryBeat};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
@@ -38,6 +39,7 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
+    red_key_gate: GuardGate,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
 }
@@ -54,6 +56,7 @@ impl Tower {
             &stats,
             &properties,
             PrisonBreak::bundled()?,
+            GuardGate::bundled()?,
         )
     }
 
@@ -63,6 +66,7 @@ impl Tower {
         stats: &HashMap<u32, EnemyStats>,
         properties: &PropertyTable,
         prison: PrisonBreak,
+        red_key_gate: GuardGate,
     ) -> Result<Self> {
         let mut starts = HashMap::new();
         let mut floors = HashMap::new();
@@ -110,9 +114,11 @@ impl Tower {
             );
         }
         prison.validate(&floors)?;
+        red_key_gate.validate(&floors)?;
         Ok(Self {
             start,
             prison,
+            red_key_gate,
             floors,
             links,
         })
@@ -134,6 +140,13 @@ impl Tower {
             .get_mut(&site.floor)
             .expect("loaded floor")
             .remove(site.at);
+    }
+
+    pub(super) fn defeat_enemy(&mut self, site: Location, enemy_id: u32) -> Option<Location> {
+        self.clear(site);
+        let door = self.red_key_gate.record_victory(site, enemy_id)?;
+        self.clear(door);
+        Some(door)
     }
 
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {

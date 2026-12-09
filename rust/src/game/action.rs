@@ -20,17 +20,39 @@ impl TurnRules {
 
 #[derive(Clone, Debug)]
 pub enum ActionResult {
-    Moved { to: TilePos },
+    Moved {
+        to: TilePos,
+    },
     Dialogue(StoryBeat),
     Bumped,
-    Fought { at: TilePos, outcome: CombatOutcome },
-    PickedUp { at: TilePos, item: ItemKind },
-    OpenedDoor { at: TilePos, color: DoorColor },
-    LockedDoor { color: DoorColor },
-    RevealedPassage { at: TilePos },
-    ChangedFloor { to: Location },
-    UnlinkedStair { stair: Stair },
-    BlockedBy { blocker: Blocker },
+    Fought {
+        at: TilePos,
+        outcome: CombatOutcome,
+        opened_gate: Option<Location>,
+    },
+    PickedUp {
+        at: TilePos,
+        item: ItemKind,
+    },
+    OpenedDoor {
+        at: TilePos,
+        color: DoorColor,
+    },
+    LockedDoor {
+        color: DoorColor,
+    },
+    RevealedPassage {
+        at: TilePos,
+    },
+    ChangedFloor {
+        to: Location,
+    },
+    UnlinkedStair {
+        stair: Stair,
+    },
+    BlockedBy {
+        blocker: Blocker,
+    },
 }
 
 /// Resolve one player input into a single discrete game step. Mutates the
@@ -104,17 +126,23 @@ pub fn step_player(
         }
         Some(Tile::Enemy(enemy)) => {
             let outcome = resolve_combat(stats, &enemy.stats, rules);
-            if let CombatOutcome::PlayerWins {
+            let opened_gate = if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
             } = outcome
             {
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
-                tower.clear(site);
                 player.at = to;
+                tower.defeat_enemy(site, enemy.id)
+            } else {
+                None
+            };
+            ActionResult::Fought {
+                at: to,
+                outcome,
+                opened_gate,
             }
-            ActionResult::Fought { at: to, outcome }
         }
     }
 }

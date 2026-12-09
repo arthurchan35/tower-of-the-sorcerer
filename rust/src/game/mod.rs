@@ -1,6 +1,7 @@
 pub mod action;
 pub mod combat;
 pub mod floor;
+mod guard_gate;
 pub mod stats;
 pub mod story;
 pub mod tower;
@@ -114,15 +115,24 @@ fn advance_turn(
         match result {
             ActionResult::OpenedDoor { at, .. }
             | ActionResult::RevealedPassage { at }
-            | ActionResult::PickedUp { at, .. }
-            | ActionResult::Fought {
+            | ActionResult::PickedUp { at, .. } => {
+                feedback.changed.write(TileChanged(Location {
+                    floor: location.floor,
+                    at,
+                }));
+            }
+            ActionResult::Fought {
                 at,
                 outcome: CombatOutcome::PlayerWins { .. },
+                opened_gate,
             } => {
                 feedback.changed.write(TileChanged(Location {
                     floor: location.floor,
                     at,
                 }));
+                if let Some(door) = opened_gate {
+                    feedback.changed.write(TileChanged(door));
+                }
             }
             ActionResult::ChangedFloor { .. } => break,
             ActionResult::Dialogue(beat) => {
@@ -183,14 +193,24 @@ fn describe(result: &ActionResult) -> String {
             Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),
-        ActionResult::Fought { at, outcome } => match outcome {
+        ActionResult::Fought {
+            at,
+            outcome,
+            opened_gate,
+        } => match outcome {
             CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
-            } => format!(
-                "Won at ({}, {}): -{hp_lost} HP, +{gold_gained} gold.",
-                at.col, at.row
-            ),
+            } => {
+                let mut line = format!(
+                    "Won at ({}, {}): -{hp_lost} HP, +{gold_gained} gold.",
+                    at.col, at.row
+                );
+                if opened_gate.is_some() {
+                    line.push_str(" The magic door opens.");
+                }
+                line
+            }
             CombatOutcome::Impossible => "Cannot damage that monster.".into(),
             CombatOutcome::PlayerDies { hp_needed } => {
                 format!("That fight would kill you (need +{hp_needed} HP).")

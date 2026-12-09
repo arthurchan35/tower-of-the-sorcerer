@@ -185,6 +185,7 @@ fn an_extra_event_marker_cannot_open_an_unfinishable_dialogue() {
         &stats,
         &properties(),
         PrisonBreak::bundled().unwrap(),
+        GuardGate::bundled().unwrap(),
     )
     .err()
     .expect("stray ambush accepted");

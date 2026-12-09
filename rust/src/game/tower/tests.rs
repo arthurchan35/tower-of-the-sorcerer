@@ -238,7 +238,8 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
                 &map,
                 &stats,
                 &properties(),
-                PrisonBreak::bundled().unwrap()
+                PrisonBreak::bundled().unwrap(),
+                GuardGate::bundled().unwrap(),
             )
             .is_err()
         );
@@ -249,5 +250,6 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
 mod dev_tools;
 
 mod prison;
+mod red_key;
 mod shield;
 mod sword;
