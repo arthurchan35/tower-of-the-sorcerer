@@ -35,7 +35,8 @@ const KNIGHT_CAPTAIN: &str = "tower-f01-f32-v1";
 const KNIGHT_VAULT: &str = "tower-f01-f33-v1";
 const GUARD_CACHE: &str = "tower-f01-f34-v1";
 const LATE_RESCUE: &str = "tower-f01-f35-v1";
-pub(super) const CONTENT: &str = "tower-f01-f36-v1";
+const MOVEMENT_ROUTES: &str = "tower-f01-f36-v1";
+pub(super) const CONTENT: &str = "tower-f01-f36-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +76,7 @@ enum Cell {
     YellowKey,
     RedKey,
     MerchantTip,
+    KeyBundleTip,
     JailedAgain,
     DragonFarewell,
     Cross,
@@ -99,6 +101,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::JailedAgain)) => Self::JailedAgain,
             Some(Tile::Story(StoryBeat::DragonFarewell)) => Self::DragonFarewell,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
+            Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
             _ => return None,
@@ -210,7 +213,7 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 36,
+            CONTENT | MOVEMENT_ROUTES => 36,
             LATE_RESCUE => 35,
             GUARD_CACHE => 34,
             KNIGHT_VAULT => 33,
@@ -342,7 +345,11 @@ impl Checkpoint {
         // five prizes first; a missing corner delta after release means that
         // key has been picked up, whereas the central wall always needs a delta.
         let cache_open = guard_cache::stage(&mut staged, &empty)?;
-        let initial_yellow = (highest_floor >= 34).then(|| net_yellow_on_board(&staged));
+        // Only this revision can spend the F31 bundle. Check its inventory even
+        // on an early visit, before a trip to F34 or the blue prison entrance.
+        let bundle_era = self.content == CONTENT && highest_floor >= 31;
+        let initial_yellow =
+            (highest_floor >= 34 || bundle_era).then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
         let Some(&Tile::Item(ItemKind::Weapon {
             attack_bonus: knight_bonus,
@@ -387,6 +394,20 @@ impl Checkpoint {
                     "incorrect Vampire chapter cell at {site:?}"
                 );
                 staged.clear(site);
+                continue;
+            }
+            if site == BUNDLE_MERCHANT {
+                ensure!(
+                    self.content == CONTENT,
+                    "key bundle was not sold in this revision"
+                );
+                match changes.get(&site) {
+                    Some(Cell::KeyBundleTip) => {
+                        staged.set(site, Tile::Story(StoryBeat::KeyBundleTip))
+                    }
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid key bundle stage"),
+                }
                 continue;
             }
             if site == BLUE_KEY_MERCHANT {
@@ -557,7 +578,13 @@ impl Checkpoint {
             }
             if let Some(initial) = initial_yellow {
                 ensure!(
-                    initial - net_yellow_on_board(&staged) == i64::from(self.stats.yellow_keys),
+                    initial - net_yellow_on_board(&staged)
+                        + if changes.contains_key(&BUNDLE_MERCHANT) {
+                            i64::from(BUNDLE_YELLOWS)
+                        } else {
+                            0
+                        }
+                        == i64::from(self.stats.yellow_keys),
                     "yellow-key pickups and paid doors do not balance"
                 );
             }
@@ -588,9 +615,12 @@ impl Checkpoint {
                                 // These cells were projected and checked individually
                                 // above. Live bosses, seals and prizes aren't standable.
                                 true
-                            } else if matches!(cell, Cell::Cross | Cell::RevealedWall) {
+                            } else if matches!(
+                                cell,
+                                Cell::Cross | Cell::RevealedWall | Cell::KeyBundleTip
+                            ) {
                                 // Contact reveals these without entering the cell. An uncollected
-                                // Cross and a visible letter wall both remain non-walkable.
+                                // Cross, a visible letter wall and a paid merchant remain solid.
                                 [
                                     Direction::Up,
                                     Direction::Down,
@@ -609,6 +639,29 @@ impl Checkpoint {
                             }
                         }),
                 "save contains an unreachable foothold cell"
+            );
+        }
+        if bundle_era || empty(late_thief::BLUE) {
+            // F2 was already checked whenever its blue door was open. Both
+            // one-time merchants provide a single blue key, even after departure.
+            let blue_balance: i64 =
+                board_cells(&baseline)
+                    .map(|site| {
+                        let before = baseline.floor(site.floor).get(site.at);
+                        let after = staged.floor(site.floor).get(site.at);
+                        match before {
+                            Some(Tile::Item(ItemKind::BlueKey)) if after.is_none() => 1,
+                            Some(Tile::Door(DoorColor::Blue)) if after.is_none() => -1,
+                            Some(Tile::Story(
+                                StoryBeat::BlueKeyOffer | StoryBeat::KeyBundleOffer,
+                            )) if before != after => 1,
+                            _ => 0,
+                        }
+                    })
+                    .sum();
+            ensure!(
+                blue_balance == i64::from(self.stats.blue_keys),
+                "blue-key pickups, sales and paid doors do not balance"
             );
         }
         // Validate the old board first: neither a cleared door nor a hero standing

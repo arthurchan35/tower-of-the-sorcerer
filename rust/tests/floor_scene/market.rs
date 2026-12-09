@@ -230,3 +230,125 @@ fn fire_jar_only_charges_on_a_fresh_confirmation_and_reports_each_paid_gift() {
         assert_eq!(tile_entities(app.world_mut()), tiles);
     }
 }
+
+#[test]
+fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
+    use std::fs;
+    use tower_of_the_sorcerer::{
+        app_state::AppState,
+        game::{
+            PlayerStats, StatusMessage,
+            save_slot::SaveSlot,
+            story::StoryBeat::{KeyBundleOffer, KeyBundleTip},
+        },
+        render::hud::DialogueLabel,
+    };
+    let slot = manual::Slot::new("key-bundle");
+    fs::write(&slot.0, manual::V1).unwrap();
+    let mut app = game();
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let label = singleton::<With<DialogueLabel>>(app.world_mut());
+    let start = TilePos::new(0, 1);
+    let store = TilePos::new(0, 0);
+    let initial = PlayerStats {
+        gold: 999,
+        ..default()
+    };
+    app.insert_resource(CurrentFloor(31));
+    app.world_mut().entity_mut(hero).insert((start, initial));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    assert!(app.world().get::<SpriteAnimation>(before[&store]).is_some());
+    let portrait = app
+        .world()
+        .get::<Sprite>(before[&store])
+        .unwrap()
+        .image
+        .clone();
+    press(&mut app, KeyCode::ArrowDown);
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Dialogue(KeyBundleOffer)
+    );
+    let text = app.world().get::<Text>(label).unwrap();
+    assert!(
+        text.contains("Four yellow keys")
+            && text.contains("one blue key")
+            && text.contains("1000 gold")
+            && text.contains("[Esc] Decline")
+    );
+    let check_slot = |app: &mut App, dialogue| {
+        for key in [KeyCode::F5, KeyCode::F9] {
+            press(app, key);
+            assert_eq!(
+                **app.world().resource::<State<AppState>>(),
+                AppState::Dialogue(dialogue)
+            );
+            assert!(
+                app.world()
+                    .resource::<StatusMessage>()
+                    .0
+                    .contains("Finish the current scene")
+            );
+            assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
+        }
+    };
+    check_slot(&mut app, KeyBundleOffer);
+    press(&mut app, KeyCode::Escape);
+    assert_eq!(tile_entities(app.world_mut()), before);
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
+
+    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, KeyCode::Enter);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("need 1000")
+    );
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
+    assert_eq!(tile_entities(app.world_mut()), before);
+    app.world_mut().get_mut::<PlayerStats>(hero).unwrap().gold = 1000;
+    press(&mut app, KeyCode::ArrowDown);
+    app.world_mut().write_message(TurnIntent::Confirm);
+    app.world_mut().write_message(TurnIntent::Confirm);
+    app.update();
+    app.update();
+    let paid = PlayerStats {
+        gold: 0,
+        yellow_keys: 4,
+        blue_keys: 1,
+        ..initial
+    };
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Playing
+    );
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&paid));
+    let after = tile_entities(app.world_mut());
+    assert!(app.world().get::<SpriteAnimation>(after[&store]).is_some());
+    assert_eq!(
+        app.world().get::<Sprite>(after[&store]).unwrap().image,
+        portrait
+    );
+    assert!(
+        after
+            .iter()
+            .all(|(pos, id)| *pos == store || before.get(pos) == Some(id))
+    );
+    press(&mut app, KeyCode::Enter); // a stray confirm cannot start the next conversation
+    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, KeyCode::Escape); // the hint is not another purchase
+    assert!(
+        app.world()
+            .get::<Text>(label)
+            .unwrap()
+            .contains("50 floors")
+    );
+    check_slot(&mut app, KeyBundleTip);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&paid));
+    assert!(!tile_entities(app.world_mut()).contains_key(&store));
+}

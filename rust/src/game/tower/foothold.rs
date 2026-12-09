@@ -90,7 +90,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (31, 5, 0) | (32, 10, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (31, 5, 10) | (32, 4, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (31, 10, 10) => (Actor, 26, Tile::Story(StoryBeat::SwordsmanHint)),
-        (31, 0, 0) => (Actor, 27, Tile::Blocker(Blocker::Merchant)),
+        (31, 0, 0) => (Actor, 27, Tile::Story(StoryBeat::KeyBundleOffer)),
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),

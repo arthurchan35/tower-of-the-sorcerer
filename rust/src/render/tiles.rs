@@ -219,6 +219,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Dragon) => "magic_dragon",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
         Tile::Story(StoryBeat::MovementHint) => "movement_guide",
+        Tile::Story(StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
@@ -324,7 +325,12 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
-        Tile::Story(StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip)
+        Tile::Story(
+            StoryBeat::BlueKeyOffer
+            | StoryBeat::BlueKeyTip
+            | StoryBeat::KeyBundleOffer
+            | StoryBeat::KeyBundleTip,
+        )
         | Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
 

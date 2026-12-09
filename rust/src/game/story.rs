@@ -18,6 +18,11 @@ pub(super) const BLUE_KEY_MERCHANT: Location = Location {
     at: TilePos { col: 10, row: 0 },
 };
 
+pub(super) const BUNDLE_MERCHANT: Location = Location {
+    floor: 31,
+    at: TilePos { col: 0, row: 0 },
+};
+
 pub(super) const LETTER_GUIDE: Location = Location {
     floor: 23,
     at: TilePos { col: 10, row: 0 },
@@ -52,6 +57,8 @@ pub(super) const LETTER_EXIT: Location = Location {
 };
 
 const BLUE_KEY_PRICE: i32 = 200;
+const BUNDLE_PRICE: i32 = 1000;
+pub(super) const BUNDLE_YELLOWS: u32 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StoryBeat {
@@ -76,6 +83,8 @@ pub enum StoryBeat {
     FireJarOffer,
     BlueKeyOffer,
     BlueKeyTip,
+    KeyBundleOffer,
+    KeyBundleTip,
     Captain(CaptainBeat),
 }
 
@@ -91,7 +100,10 @@ impl StoryBeat {
     }
 
     pub fn is_offer(self) -> bool {
-        matches!(self, Self::BlueKeyOffer | Self::FireJarOffer)
+        matches!(
+            self,
+            Self::BlueKeyOffer | Self::KeyBundleOffer | Self::FireJarOffer
+        )
     }
 
     pub fn dialogue(self) -> &'static str {
@@ -135,6 +147,12 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::FireJarOffer => {
                 "FIRE JAR\nSpend 50 gold for one random gift: health, attack, defense, or gold?"
+            }
+            Self::KeyBundleOffer => {
+                "KEY MERCHANT\nFour yellow keys and one blue key. Buy the whole set for 1000 gold?"
+            }
+            Self::KeyBundleTip => {
+                "KEY MERCHANT\nThere are 50 floors in the tower. You can’t reach the top directly."
             }
             Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
             Self::BlueKeyTip => {
@@ -186,7 +204,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::StoneManHint => "The old man leaves you to prepare.",
             Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
-            Self::BlueKeyTip => "The merchant takes his leave.",
+            Self::KeyBundleOffer => "Bought four yellow keys and one blue key for 1000 gold.",
+            Self::BlueKeyTip | Self::KeyBundleTip => "The merchant takes his leave.",
         }
     }
 }
@@ -290,6 +309,8 @@ impl PrisonBreak {
             | StoryBeat::StoneManHint
             | StoryBeat::FireJarOffer
             | StoryBeat::BlueKeyOffer
+            | StoryBeat::KeyBundleOffer
+            | StoryBeat::KeyBundleTip
             | StoryBeat::BlueKeyTip => {
                 unreachable!()
             }
@@ -355,6 +376,7 @@ pub(super) fn confirm(
         }
         StoryBeat::ReadinessHint => READINESS_GUIDE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
+        StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::JailedAgain => super::late_thief::JAIL,
         StoryBeat::DragonFarewell => super::late_thief::FRIEND,
@@ -404,24 +426,44 @@ pub(super) fn confirm(
             next: None,
         });
     }
-    if beat == StoryBeat::BlueKeyOffer {
-        if stats.gold < BLUE_KEY_PRICE {
+    // Each key merchant sells once, then stays for a separate, optional tip.
+    // The live tile (already checked above) is the entire sale journal.
+    let sale = match beat {
+        StoryBeat::BlueKeyOffer => Some((BLUE_KEY_PRICE, 0, StoryBeat::BlueKeyTip)),
+        StoryBeat::KeyBundleOffer => Some((BUNDLE_PRICE, BUNDLE_YELLOWS, StoryBeat::KeyBundleTip)),
+        _ => None,
+    };
+    if let Some((price, yellows, tip)) = sale {
+        use super::stats::MAX_SAVED_STAT;
+        if tower.floor(hero.floor).get(hero.at).is_some() {
+            return None;
+        }
+        let cap = MAX_SAVED_STAT as u32;
+        let refusal = if stats.gold < price {
+            Some(format!("You need {price} gold for these keys."))
+        } else if stats.yellow_keys > cap - yellows || stats.blue_keys >= cap {
+            Some("The keys exceed your inventory limit. No gold spent.".into())
+        } else {
+            None
+        };
+        if let Some(status) = refusal {
             return Some(Confirmation {
                 changes: vec![],
-                status: "You need 200 gold for the blue key.".into(),
+                status,
                 next: None,
             });
         }
-        stats.gold -= BLUE_KEY_PRICE;
+        stats.gold -= price;
+        stats.yellow_keys += yellows;
         stats.blue_keys += 1;
-        // The actor stays for a separate conversation. The board itself records the sale.
-        tower.set(site, Tile::Story(StoryBeat::BlueKeyTip));
+        tower.set(site, Tile::Story(tip));
         return Some(done(vec![site]));
     }
     if matches!(
         beat,
         StoryBeat::StoneManHint
             | StoryBeat::BlueKeyTip
+            | StoryBeat::KeyBundleTip
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
