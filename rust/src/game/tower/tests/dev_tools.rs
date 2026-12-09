@@ -65,12 +65,12 @@ fn no_clip_does_not_skip_pickups_or_stair_rules() {
         ActionResult::ChangedFloor { .. }
     ));
     assert_eq!(run.hero, loc(2, 0, 9));
-    run.hero = loc(2, 0, 1);
+    run.hero = loc(3, 9, 0);
     assert!(matches!(
-        run.step_with(Down, NO_CLIP),
+        run.step_with(Right, NO_CLIP),
         ActionResult::UnlinkedStair { .. }
     ));
-    assert_eq!(run.hero, loc(2, 0, 1));
+    assert_eq!(run.hero, loc(3, 9, 0));
 }
 
 #[test]

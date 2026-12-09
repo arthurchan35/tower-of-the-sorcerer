@@ -73,10 +73,9 @@ fn authored_route_returns_to_a_cleared_first_floor_without_resetting_the_hero() 
     assert_eq!(run.hero, loc(2, 0, 9));
     assert_eq!(run.stats, earned);
     run.walk(Down, 8);
-    assert!(matches!(
-        run.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(run.step(Down), ActionResult::ChangedFloor { .. }));
+    assert_eq!(run.hero, loc(3, 1, 0));
+    run.step(Left);
     assert_eq!(run.hero, loc(2, 0, 1));
     assert_eq!(run.stats, earned);
     run.walk(Up, 9);
@@ -191,14 +190,15 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
     let stats =
         data::load_enemy_stats(include_str!("../../../assets/data/enemy_stats.json")).unwrap();
     for (at, to, landing) in [
+        ([0, 10], 1, None),           // same-floor links do not cut scenes
         ([5, 0], 2, None),            // source is not a stair
-        ([0, 10], 3, None),           // no supported destination floor
+        ([0, 10], 4, None),           // no supported destination floor
         ([0, 10], 2, Some([2, 10])),  // blue door
         ([0, 10], 2, Some([11, 10])), // off board
     ] {
         let links = FloorLinks {
             start_floor: 1,
-            floors: vec![1, 2],
+            floors: vec![1, 2, 3],
             stairs: vec![Link {
                 floor: 1,
                 at,
@@ -206,9 +206,11 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
                 landing,
             }],
         };
-        assert!(Tower::load(links, &map, &stats).is_err());
+        assert!(Tower::load(links, &map, &stats, PrisonBreak::bundled().unwrap()).is_err());
     }
 }
 
 #[cfg(feature = "dev-tools")]
 mod dev_tools;
+
+mod prison;

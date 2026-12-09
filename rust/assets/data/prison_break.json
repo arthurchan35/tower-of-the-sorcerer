@@ -1,0 +1,8 @@
+{
+  "ambush": { "floor": 3, "at": [4, 2] },
+  "cell": { "floor": 2, "at": [2, 3] },
+  "thief": [2, 4],
+  "tunnel_wall": [1, 4],
+  "thief_exit": [0, 2],
+  "weakened": { "health": 400, "attack": 10, "defense": 10 }
+}

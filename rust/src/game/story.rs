@@ -1,0 +1,149 @@
+//! The board is also the journal for this short episode: a live event tile is
+//! consumed or replaced on confirmation. Revisiting a floor cannot replay it.
+use std::collections::HashMap;
+
+use anyhow::{Context, Result, ensure};
+use serde::Deserialize;
+
+use super::{Blocker, Floor, Location, PlayerStats, Tile, TilePos, Tower};
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum StoryBeat {
+    Ambush,
+    Tunnel,
+    Farewell,
+}
+
+impl StoryBeat {
+    pub fn dialogue(self) -> &'static str {
+        match self {
+            Self::Ambush => {
+                "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
+            }
+            Self::Tunnel => {
+                "THIEF\nKeep your voice down. I loosened the stones on this side of the cell. Follow me through."
+            }
+            Self::Farewell => {
+                "THIEF\nA sword waits on floor 5 and a shield on floor 9. You'll want both. From here, we go our own ways."
+            }
+        }
+    }
+
+    pub(super) fn aftermath(self) -> &'static str {
+        match self {
+            Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
+            Self::Tunnel => "The thief slips through a gap in the west wall.",
+            Self::Farewell => "The thief leaves. The passage is clear.",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+pub(super) struct PrisonBreak {
+    pub(super) ambush: Location,
+    cell: Location,
+    thief: TilePos,
+    tunnel_wall: TilePos,
+    thief_exit: TilePos,
+    weakened: Weakened,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+struct Weakened {
+    health: i32,
+    attack: i32,
+    defense: i32,
+}
+
+impl PrisonBreak {
+    pub(super) fn bundled() -> Result<Self> {
+        Ok(serde_json::from_str(include_str!(
+            "../../assets/data/prison_break.json"
+        ))?)
+    }
+
+    pub(super) fn validate(self, floors: &HashMap<i32, Floor>) -> Result<()> {
+        let approach = floors
+            .get(&self.ambush.floor)
+            .context("missing ambush floor")?;
+        let prison = floors
+            .get(&self.cell.floor)
+            .context("missing prison floor")?;
+        ensure!(
+            self.ambush.floor != self.cell.floor
+                && matches!(
+                    approach.get(self.ambush.at),
+                    Some(Tile::Story(StoryBeat::Ambush))
+                ),
+            "invalid ambush marker"
+        );
+        ensure!(
+            matches!(prison.get(self.thief), Some(Tile::Blocker(Blocker::Thief)))
+                && matches!(prison.get(self.tunnel_wall), Some(Tile::Wall)),
+            "invalid prison layout"
+        );
+        ensure!(
+            self.thief_exit != self.cell.at
+                && [self.cell.at, self.thief_exit]
+                    .into_iter()
+                    .all(|at| at.in_bounds() && prison.get(at).is_none()),
+            "invalid prison landing or thief exit"
+        );
+        Ok(())
+    }
+
+    fn in_prison(self, at: TilePos) -> Location {
+        Location {
+            floor: self.cell.floor,
+            at,
+        }
+    }
+}
+
+/// Confirm the live encounter exactly once. Return changed cells for the view;
+/// a cross-floor capture uses the same scene cut as ordinary stairs.
+pub(super) fn confirm(
+    tower: &mut Tower,
+    stats: &mut PlayerStats,
+    hero: &mut Location,
+    beat: StoryBeat,
+) -> Option<Vec<Location>> {
+    let script = tower.prison;
+    let thief = script.in_prison(script.thief);
+    let wall = script.in_prison(script.tunnel_wall);
+    let exit = script.in_prison(script.thief_exit);
+    let site = match beat {
+        StoryBeat::Ambush => script.ambush,
+        StoryBeat::Tunnel => thief,
+        StoryBeat::Farewell => exit,
+    };
+    let in_range = match beat {
+        StoryBeat::Ambush => hero.at == site.at,
+        StoryBeat::Tunnel | StoryBeat::Farewell => {
+            (hero.at.col - site.at.col).abs() + (hero.at.row - site.at.row).abs() == 1
+        }
+    };
+    if hero.floor != site.floor
+        || !in_range
+        || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == beat)
+    {
+        return None;
+    }
+    tower.clear(site);
+    Some(match beat {
+        StoryBeat::Ambush => {
+            stats.health = script.weakened.health;
+            stats.attack = script.weakened.attack;
+            stats.defense = script.weakened.defense;
+            *hero = script.cell;
+            tower.set(thief, Tile::Story(StoryBeat::Tunnel));
+            vec![site, thief]
+        }
+        StoryBeat::Tunnel => {
+            tower.clear(wall);
+            tower.set(exit, Tile::Story(StoryBeat::Farewell));
+            vec![site, wall, exit]
+        }
+        StoryBeat::Farewell => vec![site],
+    })
+}
