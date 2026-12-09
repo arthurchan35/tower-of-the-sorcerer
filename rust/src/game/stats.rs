@@ -5,12 +5,14 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum Weapon {
     IronSword,
+    SilverSword,
 }
 
 impl Weapon {
     pub fn name(self) -> &'static str {
         match self {
             Self::IronSword => "Iron Sword",
+            Self::SilverSword => "Silver Sword",
         }
     }
 }

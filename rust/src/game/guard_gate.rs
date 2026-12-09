@@ -9,11 +9,63 @@ use super::{Blocker, Floor, Location, Tile, TilePos};
 
 #[derive(Deserialize)]
 pub(super) struct GuardGates {
-    pub(super) red_key: GuardGate,
+    red_key: GuardGate,
     pub(super) silver_shield: GuardGate,
+    // Each wing lists its entrance gate first, then the treasury gate.
+    pub(super) silver_sword: [GuardGate; 2],
+    east_vault: [GuardGate; 2],
 }
 
 impl GuardGates {
+    pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut GuardGate> {
+        [&mut self.red_key, &mut self.silver_shield]
+            .into_iter()
+            .chain(&mut self.silver_sword)
+            .chain(&mut self.east_vault)
+    }
+
+    pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {
+        let mut doors = HashSet::new();
+        let mut guards = HashSet::new();
+        for gate in [&self.red_key, &self.silver_shield]
+            .into_iter()
+            .chain(&self.silver_sword)
+            .chain(&self.east_vault)
+        {
+            gate.validate(floors)?;
+            ensure!(
+                doors.insert(gate.door),
+                "two guard gates credited to {:?}",
+                gate.door
+            );
+            for &at in &gate.guards {
+                let site = Location {
+                    floor: gate.door.floor,
+                    at,
+                };
+                ensure!(guards.insert(site), "guard is credited twice at {site:?}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Each upper roster is behind its own entrance gate. Read its original
+    /// positions before pruning defeated guards during checkpoint restoration.
+    pub(super) fn validate_wings(&self, empty: &impl Fn(Location) -> bool) -> Result<()> {
+        for [entrance, upper] in [&self.silver_sword, &self.east_vault] {
+            ensure!(
+                empty(entrance.door)
+                    || !upper.guards.iter().any(|&at| empty(Location {
+                        floor: upper.door.floor,
+                        at
+                    })),
+                "defeated guard behind sealed entrance at {:?}",
+                entrance.door
+            );
+        }
+        Ok(())
+    }
+
     pub(super) fn bundled() -> Result<Self> {
         Ok(serde_json::from_str(include_str!(
             "../../assets/data/guard_gates.json"

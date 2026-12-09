@@ -19,7 +19,7 @@ The repo's earlier C++ commits (`TowerOfTheSorcerer/Character.cpp`, `Hero.cpp`, 
 
 - Hero stats: HP, Attack, Defense, Gold (cap 9990 in the original), plus keys in yellow / blue / red.
 - Combat: hero strikes first; each side does `max(0, atk - def)` per round; if neither can damage the other the fight is impossible. Some monsters drain, regen, or hit twice.
-- Doors: yellow / blue / red consume matching keys; cyan doors are event gates (typically "kill all monsters on this floor").
+- Doors: yellow / blue / red consume matching keys; cyan doors are event gates tied to particular guards or story events.
 - Items: red gem +atk, blue gem +def, potions +HP, weapons/shields add their full pickup bonus and update the equipped item, specials trigger scripted effects.
 - Movement: arrow keys or WASD (one tile per press; turn-based).
 
@@ -37,7 +37,9 @@ Use the red key on floor 10 to reach the Skeleton Captain. Enter the center of t
 
 If you arrive with no keys, collect the captain’s spoils and the red gem in floor 10’s right wing. The southeast stair on floor 11 leads to floor 12. Beyond one yellow door and an Orc is a blue key for the shield route back on floor 11. The merchants and Fire Jar Shop on floor 12 do not trade yet; the concealed merchant stays behind a solid wall.
 
-Cross the bottom corridor on floor 13 rather than the lava lake: opening the yellow door does not make the lava walkable or grant the Sacred Sword. On floor 14, a concealed passage on the south side leads to the up stair. On floor 15 the Giant Octopus blocks the center. Take the eastern route and talk to the thief in the northeast; press Enter and he opens a way through the wall to the northern stair. The passage stays open when you return or reload. The stair to floor 16 is not linked yet. The [guarded red-key wall](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/SpecialWallController1.cs) on floor 14 remains sealed. The floor-15 [thief event](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel15Actor2.cs) opens only his passage; the octopus, its [magic gate](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/MagicDoorOctopusController.cs), the pickaxe and the merchant remain for a later slice.
+Cross the bottom corridor on floor 13 rather than the lava lake: opening the yellow door does not make the lava walkable or grant the Sacred Sword. On floor 14, a concealed passage on the south side leads to the up stair. On floor 15 the Giant Octopus blocks the center. Take the eastern route and talk to the thief in the northeast; press Enter and he opens a way through the wall to the northern stair. The passage stays open when you return or reload. The [guarded red-key wall](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/SpecialWallController1.cs) on floor 14 remains sealed. The floor-15 [thief event](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel15Actor2.cs) opens only his passage; the octopus, its [magic gate](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/MagicDoorOctopusController.cs), the pickaxe and the merchant remain for a later slice.
+
+The thief’s stair leads to floor 16. Gather yellow keys in the northwest and find the blue key on the east side to open the central blue door. The central Orc Warrior can be bypassed via the west aisle. On floor 17, each [magic gate](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/MagicDoorController.cs) opens only when both guards directly below it are defeated. Two pairs of Apprentice Guards protect the [Silver Sword](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemEquipmentWeapon2.cs) on the west; the Orc and Orc Warrior pairs on the east guard an optional cache. The Silver Sword adds the full 20 attack to your current stats. Floor 16's old-man hint and concealed Holy Water event are not implemented yet, and the stair to floor 18 is not linked.
 
 The floor-6 elder and merchants on floors 6 and 7 remain noninteractive. Earlier unfinished encounters include the floor-4 shop and elder, floor-5 notepad, floor-3 handbook, and floor-2 guard/captive rewards.
 
@@ -57,7 +59,7 @@ The Rust crate lives in `rust/`. Run the commands below from that directory.
 
 **F5** saves the current run to one slot; **F9** restores it, even after closing and restarting the game. Use them between turns, outside dialogue. There is no autosave. If a slot is missing, damaged, or from an incompatible content revision, the HUD explains why it was not loaded and your current game is untouched. The developer build can load the normal slot, resetting both test controls to off, but **never writes it**.
 
-The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. Schema 1 slots from both the floor-11 and floor-12 releases still load. In floor-11 slots, if both shield guards were already defeated, the previously inert door now opens; if one remains, defeating it opens the door normally. Loading never rewrites the file. The next F5 writes the floor-15 content revision. Unknown revisions are rejected.
+The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. Schema 1 slots from the floor-11, floor-12 and floor-15 releases still load. In floor-11 slots, if both shield guards were already defeated, the previously inert door now opens; if one remains, defeating it opens the door normally. Loading never rewrites the file. The next F5 writes the floor-17 content revision. Unknown revisions are rejected.
 
 ### Developer controls (opt-in)
 
@@ -80,7 +82,7 @@ rust/
 │   ├── floor_links.json    enabled floors and directed stair landings
 │   ├── prison_break.json   capture landing, tunnel, and weakened stats
 │   ├── thief_passage.json  upper-floor thief and the wall he opens
-│   ├── guard_gates.json    floor-8 red key and floor-11 Silver Shield guard groups
+│   ├── guard_gates.json    guard groups for floors 8, 11, and both wings of floor 17
 │   ├── captain_chapter.json floor-10 formation, spoils, and stage exit
 │   ├── enemy_stats.json    combat stats keyed by monster ID
 │   └── properties.json     resource catalog and numeric equipment bonuses
@@ -151,4 +153,4 @@ Concrete defaults this project commits to:
 - **Further floor progression.** Fill in the floor-2 captive rewards, floor-3 handbook, floor-4 shop and elder, floor-5 notepad, and floor-6/7 NPCs as later routes need them. Extend the stairs only with verified landings and a playable route. Map placements for later floors alone do not make those floors playable.
 - **Implement the unhandled item kinds.** `ItemKind::Unimplemented` covers items whose effect we haven't wired up (e.g. the teleport scepter). When floor coverage demands them, expand `ItemKind` and `apply_item`.
 - **Asset hot-reload.** Floor and property JSON are baked in via `include_str!`. Migrate to `AssetServer` once edit-and-see-the-change becomes worthwhile (no rebuild needed; Bevy can watch the file and re-trigger the load system).
-- **Other guarded rooms.** The floor-8 red-key and floor-11 Silver Shield gates each have an authored guard group. Other scripted rooms, including the floor-2 captives, still need their own verified triggers.
+- **Other guarded rooms.** Floor 8, floor 11, and four gates on floor 17 use the same validated guard-group rules. Other scripted rooms, including the floor-2 captives, still need their own verified triggers.

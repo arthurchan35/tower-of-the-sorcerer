@@ -258,3 +258,5 @@ mod sword;
 mod thief_bypass;
 
 mod checkpoints;
+
+mod silver_sword;

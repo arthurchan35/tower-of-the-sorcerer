@@ -256,7 +256,7 @@ fn opening_the_disguised_passage_updates_one_sprite_and_the_sword_updates_the_hu
 }
 
 #[test]
-fn shield_upgrades_refresh_the_gear_label_and_remove_only_the_pickup() {
+fn equipment_upgrades_refresh_the_gear_label_and_remove_only_the_pickup() {
     use tower_of_the_sorcerer::game::{PlayerStats, Shield, Weapon};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
@@ -321,6 +321,32 @@ fn shield_upgrades_refresh_the_gear_label_and_remove_only_the_pickup() {
     assert_eq!(
         app.world().get::<Text>(gear).unwrap().as_str(),
         "Iron Sword  /  Silver Shield"
+    );
+
+    app.world_mut().insert_resource(CurrentFloor(17));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(1, 8));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    let sword = TilePos::new(1, 9);
+    assert!(
+        app.world()
+            .get::<Sprite>(before[&sword])
+            .unwrap()
+            .texture_atlas
+            .is_some()
+    );
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
+    app.update();
+    let after = tile_entities(app.world_mut());
+    assert!(!after.contains_key(&sword));
+    assert_eq!(after.len() + 1, before.len());
+    assert!(after.iter().all(|(at, id)| before.get(at) == Some(id)));
+    let p = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((p.weapon, p.attack), (Some(Weapon::SilverSword), 40));
+    assert_eq!(
+        app.world().get::<Text>(gear).unwrap().as_str(),
+        "Silver Sword  /  Silver Shield"
     );
 }
 
