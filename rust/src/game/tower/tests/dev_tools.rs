@@ -27,6 +27,7 @@ fn phasing_keeps_all_door_colors_and_blockers_intact_and_cannot_leave_the_board(
         Tile::Door(DoorColor::Blue),
         Tile::Door(DoorColor::Red),
         Tile::Blocker(Blocker::IronDoor),
+        Tile::Blocker(Blocker::MagicDoor),
         Tile::Blocker(Blocker::Thief),
         Tile::Blocker(Blocker::OldMan),
         Tile::Blocker(Blocker::Merchant),
@@ -66,12 +67,12 @@ fn no_clip_does_not_skip_pickups_or_stair_rules() {
         ActionResult::ChangedFloor { .. }
     ));
     assert_eq!(run.hero, loc(2, 0, 9));
-    run.hero = loc(5, 0, 9);
+    run.hero = loc(9, 0, 1);
     assert!(matches!(
-        run.step_with(Up, NO_CLIP),
+        run.step_with(Down, NO_CLIP),
         ActionResult::UnlinkedStair { .. }
     ));
-    assert_eq!(run.hero, loc(5, 0, 9));
+    assert_eq!(run.hero, loc(9, 0, 1));
 }
 
 #[test]

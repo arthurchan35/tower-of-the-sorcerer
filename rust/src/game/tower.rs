@@ -163,12 +163,13 @@ fn read_floor(
                 continue;
             }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
-            (ResourceKind::Actor, 3 | 5 | 32) => Tile::Blocker(Blocker::OldMan),
+            (ResourceKind::Actor, 3..=5 | 32) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 15) => Tile::Blocker(Blocker::Shop),
-            (ResourceKind::Actor, 33) => Tile::Blocker(Blocker::Merchant),
+            (ResourceKind::Actor, 7 | 8 | 33) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
             (ResourceKind::Environment, 3) => Tile::Door(DoorColor::Red),
+            (ResourceKind::Environment, 4) => Tile::Blocker(Blocker::MagicDoor),
             (ResourceKind::Environment, 6) => Tile::Wall,
             (ResourceKind::Environment, 7) => Tile::Stairs(Stair::Up),
             (ResourceKind::Environment, 8) => Tile::Stairs(Stair::Down),
@@ -193,6 +194,14 @@ fn read_floor(
                     .and_then(|p| p.attack_bonus)
                     .filter(|&bonus| bonus > 0)
                     .context("missing or invalid iron sword AttackBonus")?,
+            }),
+            (ResourceKind::Item, 25) => Tile::Item(ItemKind::Shield {
+                kind: super::Shield::IronShield,
+                defense_bonus: properties
+                    .get(&(m.kind, m.id))
+                    .and_then(|p| p.defense_bonus)
+                    .filter(|&bonus| bonus > 0)
+                    .context("missing or invalid iron shield DefenseBonus")?,
             }),
             (ResourceKind::Enemy, id) => Tile::Enemy(EnemyTile {
                 id,

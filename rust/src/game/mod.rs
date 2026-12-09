@@ -12,7 +12,7 @@ pub use combat::{CombatOutcome, resolve_combat};
 pub use floor::{
     Blocker, Direction, DoorColor, EnemyTile, Floor, GRID_SIZE, ItemKind, Stair, Tile, TilePos,
 };
-pub use stats::{PlayerStats, Weapon};
+pub use stats::{PlayerStats, Shield, Weapon};
 pub use tower::{Location, Tower};
 
 use crate::app_state::AppState;
@@ -159,6 +159,10 @@ fn describe(result: &ActionResult) -> String {
         } => {
             format!("Equipped {}.", kind.name())
         }
+        ActionResult::PickedUp {
+            item: ItemKind::Shield { kind, .. },
+            ..
+        } => format!("Equipped {}.", kind.name()),
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }
@@ -170,6 +174,7 @@ fn describe(result: &ActionResult) -> String {
             "There is no way down here yet.".into()
         }
         ActionResult::BlockedBy { blocker } => match blocker {
+            Blocker::MagicDoor => "The magic door is sealed.",
             Blocker::IronDoor => "The iron door is shut.",
             Blocker::Thief => "The thief blocks the way.",
             Blocker::OldMan => "The old man blocks the way.",

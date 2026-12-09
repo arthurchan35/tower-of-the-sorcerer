@@ -7,6 +7,9 @@ use crate::game::{CurrentFloor, Player, PlayerStats, StatusMessage};
 pub struct StatsLabel;
 
 #[derive(Component)]
+pub struct EquipmentLabel;
+
+#[derive(Component)]
 pub struct StatusLabel;
 
 #[derive(Component)]
@@ -52,15 +55,34 @@ pub fn spawn_hud(mut commands: Commands) {
                 TextColor(Color::srgb(0.95, 0.95, 0.95)),
                 StatsLabel,
             ));
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(14.0),
+            // Equipment shares the second row with status, so longer loadouts
+            // don't wrap the main stat line down onto the board.
+            parent
+                .spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: Val::Px(8.0),
                     ..default()
-                },
-                TextColor(Color::srgb(0.75, 0.75, 0.80)),
-                StatusLabel,
-            ));
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.75, 0.75, 0.80)),
+                        StatusLabel,
+                    ));
+                    row.spawn((
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.95, 0.85, 0.66)),
+                        EquipmentLabel,
+                    ));
+                });
         });
 }
 
@@ -68,6 +90,7 @@ pub fn sync_stats(
     current: Res<CurrentFloor>,
     player: Query<Ref<PlayerStats>, With<Player>>,
     mut stats_label: Query<&mut Text, With<StatsLabel>>,
+    mut gear_label: Query<&mut Text, (With<EquipmentLabel>, Without<StatsLabel>)>,
 ) {
     let Ok(p) = player.single() else { return };
     if !current.is_changed() && !p.is_changed() {
@@ -80,9 +103,12 @@ pub fn sync_stats(
         "Floor {}  HP {}  ATK {}  DEF {}  GOLD {}  KEYS Y{} B{} R{}",
         current.0, p.health, p.attack, p.defense, p.gold, p.yellow_keys, p.blue_keys, p.red_keys,
     );
-    if let Some(weapon) = p.weapon {
-        text.push_str("  ");
-        text.push_str(weapon.name());
+    if let Ok(mut gear) = gear_label.single_mut() {
+        **gear = [p.weapon.map(|w| w.name()), p.shield.map(|s| s.name())]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("  /  ");
     }
 }
 

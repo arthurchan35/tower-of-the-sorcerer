@@ -8,7 +8,7 @@ use tower_of_the_sorcerer::{
     render::{
         RenderPlugin,
         animation::{SpriteAnimation, TileTransition},
-        hud::{StatsLabel, StatusLabel},
+        hud::{EquipmentLabel, StatsLabel, StatusLabel},
         tiles::{TileSprite, tile_to_world},
     },
 };
@@ -202,7 +202,7 @@ fn opening_the_disguised_passage_updates_one_sprite_and_the_sword_updates_the_hu
     use tower_of_the_sorcerer::game::{PlayerStats, Weapon};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
-    let label = singleton::<With<StatsLabel>>(app.world_mut());
+    let label = singleton::<With<EquipmentLabel>>(app.world_mut());
     app.world_mut().insert_resource(CurrentFloor(5));
     app.world_mut().entity_mut(hero).insert(TilePos::new(7, 0));
     app.update();
@@ -253,4 +253,48 @@ fn opening_the_disguised_passage_updates_one_sprite_and_the_sword_updates_the_hu
             .unwrap()
             .contains("Iron Sword")
     );
+}
+
+#[test]
+fn picking_up_the_shield_displays_both_slots_and_removes_only_the_pickup() {
+    use tower_of_the_sorcerer::game::{PlayerStats, Shield, Weapon};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
+    app.world_mut().insert_resource(CurrentFloor(9));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(8, 5),
+        PlayerStats {
+            weapon: Some(Weapon::IronSword),
+            attack: 20,
+            defense: 10,
+            ..PlayerStats::default()
+        },
+    ));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    let pickup = TilePos::new(8, 4);
+    assert!(
+        app.world()
+            .get::<Sprite>(before[&pickup])
+            .unwrap()
+            .texture_atlas
+            .is_some()
+    );
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Down));
+    app.update();
+    let after = tile_entities(app.world_mut());
+    assert!(!after.contains_key(&pickup));
+    assert_eq!(after.len() + 1, before.len());
+    assert!(
+        after
+            .iter()
+            .all(|(at, entity)| before.get(at) == Some(entity))
+    );
+    let p = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(p.shield, Some(Shield::IronShield));
+    assert_eq!((p.attack, p.defense), (20, 20));
+    let text = app.world().get::<Text>(gear).unwrap();
+    assert!(text.contains("Iron Sword") && text.contains("Iron Shield"));
 }

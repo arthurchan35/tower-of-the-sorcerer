@@ -26,6 +26,28 @@ impl Run {
         step_player(&mut self.tower, &mut self.stats, &mut self.hero, dir, rules)
     }
 
+    /// Replay ordinary directional inputs (e.g. "U2 L D3") through the turn resolver.
+    fn follow(&mut self, path: &str) {
+        for leg in path.split_whitespace() {
+            let (key, count) = leg.split_at(1);
+            let dir = match key {
+                "U" => Up,
+                "D" => Down,
+                "L" => Left,
+                "R" => Right,
+                _ => panic!("invalid direction in {leg}"),
+            };
+            self.walk(
+                dir,
+                if count.is_empty() {
+                    1
+                } else {
+                    count.parse().unwrap()
+                },
+            );
+        }
+    }
+
     fn walk(&mut self, dir: Direction, count: usize) {
         for _ in 0..count {
             self.step(dir);
@@ -227,4 +249,5 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
 mod dev_tools;
 
 mod prison;
+mod shield;
 mod sword;

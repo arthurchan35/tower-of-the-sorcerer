@@ -5,8 +5,8 @@ use bevy::prelude::*;
 use crate::game::story::StoryBeat;
 
 use crate::game::{
-    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Stair, Tile, TileChanged,
-    TilePos, Tower, Weapon,
+    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, Player, Shield, Stair, Tile,
+    TileChanged, TilePos, Tower, Weapon,
 };
 
 use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
@@ -148,11 +148,12 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Door(DoorColor::Red) => return None,
         Tile::Stairs(_) => "stairs_up",
         Tile::Blocker(Blocker::Notepad) => "notepad",
+        Tile::Blocker(Blocker::MagicDoor) => "door_magic",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
             ItemKind::YellowKey => "yellow_key",
             ItemKind::BlueKey => "blue_key",
-            ItemKind::RedKey => return None,
+            ItemKind::RedKey => "red_key",
             ItemKind::Potion(amount) => {
                 if *amount <= 200 {
                     "small_potion"
@@ -166,6 +167,10 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
                 kind: Weapon::IronSword,
                 ..
             } => "iron_sword",
+            ItemKind::Shield {
+                kind: Shield::IronShield,
+                ..
+            } => "iron_shield",
             ItemKind::Unimplemented => "pharaoh_scepter",
         },
         Tile::Enemy(e) => match e.id {
@@ -187,6 +192,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
         Tile::Door(DoorColor::Red) => Color::srgb(0.85, 0.25, 0.25),
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
+        Tile::Blocker(Blocker::MagicDoor) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
         Tile::Story(StoryBeat::Ambush) => Color::NONE,
         Tile::Blocker(Blocker::Thief) | Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell) => {
