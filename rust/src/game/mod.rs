@@ -174,6 +174,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
+        ActionResult::Lava => "The lava is impassable.".into(),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
@@ -207,7 +208,9 @@ fn describe(result: &ActionResult) -> String {
             Blocker::OldMan => "The old man blocks the way.",
             Blocker::Merchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
-            Blocker::ConcealedMerchant => "The wall is solid.",
+            Blocker::ConcealedMerchant | Blocker::ConcealedRedKey => "The wall is solid.",
+            Blocker::SacredSword => "The Sacred Sword is out of reach.",
+            Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",
             Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),

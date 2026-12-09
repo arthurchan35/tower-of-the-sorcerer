@@ -67,12 +67,12 @@ fn no_clip_does_not_skip_pickups_or_stair_rules() {
         ActionResult::ChangedFloor { .. }
     ));
     assert_eq!(run.hero, loc(2, 0, 9));
-    run.hero = loc(12, 1, 0);
+    run.hero = loc(15, 6, 10);
     assert!(matches!(
         run.step_with(Left, NO_CLIP),
         ActionResult::UnlinkedStair { .. }
     ));
-    assert_eq!(run.hero, loc(12, 1, 0));
+    assert_eq!(run.hero, loc(15, 6, 10));
     run.hero = loc(11, 1, 6);
     assert!(matches!(
         run.step_with(Up, NO_CLIP),
@@ -174,4 +174,28 @@ fn fight_fixture(hp: i32) -> Run {
         }),
     );
     run
+}
+
+#[test]
+fn no_clip_does_not_thaw_lava_or_consume_deferred_sword_and_octopus() {
+    let mut run = Run::new();
+    let before = run.stats;
+    for (floor, at, tile) in [
+        (13, [5, 2], Tile::Lava),
+        (13, [5, 6], Tile::Blocker(Blocker::SacredSword)),
+        (15, [5, 6], Tile::Blocker(Blocker::GiantOctopus)),
+    ] {
+        let site = Location {
+            floor,
+            at: at.into(),
+        };
+        let start = Location {
+            at: site.at.step(Down),
+            ..site
+        };
+        run.hero = start;
+        run.step_with(Up, NO_CLIP);
+        assert_eq!((run.hero, run.stats), (start, before));
+        assert_eq!(run.tower.floor(floor).get(site.at), Some(&tile));
+    }
 }

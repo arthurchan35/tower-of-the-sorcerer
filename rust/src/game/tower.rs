@@ -5,10 +5,11 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 pub(super) mod checkpoint;
+mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::GuardGates;
-use super::story::{PrisonBreak, StoryBeat};
+use super::story::{PrisonBreak, StoryBeat, ThiefPassage};
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
@@ -43,6 +44,7 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
+    pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
     floors: HashMap<i32, Floor>,
@@ -74,6 +76,7 @@ impl Tower {
         guard_gates: GuardGates,
     ) -> Result<Self> {
         let captain = CaptainChapter::bundled()?;
+        let passage = ThiefPassage::bundled()?;
         let mut starts = HashMap::new();
         let mut floors = HashMap::new();
         for id in config.floors {
@@ -85,6 +88,7 @@ impl Tower {
                 properties,
                 prison.ambush,
                 captain.trap(),
+                passage.thief,
             )
             .with_context(|| format!("reading floor {id}"))?;
             floors.insert(id, floor);
@@ -127,12 +131,14 @@ impl Tower {
             );
         }
         prison.validate(&floors)?;
+        passage.validate(&floors)?;
         guard_gates.red_key.validate(&floors)?;
         guard_gates.silver_shield.validate(&floors)?;
         captain.validate(&floors)?;
         Ok(Self {
             start,
             prison,
+            passage,
             guard_gates,
             captain,
             floors,
@@ -201,27 +207,17 @@ fn read_floor(
     properties: &PropertyTable,
     ambush: Location,
     captain_trap: Location,
+    thief_passage: Location,
 ) -> Result<(Floor, TilePos)> {
     let mut floor = Floor::default();
     let mut start = None;
     let mut occupied = HashSet::new();
-    // F12's northeast corner has two authored records, unlike ordinary secret
-    // doors. Until its encounter is implemented it remains a single solid wall.
-    let merchant_corner = TilePos::new(10, 10);
-    let (mut wall_seen, mut merchant_seen) = (false, false);
+    let mut layered = layers::LayeredCell::for_floor(id);
     for m in placements.iter().filter(|m| m.level == id) {
         let at = TilePos::from_origin_centered(m.point.x, m.point.y);
-        if id == 12 && at == merchant_corner {
-            let seen = match (m.kind, m.id) {
-                (ResourceKind::Environment, 12) => &mut wall_seen,
-                (ResourceKind::Actor, 10) => &mut merchant_seen,
-                _ => bail!("unexpected placement on concealed merchant at {at:?}"),
-            };
-            ensure!(
-                !*seen && (m.point.x, m.point.y) == (5.0, 5.0),
-                "invalid concealed merchant placement"
-            );
-            *seen = true;
+        if let Some(cell) = &mut layered
+            && cell.take(at, m)?
+        {
             continue;
         }
         ensure!(
@@ -233,14 +229,17 @@ fn read_floor(
                 ensure!(start.replace(at).is_none(), "duplicate player marker");
                 continue;
             }
+            (ResourceKind::Actor, 14) if thief_passage == (Location { floor: id, at }) => {
+                Tile::Story(StoryBeat::UpperPassage)
+            }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
             (ResourceKind::Actor, 3..=5 | 32) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 15 | 16) => Tile::Blocker(Blocker::Shop),
-            (ResourceKind::Actor, 7..=9 | 33) => Tile::Blocker(Blocker::Merchant),
+            (ResourceKind::Actor, 7..=9 | 11 | 33) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
             (ResourceKind::Environment, 3) => Tile::Door(DoorColor::Red),
-            (ResourceKind::Environment, 4) => Tile::Blocker(Blocker::MagicDoor),
+            (ResourceKind::Environment, 4 | 5) => Tile::Blocker(Blocker::MagicDoor),
             (ResourceKind::Environment, 6) => Tile::Wall,
             (ResourceKind::Environment, 7) => Tile::Stairs(Stair::Up),
             (ResourceKind::Environment, 8) => Tile::Stairs(Stair::Down),
@@ -252,6 +251,7 @@ fn read_floor(
             }
             (ResourceKind::Environment, 11) => Tile::Blocker(Blocker::IronDoor),
             (ResourceKind::Environment, 12) => Tile::SecretDoor,
+            (ResourceKind::Environment, 15) => Tile::Lava,
             (ResourceKind::Item, 1) => Tile::Item(ItemKind::YellowKey),
             (ResourceKind::Item, 2) => Tile::Item(ItemKind::BlueKey),
             (ResourceKind::Item, 3) => Tile::Item(ItemKind::RedKey),
@@ -261,6 +261,7 @@ fn read_floor(
             (ResourceKind::Item, 8) => Tile::Item(ItemKind::BLUE_GEM),
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
+            (ResourceKind::Item, 32) => Tile::Blocker(Blocker::SacredSword),
             (ResourceKind::Item, 24) => Tile::Item(ItemKind::Weapon {
                 kind: super::Weapon::IronSword,
                 attack_bonus: properties
@@ -291,12 +292,8 @@ fn read_floor(
         };
         floor.set(at, tile);
     }
-    if id == 12 {
-        ensure!(
-            wall_seen && merchant_seen,
-            "incomplete concealed merchant placement"
-        );
-        floor.set(merchant_corner, Tile::Blocker(Blocker::ConcealedMerchant));
+    if let Some(cell) = layered {
+        cell.finish(&mut floor)?;
     }
     Ok((floor, start.context("missing player marker")?))
 }
