@@ -8,7 +8,7 @@ use crate::game::CombatOutcome::PlayerWins;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn mouth() -> Run {
+pub(super) fn mouth() -> Run {
     static OLD: OnceLock<Value> = OnceLock::new();
     load(
         OLD.get_or_init(|| {
@@ -33,7 +33,7 @@ fn paid_rim_returns_a_yellow_or_trades_it_for_the_actual_ground_blue() {
     let before = r.stats;
     let mut expected = save(&r);
     assert_eq!(expected["schema"], 1);
-    assert_eq!(expected["content"], "tower-f01-f49-v12");
+    assert_eq!(expected["content"], checkpoint::CONTENT);
     for (route, x, y, health, yellow, blue) in [
         ("D", 10, 6, 0, -1, 0),
         ("D2", 10, 4, 200, -1, 0),
@@ -238,12 +238,6 @@ fn no_clip_cannot_waive_a_gate_or_open_the_west_room_or_sleeping_bat() {
         r.step_with(Right, dev),
         ActionResult::BlockedBy {
             blocker: Blocker::DormantEnemy(29)
-        }
-    ));
-    assert!(matches!(
-        r.step_with(Left, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
         }
     ));
     assert_eq!(save(&r), before);

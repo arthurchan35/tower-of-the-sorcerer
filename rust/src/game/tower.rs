@@ -492,6 +492,7 @@ fn read_floor(
                         | (Enemy, 28, 4, 10)
                         | (Enemy, 31, 8, 10)
                         | (Enemy, 26, 8, 4)
+                        | (Enemy, 30, 5, 2)
                         | (Item, 31, 8, 7)
                 ),
                 "unexpected F43 placement at {at:?}"
