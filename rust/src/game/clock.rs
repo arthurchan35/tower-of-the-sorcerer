@@ -45,6 +45,7 @@ pub(super) enum Mirror {
     Ground,
     Held,
     Spent,
+    SpentF41,
 }
 
 /// Only actual yellow payments are journaled: the seven automatic openings
@@ -139,7 +140,15 @@ pub(super) fn collect(
 }
 
 pub(super) fn reflect(tower: &mut Tower, hero: &mut Location, rules: TurnRules) -> bool {
-    if !tower.has_mirror() || !ordinary(rules) || !tower.clock_ground(*hero) {
+    if !tower.has_mirror() || !ordinary(rules) {
+        return false;
+    }
+    if let Some(target) = super::down_flyer::reflect(tower, *hero) {
+        tower.clock.as_mut().unwrap().mirror = Some(Mirror::SpentF41);
+        *hero = target;
+        return true;
+    }
+    if !tower.clock_ground(*hero) {
         return false;
     }
     let edge = super::GRID_SIZE - 1;

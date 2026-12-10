@@ -34,6 +34,7 @@ fn previous() -> Run {
                 (loc(45, 1, 10), 1592, 21, 2, 2)
             );
             let mut old = save(&r);
+            old.as_object_mut().unwrap().remove("visited_f42"); // Not recorded by this historical release.
             old["content"] = "tower-f01-f50-v2".into();
             old
         })

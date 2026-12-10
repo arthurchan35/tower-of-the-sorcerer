@@ -123,6 +123,11 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     if matches!(tile, Tile::Enemy(EnemyTile { id: 15 | 23, .. })) {
         sprite.custom_size = Some(Vec2::splat(3.0 * TILE_PX));
     }
+    if matches!(tile, Tile::Item(ItemKind::DownFlyer)) {
+        // Invert the port's original winged-device art for the matching descent.
+        sprite.flip_y = true;
+        sprite.color = Color::srgb(0.89, 0.75, 1.0);
+    }
     if matches!(tile, Tile::Stairs(Stair::Down)) {
         // Reuse the bundled stair silhouette; descending steps run into shadow.
         sprite.flip_y = true;
@@ -292,6 +297,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         | Tile::LetterWall(LetterWall::Revealed)
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
+        | Tile::ConcealedEnemy(_)
         | Tile::Blocker(
             Blocker::ThiefWall
             | Blocker::VaultSidePassage
@@ -358,7 +364,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
             ItemKind::Mirror => "mirror",
-            ItemKind::UpFlyer => "up_flyer",
+            ItemKind::UpFlyer | ItemKind::DownFlyer => "up_flyer",
             ItemKind::DragonDagger => "iron_sword",
             ItemKind::FreezeCharm => "blue_gem",
             ItemKind::Cross => "cross",
@@ -418,6 +424,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::LetterWall(LetterWall::Revealed)
         | Tile::SecretDoor
         | Tile::ConcealedItem(_)
+        | Tile::ConcealedEnemy(_)
         | Tile::Blocker(
             Blocker::ThiefWall
             | Blocker::VaultSidePassage
@@ -491,7 +498,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.95, 0.72, 0.25)
         }
         Tile::Item(ItemKind::Mirror) => Color::srgb(0.55, 0.89, 0.96),
-        Tile::Item(ItemKind::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
+        Tile::Item(ItemKind::UpFlyer | ItemKind::DownFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(

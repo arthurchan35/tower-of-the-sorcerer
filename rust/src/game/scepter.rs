@@ -35,6 +35,7 @@ pub(super) fn may_collect(tower: &Tower, from: Location, rules: TurnRules) -> bo
 
 /// Called only after the resolver accepts a physical stair and its landing.
 pub(super) fn record_stair(tower: &mut Tower, from: Location, to: Location, rules: TurnRules) {
+    super::down_flyer::record_stair(tower, from, to, rules);
     let next = match (tower.stair_visits, from.floor, to.floor) {
         (None, 1, 2) => Visits::ThroughF2,
         (Some(Visits::ThroughF2), 2, 3) => Visits::ThroughF3,
@@ -63,10 +64,17 @@ pub(super) fn travel(
     direction: Stair,
     rules: TurnRules,
 ) -> Result<Location, Refusal> {
-    if !tower.has_scepter()
-        || rules.no_clip
-        || rules.invulnerable
-        || !tower.early_ground(hero)
+    if !tower.has_scepter() || rules.no_clip || rules.invulnerable {
+        return Err(Refusal::Approach);
+    }
+    if hero.floor == 41 {
+        return super::down_flyer::page(tower, hero, direction).ok_or(if !tower.visited_f42 {
+            Refusal::Undiscovered
+        } else {
+            Refusal::Approach
+        });
+    }
+    if !tower.early_ground(hero)
         || ![
             Direction::Up,
             Direction::Down,

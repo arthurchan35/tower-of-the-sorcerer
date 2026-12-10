@@ -5,6 +5,7 @@ mod captives;
 mod clock;
 pub mod combat;
 mod demon;
+mod down_flyer;
 mod dragon;
 pub use demon::Cue as DemonCue;
 mod earthquake;
@@ -212,10 +213,10 @@ fn advance_turn(
                             format!("The Scepter returns you to F{}.", to.floor)
                         }
                         Err(scepter::Refusal::Approach) => {
-                            "Stand beside stairs on F1–F3 without dev powers.".into()
+                            "Use the Scepter beside a supported stair without dev powers.".into()
                         }
                         Err(scepter::Refusal::OutsideRange) => {
-                            "The Scepter currently connects F1–F3 only.".into()
+                            "No Scepter route in that direction here.".into()
                         }
                         Err(scepter::Refusal::Undiscovered) => {
                             "Discover that floor by its ordinary stairs first.".into()
@@ -229,10 +230,12 @@ fn advance_turn(
                     feedback.status.0 = if clock::reflect(&mut tower, &mut location, rules) {
                         // Like a load, a same-floor teleport is a scene cut, not a walk across walls.
                         current.set_changed();
-                        "The Mirror reflects you across F39, then disappears.".into()
+                        format!(
+                            "The Mirror reflects you across F{}, then disappears.",
+                            location.floor
+                        )
                     } else {
-                        "Use the Mirror on F39 with a clear reflection and a way back. You keep it."
-                            .into()
+                        "No safe reflection here. You keep the Mirror.".into()
                     };
                 }
                 break;
@@ -320,6 +323,7 @@ fn advance_turn(
             ActionResult::OpenedDoor { at, .. }
             | ActionResult::RevealedPassage { at }
             | ActionResult::RevealedWall { at }
+            | ActionResult::WardedFlyer { at, .. }
             | ActionResult::PickedUp { at, .. } => {
                 feedback.changed.write(TileChanged(Location {
                     floor: location.floor,
@@ -344,6 +348,15 @@ fn advance_turn(
                 if let Some(beat) = dialogue {
                     feedback.next_state.set(AppState::Dialogue(beat));
                     break;
+                }
+            }
+            ActionResult::WardedDoor { at, shift, .. } => {
+                feedback.changed.write(TileChanged(Location {
+                    floor: location.floor,
+                    at,
+                }));
+                if let Some(changes) = shift {
+                    feedback.changed.write_batch(changes.map(TileChanged));
                 }
             }
             ActionResult::WizardRetreated { changes, .. } => {
@@ -462,6 +475,11 @@ fn describe(result: &ActionResult) -> String {
             hp_needed: Some(hp),
         } => format!("The Vampire would kill you. Need {hp} more HP at your current strength."),
         ActionResult::Dialogue(_) | ActionResult::Scene { .. } => "Press Enter to continue.".into(),
+        ActionResult::FlyerReturnNeeded => "Before sealing the passage, bring the Scepter, visit F42 by stairs, and leave enough HP for the way back.".into(),
+        ActionResult::WardedDoor{hp_lost,shift:Some(_),..} => format!("Door opened; the High Wizard retreats: -{hp_lost} HP."),
+        ActionResult::WardedDoor{hp_lost,..} => format!("Door opened. Wizard magic: -{hp_lost} HP."),
+        ActionResult::WardedFlyer{hp_lost,..} => format!("Down Flyer collected. The paired guards take {hp_lost} HP."),
+        ActionResult::PickedUp{ item:ItemKind::DownFlyer,.. } => "Down Flyer collected. Keep it for a later descent.".into(),
         ActionResult::GuardPulse { hp_lost } => {
             format!("The two Magic Guards halve your HP: -{hp_lost} HP.")
         }
@@ -485,11 +503,11 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::PickedUp {
             item: ItemKind::PharaohScepter,
             ..
-        } => "Pharaoh’s Scepter: Page Up / Down beside stairs revisits floors 1–3.".into(),
+        } => "Pharaoh’s Scepter: Page Up / Down beside stairs revisits discovered routes.".into(),
         ActionResult::PickedUp {
             item: ItemKind::Mirror,
             ..
-        } => "Picked up the Mirror. Press M to reflect on F39.".into(),
+        } => "Picked up the Mirror. Press M at a safe reflection.".into(),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
@@ -597,6 +615,9 @@ fn describe(result: &ActionResult) -> String {
                     Some(GateOpening::One(site)) if *site == octopus::SEAL => {
                         line.push_str(" The Octopus seal opens, revealing a Pickaxe.");
                     }
+                    Some(GateOpening::One(site)) if *site == down_flyer::EAST => {
+                        line.push_str(" The eastern wall loosens.");
+                    }
                     Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
                     Some(GateOpening::Prison(_)) => line.push_str(" All six iron cell doors open."),
                     Some(GateOpening::Archmage) => {
@@ -604,6 +625,9 @@ fn describe(result: &ActionResult) -> String {
                     }
                     Some(GateOpening::Dragon) => line
                         .push_str(" The northern seal opens; the charm and potions are exposed."),
+                    Some(GateOpening::Pair([cut,drop])) if (*cut,*drop)==(down_flyer::CUT,down_flyer::DROP) => {
+                        line.push_str(" A wall rises. A Down Flyer lies north of it.");
+                    }
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),
                     Some(GateOpening::KeyCache(_)) => {
                         line.push_str(" The west wall reveals one red and four yellow keys.");

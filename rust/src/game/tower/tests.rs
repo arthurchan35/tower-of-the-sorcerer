@@ -262,6 +262,7 @@ mod checkpoints;
 mod clock_corridors;
 mod clock_mirror;
 mod cross;
+mod down_flyer;
 mod foothold;
 mod scepter;
 

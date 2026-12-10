@@ -80,6 +80,7 @@ pub enum DoorColor {
 pub enum ItemKind {
     Mirror,
     UpFlyer,
+    DownFlyer,
     DragonDagger,
     FreezeCharm,
     Cross,
@@ -161,6 +162,7 @@ pub enum Tile {
     Lava,
     SecretDoor,
     ConcealedItem(ItemKind),
+    ConcealedEnemy(EnemyTile),
     Door(DoorColor),
     Stairs(Stair),
     Blocker(Blocker),
@@ -195,6 +197,7 @@ impl Tile {
             | Self::LetterWall(_)
             | Self::SecretDoor
             | Self::ConcealedItem(_)
+            | Self::ConcealedEnemy(_)
             | Self::Door(_)
             | Self::Blocker(_) => true,
             _ => false,

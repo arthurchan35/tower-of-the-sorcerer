@@ -19,8 +19,8 @@ use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
 use crate::game::{
-    archmage, captives, clock, demon, dragon, earthquake, flyer, freeze, holy_water, late_thief,
-    portal_corridor, puppet, scepter, wizard::high,
+    archmage, captives, clock, demon, down_flyer, dragon, earthquake, flyer, freeze, holy_water,
+    late_thief, portal_corridor, puppet, scepter, wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -92,7 +92,8 @@ const FINALE: &str = "tower-f01-f50-v1";
 const EARTHQUAKE: &str = "tower-f01-f50-v2";
 const UP_FLYER: &str = "tower-f01-f50-v3";
 const CLOCK: &str = "tower-f01-f50-v4";
-pub(super) const CONTENT: &str = "tower-f01-f50-v5";
+const SCEPTER: &str = "tower-f01-f50-v5";
+pub(super) const CONTENT: &str = "tower-f01-f50-v6";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -128,6 +129,10 @@ pub(crate) struct Checkpoint {
     clock: Option<clock::Face>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stair_visits: Option<scepter::Visits>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    down_flyer: Option<down_flyer::Phase>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    visited_f42: bool,
     cells: Vec<Delta>,
 }
 
@@ -360,6 +365,7 @@ impl Checkpoint {
                 || dragon::owns(site)
                 || archmage::owns(site)
                 || clock::owns(site)
+                || down_flyer::owns(site)
                 || portal_corridor::owns(site)
             {
                 continue;
@@ -392,6 +398,8 @@ impl Checkpoint {
             flyer: tower.flyer,
             clock: tower.clock,
             stair_visits: tower.stair_visits,
+            down_flyer: tower.down_flyer,
+            visited_f42: tower.visited_f42,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -452,7 +460,19 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let scepter_era = self.content == CONTENT;
+        let down_era = self.content == CONTENT;
+        let scepter_era = down_era || self.content == SCEPTER;
+        let reflected_here = self
+            .clock
+            .is_some_and(|f| f.mirror == Some(clock::Mirror::SpentF41));
+        ensure!(
+            down_era || self.down_flyer.is_none() && !self.visited_f42 && !reflected_here,
+            "F41 wall or stair receipt before its revision"
+        );
+        ensure!(
+            !reflected_here || self.down_flyer.is_some_and(down_flyer::Phase::split),
+            "F41 Mirror spent before the wall"
+        );
         ensure!(
             scepter_era || self.stair_visits.is_none(),
             "stair visits before their revision"
@@ -556,6 +576,10 @@ impl Checkpoint {
         ensure!(
             clock_era || (self.clock.is_none() && !claims(clock::room)),
             "F39 clock before its revision"
+        );
+        ensure!(
+            down_era || !claims(down_flyer::new_room),
+            "sealed historical F41 side room"
         );
         let chamber_claim = claims(|s| s.floor == flyer::FLOOR);
         let wearing_sacred = self.stats.shield == Some(Shield::SacredShield);
@@ -778,7 +802,14 @@ impl Checkpoint {
             } else {
                 self.hero.floor
             })
-            .max(if self.archmage.is_some() { 25 } else { 0 }),
+            .max(if self.archmage.is_some() { 25 } else { 0 })
+            .max(if self.visited_f42 {
+                42
+            } else if self.down_flyer.is_some() {
+                41
+            } else {
+                0
+            }),
             i32::max,
         );
         let visited_dragon = self.dragon.is_some()
@@ -846,6 +877,10 @@ impl Checkpoint {
             ensure!(
                 !clock::owns(d.site),
                 "F39 clock face comes from paid doors, not cell deltas"
+            );
+            ensure!(
+                !down_flyer::owns(d.site),
+                "F41 encounter comes from its phase, not cells"
             );
             changes.insert(d.site, d.value);
         }
@@ -1540,6 +1575,7 @@ impl Checkpoint {
             dragon::release(&mut staged, won);
         }
         clock::restore(&mut staged, self.clock)?;
+        down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
         staged.flyer = self.flyer;
         if self.flyer == Some(flyer::Flyer::Spent) {
             // Attack never falls after F3. Current HP, unlike attack, may have
@@ -1754,7 +1790,16 @@ impl Checkpoint {
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if trapped && *s == crate::game::guard_gate::F49_UPPER {
+                            if staged.down_flyer == Some(down_flyer::Phase::Ground)
+                                && s.floor == 41
+                                && matches!((s.at.col, s.at.row), (4 | 6, 7))
+                            {
+                                // The loose Flyer now occupies the only approach to the
+                                // two guard alcoves. Their legitimate earlier fights
+                                // were possible from the historically paid central aisle.
+                                // A receipt is not a walkable seed for a current hero there.
+                                *cell == Cell::Empty && reachable.contains(&down_flyer::NORTH)
+                            } else if trapped && *s == crate::game::guard_gate::F49_UPPER {
                                 // Its historical lower approach was proven above. The active
                                 // chamber's own reach set cannot seed any outside receipt.
                                 true

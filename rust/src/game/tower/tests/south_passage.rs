@@ -27,6 +27,7 @@ pub(super) fn prepared() -> Run {
         );
         let mut old = save(&r);
         old["content"] = json!("tower-f01-f46-v2");
+        old.as_object_mut().unwrap().remove("visited_f42");
         old
     });
     load(slot.clone()).unwrap()
