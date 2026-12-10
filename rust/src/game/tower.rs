@@ -497,8 +497,9 @@ fn read_floor(
             ensure!(
                 matches!(
                     (m.kind, m.id),
-                    (Actor, 1) | (Environment, 6) | (Enemy, 26..=29 | 31) | (Item, 1..=3 | 6 | 8)
-                ),
+                    (Actor, 1) | (Environment, 6) | (Enemy, 26..=29 | 31) | (Item, 1 | 2 | 6 | 8)
+                ) || (m.kind, m.id, at) == (Enemy, 30, foothold::NORTH_KNIGHT.at)
+                    || (m.kind, m.id, at) == (Item, 3, foothold::NORTH_RED.at),
                 "unexpected F42 placement at {at:?}"
             );
         }

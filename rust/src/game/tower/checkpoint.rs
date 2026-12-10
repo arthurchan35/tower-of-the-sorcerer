@@ -64,7 +64,8 @@ const NORTH_SHORTCUT: &str = "tower-f01-f48-v5";
 const NORTHEAST_CACHE: &str = "tower-f01-f48-v6";
 const RED_ENTRY: &str = "tower-f01-f49-v1";
 const LOWER_GATE: &str = "tower-f01-f49-v2";
-pub(super) const CONTENT: &str = "tower-f01-f49-v3";
+const JADE: &str = "tower-f01-f49-v3";
+pub(super) const CONTENT: &str = "tower-f01-f49-v4";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -180,12 +181,13 @@ fn net_yellow_on_board(tower: &Tower) -> i64 {
 
 /// A key acquired later can balance today's wallet without having been
 /// available to buy an earlier door. The F12 sale has two possible dates;
-/// the F34 and F37 caches can fund neither the F10 nor the F20 door.
+/// F34/F37 cannot fund F10/F20, nor can the F42 key fund F38 or F40.
 fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result<()> {
     let mut through_captain = 0_i64;
     let mut through_vampire =
         i64::from(staged.red_key_purchase == Some(RedKeyPurchase::BeforeVampireDoor));
-    let mut whole_tower = i64::from(staged.red_key_purchase.is_some());
+    let sale = i64::from(staged.red_key_purchase.is_some());
+    let (mut through_shield, mut through_gauntlet, mut whole_tower) = (sale, sale, sale);
     for s in board_cells(baseline) {
         let before = baseline.floor(s.floor).get(s.at);
         let after = staged.floor(s.floor).get(s.at);
@@ -204,10 +206,20 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result
         if s.floor <= vampire::DOOR.floor {
             through_vampire += delta;
         }
+        if s.floor <= 38 {
+            through_shield += delta;
+        }
+        if s.floor <= gauntlet::DOOR.floor {
+            through_gauntlet += delta;
+        }
         whole_tower += delta;
     }
     ensure!(
-        through_captain >= 0 && through_vampire >= 0 && i64::from(wallet) == whole_tower,
+        through_captain >= 0
+            && through_vampire >= 0
+            && through_shield >= 0
+            && through_gauntlet >= 0
+            && i64::from(wallet) == whole_tower,
         "unfunded red key or earlier chapter"
     );
     Ok(())
@@ -298,7 +310,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | LOWER_GATE | RED_ENTRY => crate::game::wizard::RED_ENTRY,
+            CONTENT | JADE | LOWER_GATE | RED_ENTRY => crate::game::wizard::RED_ENTRY,
             NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
             | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
@@ -330,7 +342,13 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
-        let supports_jade = self.content == CONTENT;
+        let north_claimed = foothold::f42_north(self.hero)
+            || self.cells.iter().any(|d| foothold::f42_north(d.site));
+        ensure!(
+            !north_claimed || self.content == CONTENT,
+            "F42 north room was sealed in this revision"
+        );
+        let supports_jade = matches!(self.content.as_str(), CONTENT | JADE);
         ensure!(
             supports_jade
                 || !(pickaxe_cache::jade_contains(self.hero)
@@ -740,6 +758,10 @@ impl Checkpoint {
         ensure!(
             farewell == empty(crate::game::farewell::CAPTAIN),
             "partial F42 Captain farewell"
+        );
+        ensure!(
+            !north_claimed || (won_gauntlet && farewell && empty(foothold::NORTH_KNIGHT)),
+            "F42 north room requires the F40 stair, the farewell and the defeated Black Knight"
         );
         if farewell {
             crate::game::farewell::complete(&mut staged);
