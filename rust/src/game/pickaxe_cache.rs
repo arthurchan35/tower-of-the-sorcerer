@@ -161,16 +161,16 @@ pub(super) fn use_pickaxe(
 ) -> Option<Location> {
     let breach = BREACHES.iter().find(|b| b.approach == hero)?;
     if !stats.has_pickaxe
+        || tower.pickaxe_breach.is_some()
+        || tower.floor(breach.wall.floor).get(breach.wall.at) != Some(&Tile::Wall)
         || [octopus::CENTER, octopus::SEAL]
             .iter()
             .any(|s| tower.floor(s.floor).get(s.at).is_some())
-        || !BREACHES
-            .iter()
-            .all(|b| tower.floor(b.wall.floor).get(b.wall.at) == Some(&Tile::Wall))
     {
         return None;
     }
     tower.clear(breach.wall);
+    tower.pickaxe_breach = Some(*breach);
     stats.has_pickaxe = false;
     Some(breach.wall)
 }

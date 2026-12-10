@@ -306,7 +306,7 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
     );
     assert_eq!(
         floor.get([4, 9].into()),
-        Some(&Tile::Blocker(Blocker::ScrollMerchant))
+        Some(&Tile::Story(crate::game::story::StoryBeat::EarthquakeOffer))
     );
     assert_eq!(floor.get([0, 10].into()), Some(&Tile::Stairs(Stair::Up)));
     // A fresh tower would mask an accidentally linked stair behind F20’s

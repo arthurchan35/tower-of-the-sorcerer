@@ -315,7 +315,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantItem(30)) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
-        Tile::Blocker(Blocker::GoldenJarMerchant | Blocker::ScrollMerchant) => "key_merchant",
+        Tile::Blocker(Blocker::GoldenJarMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantItem(1 | 4)) => "yellow_key",
         Tile::Blocker(Blocker::DormantItem(2)) => "blue_key",
         Tile::Blocker(Blocker::DormantItem(5)) => "small_potion",
@@ -342,6 +342,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             | StoryBeat::KeyBundleTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
+            | StoryBeat::EarthquakeOffer
+            | StoryBeat::EarthquakeTip
             | StoryBeat::HealingOffer
             | StoryBeat::HealingTip
             | StoryBeat::LateBlueKeyOffer
@@ -477,9 +479,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::WizardHint,
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
-        Tile::Blocker(
-            Blocker::DormantItem(_) | Blocker::GoldenJarMerchant | Blocker::ScrollMerchant,
-        ) => Color::srgb(0.95, 0.72, 0.25),
+        Tile::Blocker(Blocker::DormantItem(_) | Blocker::GoldenJarMerchant) => {
+            Color::srgb(0.95, 0.72, 0.25)
+        }
         Tile::Blocker(Blocker::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
@@ -493,6 +495,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::KeyBundleTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
+            | StoryBeat::EarthquakeOffer
+            | StoryBeat::EarthquakeTip
             | StoryBeat::HealingOffer
             | StoryBeat::HealingTip
             | StoryBeat::LateBlueKeyOffer

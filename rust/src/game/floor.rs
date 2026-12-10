@@ -137,7 +137,6 @@ pub enum Blocker {
     DormantItem(u32),
     SymmetryGuide,
     GoldenJarMerchant,
-    ScrollMerchant,
     UpFlyer,
     DragonBody,
     DragonSeal,
@@ -187,7 +186,6 @@ impl Tile {
                 | Blocker::DormantItem(_)
                 | Blocker::SymmetryGuide
                 | Blocker::GoldenJarMerchant
-                | Blocker::ScrollMerchant
                 | Blocker::UpFlyer
                 | Blocker::DragonBody
                 | Blocker::DragonSeal

@@ -443,6 +443,8 @@ fn captain_muster_reconciles_the_formation_and_victory_waits_for_confirmation() 
 
 #[path = "floor_scene/checkpoint.rs"]
 mod checkpoint;
+#[path = "floor_scene/earthquake_scroll.rs"]
+mod earthquake_scroll;
 #[path = "support/manual.rs"]
 mod manual;
 
