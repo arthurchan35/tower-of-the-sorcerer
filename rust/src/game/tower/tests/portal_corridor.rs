@@ -43,13 +43,10 @@ fn geometry(r: &Run, open: bool) {
 }
 
 fn assert_finish(r: &mut Run, to23: bool) {
+    // An unsafe hero can still turn away from the newly active one-way portal.
+    r.stats.health = 1;
     let before = save(r);
-    assert!(matches!(
-        r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantPortal
-        }
-    ));
+    assert!(matches!(r.step(Up), ActionResult::FinaleRefused { .. }));
     assert_eq!(save(r), before);
     restore(r);
     geometry(r, true);
@@ -220,4 +217,14 @@ fn no_clip_cannot_walk_around_the_mouth_or_enter_the_portal() {
         }
     ));
     assert_eq!(r.tower.plot18, None);
+}
+
+/// Rule-test setup using the existing deterministic floor route; native QA
+/// separately replays both an unedited weak slot and an earned trained slot.
+pub(super) fn ready_mouth() -> Run {
+    let mut r = entrance(true);
+    reveal(&mut r);
+    r.follow("D4 L5 U R4 U9");
+    assert_eq!(r.hero, crate::game::finale::MOUTH);
+    r
 }

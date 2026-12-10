@@ -8,4 +8,5 @@ pub enum AppState {
     Dialogue(StoryBeat),
     GauntletCharge,
     GameOver,
+    CampaignComplete,
 }

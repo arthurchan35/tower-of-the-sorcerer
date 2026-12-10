@@ -145,6 +145,7 @@ pub enum Blocker {
     DormantBat,
     SealedGate(DoorColor),
     DormantPortal,
+    Starscape,
     SorcererTrigger,
     VaultSidePassage,
     Princess,
@@ -193,6 +194,7 @@ impl Tile {
                 | Blocker::ThiefWall
                 | Blocker::DormantBat
                 | Blocker::SealedGate(_)
+                | Blocker::Starscape
                 | Blocker::DormantPortal
                 | Blocker::VaultSidePassage
                 | Blocker::SorcererTrigger

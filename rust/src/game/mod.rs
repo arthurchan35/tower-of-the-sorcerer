@@ -7,7 +7,9 @@ mod demon;
 mod dragon;
 pub use demon::Cue as DemonCue;
 mod farewell;
+mod finale;
 pub use farewell::{Cue as ExecutionCue, Figure};
+pub use finale::Cue as FinaleCue;
 mod fire_jar;
 mod freeze;
 pub(crate) mod gauntlet;
@@ -117,7 +119,7 @@ fn advance_turn(
     mut tower: ResMut<Tower>,
     mut current: ResMut<CurrentFloor>,
     mut feedback: TurnFeedback,
-    #[cfg(feature = "dev-tools")] tools: Option<Res<crate::dev_tools::DevTools>>,
+    #[cfg(feature = "dev-tools")] mut tools: Option<ResMut<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
     if intents.is_empty() && feedback.state.get() != &AppState::GauntletCharge {
@@ -151,11 +153,28 @@ fn advance_turn(
     }
     let mut next_stats = *stats;
     #[cfg(feature = "dev-tools")]
-    let rules = tools.map_or(TurnRules::STANDARD, |tools| tools.0);
+    let rules = tools
+        .as_deref()
+        .map_or(TurnRules::STANDARD, |tools| tools.0);
     #[cfg(not(feature = "dev-tools"))]
     let rules = TurnRules::STANDARD;
     for intent in intents.read() {
         let dir = match (feedback.state.get(), *intent) {
+            (AppState::CampaignComplete, TurnIntent::NewGame) => {
+                // Reset the live run only. The existing save remains the player's to load.
+                let fresh = Tower::bundled().expect("invalid bundled tower");
+                location = fresh.start;
+                *tower = fresh;
+                next_stats = PlayerStats::default();
+                feedback.charge_clock.0 = 0.0;
+                #[cfg(feature = "dev-tools")]
+                if let Some(tools) = tools.as_deref_mut() {
+                    tools.0 = TurnRules::STANDARD;
+                }
+                feedback.status.0 = "New game. Your saved game is unchanged.".into();
+                feedback.next_state.set(AppState::Playing);
+                break;
+            }
             (AppState::Dialogue(beat), TurnIntent::Confirm) => {
                 let next = story::confirm(&mut tower, &mut next_stats, &mut location, *beat, rules)
                     .and_then(|confirmation| {
@@ -165,7 +184,9 @@ fn advance_turn(
                         feedback.status.0 = confirmation.status;
                         confirmation.next
                     });
-                let state = if gauntlet::ChargePath::current(&tower).is_some() {
+                let state = if tower.finale.complete() && tower.finale.cue.is_none() {
+                    AppState::CampaignComplete
+                } else if gauntlet::ChargePath::current(&tower).is_some() {
                     feedback.charge_clock.0 = 0.0;
                     AppState::GauntletCharge
                 } else {
@@ -346,6 +367,15 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::KnightRefused {
             hp_needed: Some(hp),
         } => format!("The Knight Captain would kill you. Need {hp} more HP. You can go back."),
+        ActionResult::FinaleRefused { hp_needed: None } => {
+            "One-way portal: you cannot pierce the final demon’s armor.".into()
+        }
+        ActionResult::FinaleRefused { hp_needed: Some(n) } => {
+            format!("One-way portal: need {n} more HP. You can still retreat.")
+        }
+        ActionResult::FinaleRewardLimit => {
+            "The final reward would exceed your gold limit. Spend gold first.".into()
+        }
         ActionResult::DemonFormation => {
             "Leave the corners standing. Defeat the four middle guards first.".into()
         }
@@ -449,6 +479,7 @@ fn describe(result: &ActionResult) -> String {
                 "This gate is sealed; no key was spent."
             }
             Blocker::SealedGate(DoorColor::Red) => "This red gate is sealed; no key was spent.",
+            Blocker::Starscape => "The stars lie beyond the tower.",
             Blocker::DormantPortal => "The portal is not active yet.",
             Blocker::SorcererTrigger => "Nothing happens here yet.",
             Blocker::Princess => "You cannot reach the Princess from here.",

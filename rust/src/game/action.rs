@@ -86,6 +86,10 @@ pub enum ActionResult {
         hp_needed: Option<i32>,
     },
     DemonFormation,
+    FinaleRefused {
+        hp_needed: Option<i32>,
+    },
+    FinaleRewardLimit,
     DemonRefused {
         hp_needed: Option<i64>,
     },
@@ -146,6 +150,12 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    if let Some(cue) = tower.finale.cue {
+        return ActionResult::Dialogue(StoryBeat::Finale(cue));
+    }
+    if tower.finale.complete() {
+        return ActionResult::Bumped;
+    }
     if *player == archmage::WARNING
         && tower.floor(25).get(player.at) == Some(&Tile::Story(StoryBeat::ArchmageWarning))
     {
@@ -262,6 +272,12 @@ pub fn step_player(
                 beat: StoryBeat::VampireIntro,
                 changes: vampire::summon(tower),
             }
+        }
+        Some(Tile::Blocker(Blocker::DormantPortal)) if site == super::finale::PORTAL => {
+            super::finale::enter(tower, stats, player)
+        }
+        Some(Tile::Story(StoryBeat::Finale(_))) if site == super::finale::ACTOR => {
+            super::finale::speak(tower, *player)
         }
         Some(Tile::Story(StoryBeat::Puppet(_))) => super::puppet::enter(tower, *player, stats),
         Some(Tile::Story(StoryBeat::ArchmageWarning))
@@ -446,6 +462,11 @@ pub fn step_player(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            if target == super::finale::ACTOR
+                && (enemy != tower.finale.boss || !super::finale::may_fight(tower, *player))
+            {
+                return ActionResult::Bumped;
+            }
             if target == archmage::BOSS
                 && (enemy.id != archmage::ID
                     || !archmage::ready(tower, archmage::Phase::Warned)
@@ -467,8 +488,11 @@ pub fn step_player(
                 }
                 Some(CaptainContact::Fight) | None => {}
             }
-            // Developer invulnerability must not earn either boss's real prizes.
-            let combat_rules = if target == super::dragon::CENTER || target == archmage::BOSS {
+            // Developer invulnerability must not earn these bosses' real prizes.
+            let combat_rules = if target == super::dragon::CENTER
+                || target == archmage::BOSS
+                || target == super::finale::ACTOR
+            {
                 TurnRules::STANDARD
             } else {
                 rules
@@ -479,15 +503,16 @@ pub fn step_player(
                 hp_lost,
             } = outcome
             {
-                if target == archmage::BOSS
-                    && stats.gold > super::stats::MAX_SAVED_STAT - gold_gained
-                {
-                    return ActionResult::ArchmageRewardLimit;
-                }
-                if target == super::dragon::CENTER
-                    && stats.gold > super::stats::MAX_SAVED_STAT - gold_gained
-                {
-                    return ActionResult::DragonRewardLimit;
+                if stats.gold > super::stats::MAX_SAVED_STAT - gold_gained {
+                    if target == super::finale::ACTOR {
+                        return ActionResult::FinaleRewardLimit;
+                    }
+                    if target == archmage::BOSS {
+                        return ActionResult::ArchmageRewardLimit;
+                    }
+                    if target == super::dragon::CENTER {
+                        return ActionResult::DragonRewardLimit;
+                    }
                 }
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
                     return ActionResult::ShieldTrapNeedsShield;

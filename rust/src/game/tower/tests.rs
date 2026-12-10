@@ -325,6 +325,7 @@ mod west_bat_supplies;
 
 mod archmage_chamber;
 mod dragon_chamber;
+mod finale;
 mod freeze_charm;
 mod healing_merchant;
 mod holy_water;
