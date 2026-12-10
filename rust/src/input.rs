@@ -8,6 +8,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, Message)]
 pub enum TurnIntent {
     Move(Direction),
+    UsePickaxe,
     Confirm,
     Decline,
 }
@@ -37,6 +38,10 @@ fn keyboard_input(
         }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    if keys.just_pressed(KeyCode::KeyP) {
+        writer.write(TurnIntent::UsePickaxe);
+        return;
     }
     let dir = if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {
         Direction::Up

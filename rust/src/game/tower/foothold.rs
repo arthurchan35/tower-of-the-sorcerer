@@ -212,7 +212,10 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (37, 0, 8) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (37, 0, 5) => (ResourceKind::Item, 5, Tile::Item(ItemKind::Potion(200))),
         (37, 10, 10) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
-        (37, 4, 6) => (ResourceKind::Item, 16, Tile::Blocker(Blocker::Bomb)),
+        (37, _, _) if at == pickaxe_cache::BREACH.at => (Environment, 6, Tile::Wall),
+        (37, _, _) if let Some((id, item)) = pickaxe_cache::prize(at) => {
+            (ResourceKind::Item, id, Tile::Item(item))
+        }
         (36, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (36, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (36, 0, 10) => (Actor, 34, Tile::Story(StoryBeat::MovementHint)),
@@ -304,6 +307,9 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
                 );
             }
         }
+    }
+    if id == 37 {
+        pickaxe_cache::validate_layout(floor)?;
     }
     if id == 38 {
         shield_trap::validate_layout(floor)?;

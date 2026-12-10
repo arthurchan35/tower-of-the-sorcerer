@@ -75,5 +75,8 @@ fn one_animated_octopus_reveals_a_single_center_pickaxe_before_the_hud_claims_it
     assert_eq!(collected.len() + 1, exposed.len());
     assert!(!collected.contains_key(&center));
     assert!(collected.iter().all(|(p, id)| exposed.get(p) == Some(id)));
-    assert_eq!(app.world().get::<Text>(gear).unwrap().as_str(), "Pickaxe");
+    assert_eq!(
+        app.world().get::<Text>(gear).unwrap().as_str(),
+        "Pickaxe [P]"
+    );
 }

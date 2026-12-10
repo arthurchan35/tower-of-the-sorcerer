@@ -298,3 +298,4 @@ mod west_supplies;
 mod wizard_antechamber;
 
 mod octopus_pickaxe;
+mod pickaxe_cache;

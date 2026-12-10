@@ -51,7 +51,8 @@ const LATE_BLUE_TRADE: &str = "tower-f01-f45-v2";
 const EAST_AISLE: &str = "tower-f01-f46-v1";
 const WEST_SUPPLIES: &str = "tower-f01-f46-v2";
 const SOUTH_PASSAGE: &str = "tower-f01-f47-v1";
-pub(super) const CONTENT: &str = "tower-f01-f47-v2";
+const OCTOPUS: &str = "tower-f01-f47-v2";
+pub(super) const CONTENT: &str = "tower-f01-f47-v3";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -282,7 +283,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | SOUTH_PASSAGE => crate::game::wizard::SOUTH_PASSAGE,
+            CONTENT | OCTOPUS | SOUTH_PASSAGE => crate::game::wizard::SOUTH_PASSAGE,
             WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
             LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
@@ -387,13 +388,29 @@ impl Checkpoint {
         };
 
         let mut staged = Tower::bundled()?;
+        let supports_octopus = matches!(self.content.as_str(), OCTOPUS | CONTENT);
         let octopus_won = changes.contains_key(&octopus::CENTER);
+        let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
+        let breached = changes.get(&pickaxe_cache::BREACH) == Some(&Cell::Empty);
+        let bomb_taken = changes.get(&pickaxe_cache::BOMB) == Some(&Cell::Empty);
         ensure!(
-            (self.content == CONTENT || !octopus_won)
+            (supports_octopus || !octopus_won)
                 && changes.get(&octopus::SEAL) == octopus_won.then_some(&Cell::Empty)
-                && self.stats.has_pickaxe == (changes.get(&octopus::CENTER) == Some(&Cell::Empty)),
+                && self.stats.has_pickaxe == (pickaxe_taken && !breached),
             "Octopus, seal and carried Pickaxe do not agree"
         );
+        ensure!(
+            (!breached || (self.content == CONTENT && pickaxe_taken))
+                && self.stats.has_bomb == bomb_taken
+                && (!bomb_taken || breached),
+            "Pickaxe breach, Bomb and inventory do not agree"
+        );
+        if breached {
+            // Project only the one ordinary wall that this revision can remove.
+            // The shared reachability pass must still prove the trip to it and
+            // each cleared pickup; the other three chambers stay sealed.
+            staged.clear(pickaxe_cache::BREACH);
+        }
         if octopus_won {
             let enemy = octopus::contact(&baseline, octopus::CENTER).context("missing Octopus")?;
             ensure!(
@@ -402,10 +419,7 @@ impl Checkpoint {
                 "invalid Octopus victory"
             );
             octopus::release(&mut staged);
-        } else if self.content != CONTENT
-            && octopus::covers(self.hero)
-            && self.hero != octopus::CENTER
-        {
+        } else if !supports_octopus && octopus::covers(self.hero) && self.hero != octopus::CENTER {
             // Old boards had only a one-square blocker. Restore any of their
             // eight legal neighboring positions to the open southern approach.
             self.hero.at.row = 4;
