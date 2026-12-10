@@ -55,6 +55,8 @@ pub struct PlayerStats {
     pub has_cross: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_pickaxe: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_bomb: bool,
     pub gold: i32,
     pub yellow_keys: u32,
     pub blue_keys: u32,
@@ -71,6 +73,7 @@ impl Default for PlayerStats {
             shield: None,
             has_cross: false,
             has_pickaxe: false,
+            has_bomb: false,
             gold: 0,
             yellow_keys: 0,
             blue_keys: 0,

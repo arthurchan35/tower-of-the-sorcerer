@@ -697,3 +697,5 @@ mod south_passage;
 
 #[path = "floor_scene/octopus.rs"]
 mod octopus;
+#[path = "floor_scene/pickaxe_cache.rs"]
+mod pickaxe_cache;

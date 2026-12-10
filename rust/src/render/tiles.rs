@@ -261,7 +261,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::JadeShield) => "iron_shield",
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
-        Tile::Blocker(Blocker::Bomb) => "bomb",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
         Tile::Blocker(Blocker::GoldenJarMerchant | Blocker::ScrollMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantItem(1 | 4)) => "yellow_key",
@@ -291,6 +290,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Item(kind) => match kind {
             ItemKind::Cross => "cross",
             ItemKind::Pickaxe => "pickaxe",
+            ItemKind::Bomb => "bomb",
             ItemKind::YellowKey => "yellow_key",
             ItemKind::BlueKey => "blue_key",
             ItemKind::RedKey => "red_key",
@@ -412,7 +412,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Blocker::DormantItem(_) | Blocker::GoldenJarMerchant | Blocker::ScrollMerchant,
         ) => Color::srgb(0.95, 0.72, 0.25),
         Tile::Blocker(Blocker::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
-        Tile::Blocker(Blocker::Bomb) => Color::srgb(0.36, 0.47, 0.56),
+        Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(
             StoryBeat::RedKeyOffer

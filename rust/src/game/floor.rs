@@ -80,6 +80,7 @@ pub enum DoorColor {
 pub enum ItemKind {
     Cross,
     Pickaxe,
+    Bomb,
     YellowKey,
     BlueKey,
     RedKey,
@@ -137,7 +138,6 @@ pub enum Blocker {
     SymmetryGuide,
     GoldenJarMerchant,
     ScrollMerchant,
-    Bomb,
     UpFlyer,
     Dragon,
     DragonBody,
@@ -191,7 +191,6 @@ impl Tile {
                 | Blocker::JadeShield
                 | Blocker::SacredSword
                 | Blocker::UpFlyer
-                | Blocker::Bomb
                 | Blocker::Dragon
                 | Blocker::DragonBody
                 | Blocker::DragonSeal

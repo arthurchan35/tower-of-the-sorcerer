@@ -43,7 +43,7 @@ fn ledger(r: &Run, pos: [i32; 2], hp: i32, gold: i32, ys: u32, bs: u32) {
     );
 }
 
-// All 32 treasures (including the deferred Bomb) sit behind the original
+// All 32 treasures (including the Bomb) sit behind the original
 // masonry. Compare the complete interior, not just the hero's inventory.
 fn interior(r: &Run) -> Vec<(TilePos, Tile)> {
     let mut result: Vec<_> = r
@@ -56,7 +56,7 @@ fn interior(r: &Run) -> Vec<(TilePos, Tile)> {
     assert_eq!(
         result
             .iter()
-            .filter(|(_, t)| matches!(t, Tile::Item(_) | Tile::Blocker(Blocker::Bomb)))
+            .filter(|(_, t)| matches!(t, Tile::Item(_)))
             .count(),
         32
     );
@@ -202,7 +202,7 @@ fn old_headers_and_inaccessible_treasury_changes_are_rejected() {
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn phasing_cannot_enter_the_treasury_from_any_edge_or_take_the_dormant_bomb() {
+fn phasing_cannot_enter_the_treasury_from_any_edge_or_take_the_sealed_bomb() {
     let tools = TurnRules {
         no_clip: true,
         invulnerable: true,
@@ -227,12 +227,7 @@ fn phasing_cannot_enter_the_treasury_from_any_edge_or_take_the_dormant_bomb() {
     r.hero = loc(37, 3, 6); // focused fixture inside the otherwise sealed chamber
     let before = r.stats;
     for rules in [TurnRules::STANDARD, tools] {
-        assert!(matches!(
-            r.step_with(Right, rules),
-            ActionResult::BlockedBy {
-                blocker: Blocker::Bomb
-            }
-        ));
+        assert!(matches!(r.step_with(Right, rules), ActionResult::Bumped));
     }
     assert_eq!(r.stats, before);
     assert_eq!(interior(&r), vault);

@@ -10,7 +10,6 @@ mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
-use super::octopus;
 use super::story::{
     BLUE_KEY_MERCHANT, BUNDLE_MERCHANT, BUNDLE_YELLOWS, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak,
     RED_KEY_MERCHANT, RedKeyPurchase, STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
@@ -20,6 +19,7 @@ use super::{
     GateOpening, gauntlet, guard_cache, knight_captain, knight_vault, magic_guard, shield_trap,
     vampire,
 };
+use super::{octopus, pickaxe_cache};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
 };
@@ -441,7 +441,7 @@ fn read_floor(
         }
         if id == 37 {
             use ResourceKind::{Actor, Environment, Item};
-            // Perimeter landmarks and the deferred artifact are matched above.
+            // Perimeter landmarks and the Pickaxe room are matched above.
             ensure!(
                 matches!((m.kind, m.id), (Actor, 1) | (Environment, 6))
                     || (m.kind == ResourceKind::Enemy && foothold::quake_guard(at) == Some(m.id))

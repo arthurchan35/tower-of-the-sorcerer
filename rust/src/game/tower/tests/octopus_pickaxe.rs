@@ -152,6 +152,11 @@ fn old_ring_footing_migrates_without_free_prize_and_new_slots_cannot_spawn_in_li
             let mut slot = before.clone();
             slot["hero"] = json!(site);
             assert!(load(slot.clone()).is_err());
+            slot["content"] = json!("tower-f01-f47-v2");
+            assert!(
+                load(slot.clone()).is_err(),
+                "v2 already has the live footprint"
+            );
             slot["content"] = json!("tower-f01-f47-v1");
             if site == CENTER {
                 assert!(load(slot).is_err());
@@ -169,7 +174,7 @@ fn old_ring_footing_migrates_without_free_prize_and_new_slots_cannot_spawn_in_li
 #[test]
 fn checkpoints_require_header_seal_defeated_enemy_and_matching_tool_state() {
     let base = save(&ready());
-    for version in ["tower-f01-f47-v1", "tower-f01-f47-v2"] {
+    for version in ["tower-f01-f47-v1", "tower-f01-f47-v2", checkpoint::CONTENT] {
         for center in [None, Some("pickaxe"), Some("empty")] {
             for opened in [false, true] {
                 for held in [false, true] {
@@ -185,7 +190,7 @@ fn checkpoints_require_header_seal_defeated_enemy_and_matching_tool_state() {
                     let legal = match center {
                         None => !opened && !held,
                         Some(s) => {
-                            version == "tower-f01-f47-v2" && opened && held == (s == "empty")
+                            version != "tower-f01-f47-v1" && opened && held == (s == "empty")
                         }
                     };
                     assert_eq!(

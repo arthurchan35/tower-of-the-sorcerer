@@ -14,6 +14,7 @@ mod knight_vault;
 mod late_thief;
 mod magic_guard;
 mod octopus;
+mod pickaxe_cache;
 pub mod save_slot;
 mod shield_trap;
 pub mod stats;
@@ -166,6 +167,15 @@ fn advance_turn(
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
                 feedback.status.0 = "You leave the offer for later.".into();
                 feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Playing, TurnIntent::UsePickaxe) => {
+                if pickaxe_cache::use_pickaxe(&mut tower, &mut next_stats, location) {
+                    feedback.changed.write(TileChanged(pickaxe_cache::BREACH));
+                    feedback.status.0 = "The Pickaxe breaks the wall and is spent.".into();
+                } else if next_stats.has_pickaxe {
+                    feedback.status.0 = "No wall to break here. You keep the Pickaxe.".into();
+                }
                 break;
             }
             (AppState::Playing, TurnIntent::Move(dir)) => dir,
@@ -323,7 +333,11 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::PickedUp {
             item: ItemKind::Pickaxe,
             ..
-        } => "Found the Pickaxe.".into(),
+        } => "Found the Pickaxe. Press P at the west wall of the F37 northwest cache.".into(),
+        ActionResult::PickedUp {
+            item: ItemKind::Bomb,
+            ..
+        } => "Found the Bomb.".into(),
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }
@@ -360,7 +374,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::UpFlyer => "The upward flying device is out of reach.",
-            Blocker::Bomb => "The Bomb cannot be used yet.",
             Blocker::JadeShield => "The Jade Shield is out of reach.",
             Blocker::SymmetryGuide => "The guide is beyond the sealed gate.",
             Blocker::ScrollMerchant => "The scroll merchant is beyond the sealed passage.",

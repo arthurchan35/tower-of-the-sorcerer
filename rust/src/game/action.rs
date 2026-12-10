@@ -159,7 +159,9 @@ pub fn step_player(
         && !tower.blocks_story_phasing(*player, site);
     // F7 may put the hero on an adjacent wall. An unpaid booth is still
     // closed from *every* direction; phasing never earns a guard victory.
-    if super::guard_cache::guard_behind_door(tower, site) {
+    if super::guard_cache::guard_behind_door(tower, site)
+        || super::pickaxe_cache::sealed_prize(tower, site)
+    {
         return ActionResult::Bumped;
     }
     // A tentacle contacts the one real enemy, not a second tile or loot source.
@@ -349,6 +351,7 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     match kind {
         ItemKind::Cross => stats.has_cross = true,
         ItemKind::Pickaxe => stats.has_pickaxe = true,
+        ItemKind::Bomb => stats.has_bomb = true,
         ItemKind::YellowKey => stats.yellow_keys += 1,
         ItemKind::BlueKey => stats.blue_keys += 1,
         ItemKind::RedKey => stats.red_keys += 1,
