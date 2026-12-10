@@ -4,6 +4,13 @@ use super::*;
 use tower_of_the_sorcerer::game::{PlayerStats, StatusMessage};
 use tower_of_the_sorcerer::render::sprite_catalog::SpriteCatalog;
 
+fn press(app: &mut App, key: KeyCode) {
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.reset_all();
+    keys.press(key);
+    app.update();
+}
+
 #[test]
 fn entry_cast_animated_guards_and_separate_potions_are_visible_with_ordinary_keys() {
     use KeyCode::{ArrowDown, ArrowLeft, ArrowRight, KeyW};
@@ -48,12 +55,6 @@ fn entry_cast_animated_guards_and_separate_potions_are_visible_with_ordinary_key
             (&expected.image, &expected.texture_atlas)
         );
     }
-    let press = |app: &mut App, key| {
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.reset_all();
-        keys.press(key);
-        app.update();
-    };
     for _ in 0..3 {
         press(&mut app, KeyW);
     }
@@ -121,5 +122,66 @@ fn entry_cast_animated_guards_and_separate_potions_are_visible_with_ordinary_key
     );
     assert_eq!(app.world().get::<TilePos>(hero), Some(&[6, 7].into()));
     assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 527);
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+}
+
+#[test]
+fn warded_yellow_door_disappears_before_the_player_steps_through_it() {
+    use KeyCode::ArrowDown;
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(48));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(3, 6),
+        PlayerStats {
+            health: 1727,
+            attack: 148,
+            defense: 205,
+            yellow_keys: 1,
+            ..default()
+        },
+    ));
+    app.update();
+    let mut drawn = tile_entities(app.world_mut());
+    assert!(
+        app.world()
+            .get::<SpriteAnimation>(drawn[&[2, 6].into()])
+            .is_some()
+    );
+    assert!(
+        app.world()
+            .get::<SpriteAnimation>(drawn[&[3, 4].into()])
+            .is_some()
+    );
+
+    press(&mut app, ArrowDown);
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((stats.health, stats.yellow_keys), (1727, 0));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[3, 6].into()));
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("Opened Yellow door")
+    );
+    assert!(drawn.remove(&[3, 5].into()).is_some());
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+
+    press(&mut app, ArrowDown);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[3, 5].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 1627);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("-100 HP")
+    );
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+
+    press(&mut app, ArrowDown);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[3, 4].into()));
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((stats.health, stats.gold), (802, 80));
+    assert!(drawn.remove(&[3, 4].into()).is_some());
     assert_eq!(tile_entities(app.world_mut()), drawn);
 }

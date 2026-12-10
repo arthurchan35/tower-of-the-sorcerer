@@ -339,7 +339,7 @@ fn checkpoints_prove_the_floor_cap_funded_gate_gallery_and_live_guard_cells() {
 }
 
 #[test]
-fn every_original_placement_and_only_the_eastern_and_central_footprint_is_released() {
+fn every_original_placement_and_only_the_released_footprint_is_walkable() {
     let map = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
     let rows: Vec<_> = map.into_iter().filter(|r| r.level == 48).collect();
     assert_eq!(rows.len(), 73);
@@ -390,6 +390,8 @@ fn every_original_placement_and_only_the_eastern_and_central_footprint_is_releas
         .chain((6..10).map(|x| [x, 4].into()))
         .chain((4..10).map(|x| [x, 7].into()))
         .chain([[3, 6], [4, 6], [4, 8], [6, 6], [6, 8], [8, 6], [8, 8]].map(Into::into))
+        .chain([[0, 6], [1, 6], [2, 6], [0, 5], [3, 5]].map(Into::into))
+        .chain((2..=4).flat_map(|x| (3..=4).map(move |y| [x, y].into())))
         .collect();
     assert_eq!(seen, expected);
     let mut bad = rows.clone();

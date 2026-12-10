@@ -269,6 +269,7 @@ pub fn step_player(
                 super::wizard::NW_YELLOW,
                 super::wizard::NW_BLUE,
                 super::wizard::POTION_GATE,
+                super::wizard::WEST_YELLOW,
             ]
             .contains(&site)
             .then(|| super::wizard::arrival(tower, site, stats, 0, None));
@@ -287,7 +288,12 @@ pub fn step_player(
                 } else {
                     tower.clear(site);
                 }
-                player.at = to;
+                // The reference Door cancels the opening move. At this
+                // warded mouth the distinction matters: payment is not an
+                // arrival, and the next actual step pays the live spell.
+                if site != super::wizard::WEST_YELLOW {
+                    player.at = to;
+                }
                 ActionResult::OpenedDoor { at: to, color }
             } else {
                 ActionResult::LockedDoor { color }

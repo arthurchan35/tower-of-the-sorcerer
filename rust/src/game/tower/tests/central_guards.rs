@@ -33,14 +33,6 @@ fn leaving_the_three_potions_for_the_return_makes_the_west_explorable() {
     assert_eq!(save(&r), before);
     r.follow("D2 L");
     assert_eq!(r.hero, loc(48, 3, 6));
-    for (dir, expected) in [
-        (Down, Blocker::SealedGate(DoorColor::Yellow)),
-        (Left, Blocker::DormantEnemy(28)),
-    ] {
-        let before = save(&r);
-        assert!(matches!(r.step(dir), ActionResult::BlockedBy {blocker} if blocker == expected));
-        assert_eq!(save(&r), before);
-    }
     restore(&mut r);
     r.follow("R U R");
     assert!(matches!(
