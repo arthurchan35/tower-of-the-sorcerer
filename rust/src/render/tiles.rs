@@ -5,8 +5,8 @@ use bevy::prelude::*;
 use crate::game::story::StoryBeat;
 
 use crate::game::{
-    Blocker, CurrentFloor, DoorColor, Figure, GRID_SIZE, ItemKind, LetterWall, Location, Player,
-    Shield, Stair, Tile, TileChanged, TilePos, Tower, Weapon,
+    Blocker, CurrentFloor, DoorColor, EnemyTile, Figure, GRID_SIZE, ItemKind, LetterWall, Location,
+    Player, Shield, Stair, Tile, TileChanged, TilePos, Tower, Weapon,
 };
 
 use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
@@ -156,8 +156,11 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     }
     // Use distinct, animated silhouettes from the bundled sheets while the
     // upper-floor-specific artwork is unavailable.
-    if let Tile::Enemy(enemy) = tile {
-        match enemy.id {
+    if matches!(tile, Tile::Blocker(Blocker::JadeShield)) {
+        sprite.color = Color::srgb(0.40, 0.88, 0.62);
+    }
+    if let Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) = tile {
+        match id {
             12 => sprite.color = Color::srgb(0.70, 0.85, 0.59),
             18 => sprite.color = Color::srgb(0.65, 0.89, 1.0),
             19 => sprite.color = Color::srgb(1.0, 0.78, 0.59),
@@ -252,6 +255,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::Captain | Figure::BlackKnight)) => "skeleton_captain",
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
+        Tile::Blocker(Blocker::JadeShield) => "iron_shield",
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::Bomb) => "bomb",
@@ -272,7 +276,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         )
         | Tile::Blocker(Blocker::KeyMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
-        Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
             ItemKind::Cross => "cross",
             ItemKind::YellowKey => "yellow_key",
@@ -291,7 +294,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             ItemKind::Shield { .. } => "iron_shield",
             ItemKind::Unimplemented => "pharaoh_scepter",
         },
-        Tile::Enemy(e) => match e.id {
+        Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) => match id {
             1 => "green_slime",
             2 => "red_slime",
             3 => "small_bat",
@@ -315,6 +318,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             29 => "great_bat",
             _ => return None,
         },
+        Tile::Blocker(_) | Tile::Story(_) => return None,
     })
 }
 
@@ -351,6 +355,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
+        Tile::Blocker(Blocker::JadeShield) => Color::srgb(0.40, 0.88, 0.62),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::GiantOctopus) => Color::srgb(0.76, 0.23, 0.49),
         Tile::Blocker(Blocker::Dragon) => Color::srgb(0.78, 0.25, 0.16),
@@ -405,7 +410,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
 
         Tile::Enemy(e) if e.id == 25 => Color::srgb(0.77, 0.63, 0.30),
-        Tile::Enemy(_) | Tile::Blocker(Blocker::DormantBat) => Color::srgb(0.50, 0.55, 0.45),
+        Tile::Enemy(_) | Tile::Blocker(Blocker::DormantEnemy(_) | Blocker::DormantBat) => {
+            Color::srgb(0.50, 0.55, 0.45)
+        }
     };
     Sprite {
         color,

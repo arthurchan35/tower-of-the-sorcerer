@@ -51,6 +51,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             40 => [9, 0],
             41 => [5, 9],
             42 => [4, 0],
+            43 => [0, 9],
             _ => return None,
         }
         .into(),
@@ -110,6 +111,38 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        // Authored masonry separates the two paid doors from the open pockets
+        // on either side, and the west dead end from the unported chambers.
+        (43, 1, 3..=5 | 7) | (43, 2, 0..=2 | 7 | 9) | (43, 3, 5) | (43, 4, 6) => {
+            (Environment, 6, Tile::Wall)
+        }
+        (43, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (43, 0, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (43, 0, 7) => (Environment, 2, Tile::Door(DoorColor::Blue)),
+        (43, 0, 3) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        // Only the west aisle is open. Keep the real doors and their colors
+        // rather than charging keys for entrances to the deferred rooms.
+        (43, 2, 5 | 8 | 10) | (43, 6 | 7, 10) | (43, 10, 2 | 6) | (43, 7, 1 | 5) => (
+            Environment,
+            1,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
+        ),
+        (43, 5, 0) => (
+            Environment,
+            2,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
+        ),
+        (43, 8, 7) => (ResourceKind::Item, 31, Tile::Blocker(Blocker::JadeShield)),
+        (43, 3, 7) => (Enemy, 27, Tile::Blocker(Blocker::DormantEnemy(27))),
+        (43, 8, 4) => (Enemy, 26, Tile::Blocker(Blocker::DormantEnemy(26))),
+        (43, 8, 10) => (Enemy, 31, Tile::Blocker(Blocker::DormantEnemy(31))),
+        (43, 4, 4 | 10) => (Enemy, 28, Tile::Blocker(Blocker::DormantEnemy(28))),
+        (43, 9, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
+        (43, 5, 2 | 8) | (43, 6, 7) => (
+            Enemy,
+            30,
+            Tile::Blocker(Blocker::Figure(crate::game::Figure::BlackKnight)),
+        ),
         (42, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (42, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (42, 4, 1) => (
@@ -289,7 +322,15 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 42 {
         crate::game::farewell::validate(floor)?;
     }
-    if matches!(id, 19..=42) {
+    if id == 43 {
+        for (at, id) in [([1, 6], 28), ([1, 2], 29)] {
+            ensure!(
+                matches!(floor.get(at.into()), Some(Tile::Enemy(e)) if e.id == id),
+                "missing west aisle enemy {id} at {at:?}"
+            );
+        }
+    }
+    if matches!(id, 19..=43) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

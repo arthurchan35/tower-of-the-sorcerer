@@ -36,7 +36,7 @@ fn previous(extra_key: bool) -> Run {
     load(slot.clone()).unwrap()
 }
 
-fn encounter(r: &mut Run) {
+pub(super) fn encounter(r: &mut Run) {
     let before = r.stats;
     assert!(matches!(r.step(Down),ActionResult::ChangedFloor{to} if to==farewell::ENTRY));
     restore(r);
@@ -93,11 +93,22 @@ fn ordinary_reversible_west_route_is_two_slimes_two_keys_and_no_captain_gold() {
         (r.hero, r.stats.health, r.stats.gold, r.stats.yellow_keys),
         (loc(42, 1, 10), 350, 2344, 0)
     );
+    // The next landing is safe even when this route has left no keys.
+    r.step(Left);
+    assert_eq!(r.hero, loc(43, 0, 9));
+    r.step(Down);
+    let snapshot = save(&r);
     assert!(matches!(
-        r.step(Left),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        r.step(Down),
+        ActionResult::LockedDoor {
+            color: DoorColor::Blue
+        }
     ));
+    assert_eq!(save(&r), snapshot);
+    r.follow("U2");
+    assert_eq!(r.hero, loc(42, 0, 9));
     restore(&mut r);
+    r.follow("R U");
     r.follow("R D4 R3 D6");
     assert_eq!(r.hero, loc(41, 5, 1));
     r.follow("D U");
