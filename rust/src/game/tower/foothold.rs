@@ -52,6 +52,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             41 => [5, 9],
             42 => [4, 0],
             43 => [0, 9],
+            crate::game::flyer::FLOOR => [1, 10],
             crate::game::wizard::ANTECHAMBER => [1, 10],
             crate::game::wizard::EAST_AISLE => [10, 9],
             crate::game::wizard::SOUTH_PASSAGE => [9, 0],
@@ -426,6 +427,19 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 38 {
         shield_trap::validate_layout(floor)?;
     }
+    if id == crate::game::flyer::FLOOR {
+        let shield = crate::game::flyer::SHIELD;
+        ensure!(
+            matches!(
+                floor.get(shield.at),
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: crate::game::Shield::SacredShield,
+                    defense_bonus: 100
+                }))
+            ),
+            "wrong Sacred Shield bonus"
+        );
+    }
     if id == 40 {
         gauntlet::validate_layout(floor)?;
     }
@@ -689,7 +703,29 @@ pub(super) fn reachable(
         );
         reachable.extend(pocket);
     }
+    if let Some(flyer) = tower.flyer {
+        use crate::game::flyer::{ENTRY, FLOOR, Flyer, ITEM, RETURN};
+        // First prove the pickup and F43 return from the ordinary stair graph.
+        // This one-way optional chamber must NEVER establish an outside receipt.
+        ensure!(
+            reachable.contains(&ITEM) && reachable.contains(&RETURN),
+            "unreachable Up Flyer"
+        );
+        if flyer == Flyer::Spent {
+            reachable.extend(walkable(tower, ENTRY, FLOOR..=FLOOR, false, None));
+        }
+    }
     Ok(reachable)
+}
+
+/// Once the player has returned from the F45 pickup, a cast is possible only on
+/// actual ground connected to the F43 return landing; phasing is not an origin.
+pub(super) fn flyer_ground(tower: &Tower, hero: Location) -> bool {
+    use crate::game::flyer::RETURN;
+    hero.floor == RETURN.floor
+        && hero.at.in_bounds()
+        && tower.floor(hero.floor).get(hero.at).is_none()
+        && walkable(tower, RETURN, hero.floor..=hero.floor, false, None).contains(&hero)
 }
 
 /// The seal can split the active board, and fresh prizes can split the released

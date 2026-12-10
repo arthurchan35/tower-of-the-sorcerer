@@ -112,6 +112,7 @@ pub fn sync_stats(
             p.has_dragon_dagger.then_some("Dragon Dagger"),
             p.has_freeze_charm.then_some("Freeze Charm [F]"),
             tower.has_earthquake().then_some("Earthquake [E]"),
+            tower.has_flyer().then_some("Up Flyer [U]"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
             p.has_bomb.then_some("Bomb [B]"),
             p.has_holy_water.then_some("Holy Water [H]"),

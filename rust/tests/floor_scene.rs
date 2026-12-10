@@ -714,6 +714,9 @@ mod demon_chamber;
 #[path = "floor_scene/captive_rewards.rs"]
 mod captive_rewards;
 
+#[path = "floor_scene/up_flyer.rs"]
+mod up_flyer;
+
 #[path = "floor_scene/freeze_charm.rs"]
 mod freeze_charm;
 

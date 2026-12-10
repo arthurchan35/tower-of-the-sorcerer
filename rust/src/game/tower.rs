@@ -65,6 +65,7 @@ pub struct Tower {
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) prison_blessing: Option<super::captives::Blessing>,
     pub(super) earthquake: Option<super::earthquake::Scroll>,
+    pub(super) flyer: Option<super::flyer::Flyer>,
     // Immutable provenance, not every tile currently drawn as a wall.
     pub(super) earthquake_masonry: std::collections::BTreeSet<TilePos>,
     // A Quake may erase the very wall that used to prove this single spend.
@@ -79,6 +80,14 @@ pub struct Tower {
 }
 
 impl Tower {
+    pub(crate) fn has_flyer(&self) -> bool {
+        self.flyer == Some(super::flyer::Flyer::Held)
+    }
+
+    pub(super) fn flyer_ground(&self, hero: Location) -> bool {
+        foothold::flyer_ground(self, hero)
+    }
+
     pub(crate) fn has_earthquake(&self) -> bool {
         self.earthquake == Some(super::earthquake::Scroll::Held)
     }
@@ -179,6 +188,7 @@ impl Tower {
         Ok(Self {
             start,
             earthquake: None,
+            flyer: None,
             earthquake_masonry,
             pickaxe_breach: None,
             prison,
@@ -335,7 +345,8 @@ impl Tower {
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // F25 has a single authentic entry. Its surrounding masonry is never a shortcut.
-        if site.floor == super::finale::FLOOR
+        if site.floor == super::flyer::FLOOR
+            || site.floor == super::finale::FLOOR
             || site.floor == 25
             || super::portal_corridor::blocks_phasing(site)
         {
@@ -661,6 +672,9 @@ fn read_floor(
             (ResourceKind::Item, 6) => Tile::Item(ItemKind::LARGE_POTION),
             (ResourceKind::Item, 7) => Tile::Item(ItemKind::RED_GEM),
             (ResourceKind::Item, 8) => Tile::Item(ItemKind::BLUE_GEM),
+            (ResourceKind::Item, 21) if (Location { floor: id, at }) == super::flyer::ITEM => {
+                Tile::Item(ItemKind::UpFlyer)
+            }
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
             (ResourceKind::Item, item_id @ (24 | 26 | 28 | 30 | 32))
@@ -688,10 +702,11 @@ fn read_floor(
                         })?,
                 })
             }
-            (ResourceKind::Item, item_id @ (25 | 27 | 29 | 31))
+            (ResourceKind::Item, item_id @ (25 | 27 | 29 | 31 | 33))
                 if match item_id {
                     29 => shield_trap::SHIELD == (Location { floor: id, at }),
                     31 => foothold::JADE_SHIELD == (Location { floor: id, at }),
+                    33 => super::flyer::SHIELD == (Location { floor: id, at }),
                     _ => true,
                 } =>
             {
@@ -700,7 +715,8 @@ fn read_floor(
                         25 => super::Shield::IronShield,
                         27 => super::Shield::SilverShield,
                         29 => super::Shield::KnightShield,
-                        _ => super::Shield::JadeShield,
+                        31 => super::Shield::JadeShield,
+                        _ => super::Shield::SacredShield,
                     },
                     defense_bonus: properties
                         .get(&(m.kind, m.id))

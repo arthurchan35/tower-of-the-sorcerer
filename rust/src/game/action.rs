@@ -102,6 +102,7 @@ pub enum ActionResult {
     DragonRewardLimit,
     ArchmageRewardLimit,
     SacredSwordLimit,
+    SacredRoomLimit,
     AwaitingThief,
     Fought {
         at: TilePos,
@@ -360,6 +361,8 @@ pub fn step_player(
             // Paying a northern gate commits to its whole return route.
             // Preflight before changing either the board or the key balance.
             let guarded = [
+                super::flyer::YELLOW,
+                super::flyer::RED,
                 high::GATE,
                 super::wizard::NW_YELLOW,
                 super::wizard::NW_BLUE,
@@ -461,6 +464,23 @@ pub fn step_player(
             {
                 return ActionResult::Bumped;
             }
+            if site.floor == super::flyer::FLOOR
+                && (after.health > super::stats::MAX_SAVED_STAT
+                    || after.defense > super::stats::MAX_SAVED_STAT)
+            {
+                return ActionResult::SacredRoomLimit;
+            }
+            if kind == ItemKind::UpFlyer {
+                if site != super::flyer::ITEM
+                    || tower.flyer.is_some()
+                    || [super::flyer::YELLOW, super::flyer::RED]
+                        .iter()
+                        .any(|s| tower.floor(s.floor).get(s.at).is_some())
+                {
+                    return ActionResult::Bumped;
+                }
+                tower.flyer = Some(super::flyer::Flyer::Held);
+            }
             super::earthquake::record_pickup(tower, site);
             *stats = after;
             tower.clear(site);
@@ -495,7 +515,8 @@ pub fn step_player(
                 Some(CaptainContact::Fight) | None => {}
             }
             // Developer invulnerability must not earn these bosses' real prizes.
-            let combat_rules = if target == super::dragon::CENTER
+            let combat_rules = if super::flyer::GUARDS.contains(&target)
+                || target == super::dragon::CENTER
                 || target == archmage::BOSS
                 || target == super::finale::ACTOR
             {
@@ -510,6 +531,9 @@ pub fn step_player(
             } = outcome
             {
                 if stats.gold > super::stats::MAX_SAVED_STAT - gold_gained {
+                    if super::flyer::GUARDS.contains(&target) {
+                        return ActionResult::SacredRoomLimit;
+                    }
                     if target == super::finale::ACTOR {
                         return ActionResult::FinaleRewardLimit;
                     }
@@ -584,7 +608,7 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
                 stats.shield = Some(kind);
             }
         }
-        ItemKind::Unimplemented => {}
+        ItemKind::UpFlyer | ItemKind::Unimplemented => {}
     }
 }
 

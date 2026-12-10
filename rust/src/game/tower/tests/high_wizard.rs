@@ -185,7 +185,7 @@ fn direct_melee_has_an_exact_escape_threshold_and_retains_the_bomb() {
 #[test]
 fn shield_suppresses_the_spell_and_the_shift_but_not_normal_melee() {
     let mut r = key(CacheRoute::CarryBomb);
-    r.stats.shield = Some(Shield::SacredShield); // No shipping save can own it yet.
+    r.stats.shield = Some(Shield::SacredShield);
     r.stats.health = 1603;
     r.follow("U3");
     assert_eq!((r.hero, r.stats.health), (high::APPROACH, 1603));

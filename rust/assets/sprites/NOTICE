@@ -1,4 +1,4 @@
-Except for F15-Octopus.png, F26-Puppet.png, F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png and F37-Bomb.png, the PNG files in this directory are pixel-art sprites originally distributed
+Except for F15-Octopus.png, F26-Puppet.png, F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png, F37-Bomb.png and F44-UpFlyer.png, the PNG files in this directory are pixel-art sprites originally distributed
 under the Apache License 2.0 by the open-source 魔塔 (Magic Tower) remake at
 https://gitee.com/duan-zhao-yu/MoTa.
 
@@ -26,3 +26,5 @@ this Rust port. No reference-game artwork was copied.
 
 F26-Puppet.png: original pixel artwork of the crowned princess doll, drawn for
 this Rust port. No external artwork was used.
+
+F44-UpFlyer.png: original winged-device pixel art drawn for this Rust port.

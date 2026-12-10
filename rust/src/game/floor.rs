@@ -78,6 +78,7 @@ pub enum DoorColor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
+    UpFlyer,
     DragonDagger,
     FreezeCharm,
     Cross,
@@ -137,7 +138,6 @@ pub enum Blocker {
     DormantItem(u32),
     SymmetryGuide,
     GoldenJarMerchant,
-    UpFlyer,
     DragonBody,
     DragonSeal,
     ThiefWall,
@@ -186,7 +186,6 @@ impl Tile {
                 | Blocker::DormantItem(_)
                 | Blocker::SymmetryGuide
                 | Blocker::GoldenJarMerchant
-                | Blocker::UpFlyer
                 | Blocker::DragonBody
                 | Blocker::DragonSeal
                 | Blocker::ThiefWall

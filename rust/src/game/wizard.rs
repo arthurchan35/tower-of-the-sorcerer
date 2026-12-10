@@ -97,6 +97,7 @@ pub(super) fn has_authored_board(id: i32) -> bool {
     matches!(
         id,
         super::magic_guard::FLOOR
+            | super::flyer::FLOOR
             | ANTECHAMBER
             | EAST_AISLE
             | SOUTH_PASSAGE
@@ -125,6 +126,21 @@ const GUARD_BOARD: [&[u8; 11]; 11] = [
     b"y#h.#y#.h#y",
     b"y#kk#.#kk#y",
     b"p#ka#^#dk#p",
+];
+
+// Original F44 chamber, including the unguarded escape to F45.
+const SACRED_BOARD: [&[u8; 11]; 11] = [
+    b"^@.........",
+    b"...........",
+    b".....#.....",
+    b"....###....",
+    b"...##h##...",
+    b"..##hSh##..",
+    b"...##h##...",
+    b"....#m#....",
+    b"....X.X....",
+    b"...........",
+    b"...........",
 ];
 
 const ANTECHAMBER_BOARD: [&[u8; 11]; 11] = [
@@ -200,6 +216,7 @@ const RED_ENTRY_BOARD: [&[u8; 11]; 11] = [
 pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> {
     use ResourceKind::{Actor, Enemy, Environment as Env, Item};
     let board = match floor {
+        super::flyer::FLOOR => &SACRED_BOARD,
         super::magic_guard::FLOOR => &GUARD_BOARD,
         ANTECHAMBER => &ANTECHAMBER_BOARD,
         EAST_AISLE => &EAST_AISLE_BOARD,
@@ -228,6 +245,8 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
             b't' => (Enemy, 29),
             b'K' => (Enemy, 30),
             b'G' => (Enemy, 31),
+            b'X' => (Enemy, super::flyer::ELITE),
+            b'S' if floor == super::flyer::FLOOR => (Item, 33),
             b'k' => (Item, 1),
             b'i' => (Item, 2),
             b'p' => (Item, 6),
@@ -257,6 +276,9 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
 
 pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> Option<Blocker> {
     use ResourceKind::{Actor, Enemy, Environment, Item};
+    if floor == super::flyer::FLOOR {
+        return None; // All 28 original placements are active.
+    }
     if floor == super::magic_guard::FLOOR {
         // Only the west blue door and one yellow beyond it change from the
         // center-aisle release. No generated room, gate phase or flyer.
@@ -338,11 +360,13 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         });
     }
     Some(match (kind, id) {
-        (Environment, 1) if at != [5, 9].into() && !health_gate(at) => {
+        (Environment, 1)
+            if at != [5, 9].into() && !health_gate(at) && at != super::flyer::YELLOW.at =>
+        {
             Blocker::SealedGate(DoorColor::Yellow)
         }
         (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
-        (Environment, 3) => Blocker::SealedGate(DoorColor::Red),
+        (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
         (Enemy, 26 | 27) if matches!((at.col, at.row), (4 | 6, 6 | 8)) => return None,
         (Enemy, id) if matches!((id, at.col, at.row), (29, 6, 4) | (27, 9, 3) | (28, 10, 7)) => {
@@ -350,7 +374,6 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         }
         (Enemy, _) => Blocker::DormantEnemy(id),
         (Actor, 40) => Blocker::OldMan,
-        (Item, 21) => Blocker::UpFlyer,
         _ => return None,
     })
 }
@@ -437,6 +460,7 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         (ANTECHAMBER, 10, 3..=6) | (ANTECHAMBER, 8..=10, 7..=8) => {
             cost(9, 4) + cost(5, 6) + cost(5, 8)
         }
+        (ANTECHAMBER, _, _) if super::flyer::west_room(at) => cost(5, 6) + cost(5, 8),
         (ANTECHAMBER, 5, 5) | (ANTECHAMBER, 4..=9, 4) | (ANTECHAMBER, 9, 3) => {
             cost(5, 6) + cost(5, 8)
         }

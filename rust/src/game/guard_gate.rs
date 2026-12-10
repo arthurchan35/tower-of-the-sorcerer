@@ -38,6 +38,7 @@ pub(super) struct GuardGates {
     pub(super) slime_gate: GuardGate,
     veteran_gate: GuardGate,
     knight_shield: GuardGate,
+    sacred_shield: GuardGate,
     pub(super) f49_lower: GuardGate,
     pub(super) f49_upper: GuardGate,
 }
@@ -51,6 +52,7 @@ impl GuardGates {
             &mut self.slime_gate,
             &mut self.veteran_gate,
             &mut self.knight_shield,
+            &mut self.sacred_shield,
             &mut self.f49_lower,
             &mut self.f49_upper,
         ]
@@ -69,6 +71,7 @@ impl GuardGates {
             &self.slime_gate,
             &self.veteran_gate,
             &self.knight_shield,
+            &self.sacred_shield,
             &self.f49_lower,
             &self.f49_upper,
         ]
@@ -95,6 +98,7 @@ impl GuardGates {
         for (gate, seal, enemy_id) in [
             (&self.veteran_gate, VETERAN_SEAL, 21),
             (&self.knight_shield, super::shield_trap::SOUTH, 21),
+            (&self.sacred_shield, super::flyer::SEAL, super::flyer::ELITE),
             (&self.f49_lower, F49_LOWER, 27),
             (&self.f49_upper, F49_UPPER, 30),
         ] {

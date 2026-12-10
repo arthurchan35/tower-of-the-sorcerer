@@ -9,6 +9,7 @@ use crate::{
 pub enum TurnIntent {
     Move(Direction),
     UseEarthquake,
+    UseUpFlyer,
     UsePickaxe,
     UseFreezeCharm,
     UseBomb,
@@ -49,6 +50,10 @@ fn keyboard_input(
         }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    if keys.just_pressed(KeyCode::KeyU) {
+        writer.write(TurnIntent::UseUpFlyer);
+        return;
     }
     if keys.just_pressed(KeyCode::KeyE) {
         writer.write(TurnIntent::UseEarthquake);

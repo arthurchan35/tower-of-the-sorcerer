@@ -1,6 +1,7 @@
 {
   "tile_size": 32,
   "sheets": {
+    "F44-UpFlyer.png": { "columns": 1, "rows": 1 },
     "F26-Puppet.png": { "columns": 1, "rows": 1 },
     "F15-Octopus.png": { "columns": 3, "rows": 1 },
     "F37-Bomb.png": { "columns": 1, "rows": 1 },
@@ -57,6 +58,7 @@
     }
   },
   "entries": {
+    "up_flyer": { "sheet": "F44-UpFlyer.png", "frames": [[0, 0]], "fps": 0.0 },
     "giant_octopus": { "sheet": "F15-Octopus.png", "frames": [[0, 0], [1, 0]], "fps": 2.0 },
     "pickaxe": { "sheet": "F15-Octopus.png", "frames": [[2, 0]], "fps": 0.0 },
     "bomb": { "sheet": "F37-Bomb.png", "frames": [[0, 0]], "fps": 0.0 },
