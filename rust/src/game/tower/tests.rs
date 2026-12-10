@@ -289,3 +289,4 @@ mod final_gauntlet;
 mod magic_guards;
 
 mod captain_farewell;
+mod west_aisle;

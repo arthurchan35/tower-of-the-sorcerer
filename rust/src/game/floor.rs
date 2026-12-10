@@ -131,6 +131,8 @@ pub enum Blocker {
     ConcealedHolyWater,
     ConcealedRedKey,
     SacredSword,
+    JadeShield,
+    DormantEnemy(u32),
     Bomb,
     GiantOctopus,
     Dragon,
@@ -177,6 +179,8 @@ impl Tile {
             // Deferred items, monsters and story gates are not ordinary terrain.
             Self::Blocker(
                 Blocker::Figure(_)
+                | Blocker::DormantEnemy(_)
+                | Blocker::JadeShield
                 | Blocker::SacredSword
                 | Blocker::Bomb
                 | Blocker::Dragon

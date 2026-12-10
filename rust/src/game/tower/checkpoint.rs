@@ -43,7 +43,8 @@ const CLOCK_CORRIDORS: &str = "tower-f01-f39-v1";
 const RED_MERCHANT: &str = "tower-f01-f39-v2";
 const GAUNTLET: &str = "tower-f01-f40-v1";
 const MAGIC_GUARD: &str = "tower-f01-f41-v1";
-pub(super) const CONTENT: &str = "tower-f01-f42-v1";
+const FAREWELL: &str = "tower-f01-f42-v1";
+pub(super) const CONTENT: &str = "tower-f01-f43-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -265,7 +266,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 42,
+            CONTENT => 43,
+            FAREWELL => 42,
             MAGIC_GUARD => 41,
             GAUNTLET => 40,
             RED_MERCHANT | CLOCK_CORRIDORS => 39,
@@ -593,7 +595,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=42)
+                        || matches!(site.floor, 31..=43)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.

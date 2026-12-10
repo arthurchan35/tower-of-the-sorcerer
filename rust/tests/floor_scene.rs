@@ -682,3 +682,6 @@ mod magic_guards;
 
 #[path = "floor_scene/farewell.rs"]
 mod farewell;
+
+#[path = "floor_scene/west_aisle.rs"]
+mod west_aisle;
