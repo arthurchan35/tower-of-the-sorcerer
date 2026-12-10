@@ -109,7 +109,7 @@ pub fn sync_stats(
             p.shield.map(|s| s.name()),
             p.has_cross.then_some("Cross"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
-            p.has_bomb.then_some("Bomb"),
+            p.has_bomb.then_some("Bomb [B]"),
         ]
         .into_iter()
         .flatten()

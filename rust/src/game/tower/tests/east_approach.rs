@@ -6,10 +6,19 @@ use crate::game::{CombatOutcome, pickaxe_cache, story::StoryBeat::LateBlueKeyOff
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn entrance(collect_cache: bool) -> Run {
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum CacheRoute {
+    CarryBomb,
+    LeaveBomb,
+    Skip,
+}
+use CacheRoute::*;
+
+pub(super) fn entrance(route: CacheRoute) -> Run {
     static FUNDED: OnceLock<Value> = OnceLock::new();
     static NO_YELLOW: OnceLock<Value> = OnceLock::new();
-    let slot = (if collect_cache { &FUNDED } else { &NO_YELLOW }).get_or_init(|| {
+    static NO_BOMB: OnceLock<Value> = OnceLock::new();
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys, clear the F40
         // treasury and visit the F34, F32 and F31 reserves.
@@ -33,16 +42,20 @@ fn entrance(collect_cache: bool) -> Run {
         // yellow keys are the only difference in the final key budget.
         r.follow("D9 U R U2 L U7 R L U L4 D6 R5 D3 U9 D9 U4 D4 R5 U5 R5 U L U R9 L9");
         r.follow("U9 R4 D R D9 U9 D9 U10 R5 L9 D8 R D R2 D R U L3 D2 L2 U9 R4 U R6 L U L4 D10 R5 L D L8 U L U5");
-        if collect_cache {
+        if route != Skip {
             assert!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero));
-            r.follow("R4 U2 L D L D L2");
+            match route {
+                CarryBomb => r.follow("R4 U2 L D L D L2"),
+                LeaveBomb => r.follow("R2 U R U R D L D L3"),
+                Skip => unreachable!(),
+            }
         }
         r.follow("U3 R U L");
-        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), collect_cache));
+        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), route == CarryBomb));
         r.follow("R9 L D3 R D2 L D4 R L4 U10 D4 L2 D3 L D2 R U U4 R2 D4");
         super::captain_farewell::encounter(&mut r);
         r.follow("R U5 L3 U4 L2 D9 R9 D8 D");
-        let (hp, yellow) = if collect_cache { (1884, 3) } else { (1484, 0) };
+        let (hp, yellow) = if route != Skip { (1884, 3) } else { (1484, 0) };
         assert_eq!((r.hero,r.stats.health,r.stats.attack,r.stats.defense,r.stats.gold,
             r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,151,202,769,yellow,1));
         let mut old = save(&r);
@@ -54,7 +67,7 @@ fn entrance(collect_cache: bool) -> Run {
 
 #[test]
 fn both_fights_pay_once_and_the_warded_key_is_not_a_free_door() {
-    let mut r = entrance(true);
+    let mut r = entrance(CarryBomb);
     let mut expected = save(&r);
     r.follow("L2 U2 U R3 U2");
     assert_eq!(
@@ -70,19 +83,13 @@ fn both_fights_pay_once_and_the_warded_key_is_not_a_free_door() {
     restore(&mut r);
     r.follow("U");
     assert_eq!((r.hero, r.stats.health), (loc(47, 7, 6), 904));
-    let sealed = save(&r);
-    assert!(matches!(
-        r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    let here = save(&r);
     assert!(!pickaxe_cache::use_pickaxe(
         &mut r.tower,
         &mut r.stats,
         r.hero
     ));
-    assert_eq!(save(&r), sealed);
+    assert_eq!(save(&r), here);
     r.follow("D R3 D2 L3 D3 R3 U9");
     assert_eq!((r.hero, r.stats.health), (loc(45, 9, 10), 704));
     for (x, y) in [(7, 2), (10, 4), (10, 5), (7, 5)] {
@@ -139,7 +146,7 @@ fn four_paid_health_boundaries_all_leave_a_real_walk_back_through_f46() {
             3,
         ),
     ] {
-        let mut r = entrance(true);
+        let mut r = entrance(CarryBomb);
         r.follow("R");
         for _ in 0..(1884 - entrance_hp) / 100 {
             r.follow("U D");
@@ -179,7 +186,7 @@ fn four_paid_health_boundaries_all_leave_a_real_walk_back_through_f46() {
 
 #[test]
 fn defeating_the_eastern_caster_releases_only_its_own_ward() {
-    let mut r = entrance(true);
+    let mut r = entrance(CarryBomb);
     r.follow("L2 U3 R3 U2 L2"); // (8,5), HP1004, opposite the real Apprentice
     assert!(matches!(
         r.step(Up),
@@ -297,7 +304,7 @@ fn revisions_and_the_shared_reachability_check_keep_each_gate_honest() {
 
 #[test]
 fn a_skipped_f37_cache_leaves_no_key_to_pay_the_bat_room() {
-    let mut r = entrance(false);
+    let mut r = entrance(Skip);
     r.follow("L2 U3 R3");
     let before = save(&r);
     assert!(matches!(
@@ -327,7 +334,7 @@ fn developer_powers_cannot_waive_the_east_gate_ward_or_next_seal() {
         invulnerable: true,
         no_clip: true,
     };
-    let mut r = entrance(false);
+    let mut r = entrance(Skip);
     r.follow("L2 U");
     assert!(matches!(
         r.step_with(Up, tools),
@@ -350,7 +357,7 @@ fn developer_powers_cannot_waive_the_east_gate_ward_or_next_seal() {
     assert_eq!(save(&r), before);
     r.step_with(Left, tools);
     assert!(matches!(r.step_with(Up, tools), ActionResult::Bumped)); // wall next to unpaid door
-    let mut r = entrance(true);
+    let mut r = entrance(CarryBomb);
     r.follow("L2 U3 R3 U2 L");
     assert!(matches!(
         r.step_with(Left, tools),
@@ -361,12 +368,8 @@ fn developer_powers_cannot_waive_the_east_gate_ward_or_next_seal() {
         r.step_with(Up, tools),
         ActionResult::WizardPulse { hp_lost: 100 }
     ));
+    // Even with F7, F47 masonry beside the upper gate stays solid.
     let before = save(&r);
-    assert!(matches!(
-        r.step_with(Up, tools),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Left, tools), ActionResult::Bumped));
     assert_eq!(save(&r), before);
 }

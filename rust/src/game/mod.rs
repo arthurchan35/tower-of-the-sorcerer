@@ -178,6 +178,15 @@ fn advance_turn(
                 }
                 break;
             }
+            (AppState::Playing, TurnIntent::UseBomb) => {
+                if wizard::high::use_bomb(&mut tower, &mut next_stats, location) {
+                    feedback.changed.write(TileChanged(wizard::high::PIN));
+                    feedback.status.0 = "The Bomb destroys the High Wizard. No gold drops.".into();
+                } else if next_stats.has_bomb {
+                    feedback.status.0 = "No pinned High Wizard here. You keep the Bomb.".into();
+                }
+                break;
+            }
             (AppState::Playing, TurnIntent::Move(dir)) => dir,
             _ => continue,
         };
@@ -212,6 +221,9 @@ fn advance_turn(
                     feedback.next_state.set(AppState::Dialogue(beat));
                     break;
                 }
+            }
+            ActionResult::WizardRetreated { changes, .. } => {
+                feedback.changed.write_batch(changes.map(TileChanged));
             }
             ActionResult::ShieldTrapSprung => {
                 feedback
@@ -302,6 +314,9 @@ fn describe(result: &ActionResult) -> String {
             format!("The two Magic Guards halve your HP: -{hp_lost} HP.")
         }
         ActionResult::WizardPulse { hp_lost } => format!("Wizard magic: -{hp_lost} HP."),
+        ActionResult::WizardRetreated { hp_lost, .. } => {
+            format!("The High Wizard retreats: -{hp_lost} HP.")
+        }
         ActionResult::WizardRefused { hp_needed } => {
             format!("Need {hp_needed} more HP to survive the magic and get back.")
         }
@@ -337,7 +352,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::PickedUp {
             item: ItemKind::Bomb,
             ..
-        } => "Found the Bomb.".into(),
+        } => "Found the Bomb. Press B beside the pinned High Wizard on F47.".into(),
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }

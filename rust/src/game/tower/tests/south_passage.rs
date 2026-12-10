@@ -281,7 +281,7 @@ fn only_the_two_southern_approaches_of_the_73_placement_board_are_playable() {
     };
     let (floor, start) = build(&rows).unwrap();
     assert_eq!((floor.iter().count(), start), (72, [9, 0].into()));
-    for (x, y) in [(2, 0), (1, 5), (3, 7), (6, 10), (7, 7)] {
+    for (x, y) in [(2, 0), (1, 5), (3, 7), (6, 10)] {
         assert_eq!(
             floor.get([x, y].into()),
             Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
@@ -322,7 +322,8 @@ fn only_the_two_southern_approaches_of_the_73_placement_board_are_playable() {
         .map(|x| [x, 0].into())
         .chain([3, 4, 5, 7, 9, 10].map(|x| [x, 1].into()))
         .chain([[7, 2], [10, 4]].map(Into::into))
-        .chain((7..=10).flat_map(|x| [3, 5, 6].map(|y| [x, y].into())))
+        .chain((7..=10).flat_map(|x| [3, 5, 6, 10].map(|y| [x, y].into())))
+        .chain([[7, 7], [7, 8], [7, 9], [9, 8], [10, 8], [10, 9]].map(Into::into))
         .collect();
     assert_eq!(seen, expected);
     let mut bad = rows.clone();

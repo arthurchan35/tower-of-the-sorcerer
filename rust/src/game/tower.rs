@@ -58,6 +58,7 @@ pub struct Tower {
     pub(super) captain: CaptainChapter,
     pub(super) vampire: vampire::Phase,
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
+    pub(super) bomb_use: Option<super::wizard::high::BombUse>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
     pub(super) farewell: Option<super::ExecutionCue>,
@@ -159,6 +160,7 @@ impl Tower {
             guard_gates,
             captain,
             red_key_purchase: None,
+            bomb_use: None,
             vampire: vampire::Phase::Dormant,
             knight_captain: knight_captain::Encounter::new(
                 *stats

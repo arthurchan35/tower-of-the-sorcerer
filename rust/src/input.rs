@@ -9,6 +9,7 @@ use crate::{
 pub enum TurnIntent {
     Move(Direction),
     UsePickaxe,
+    UseBomb,
     Confirm,
     Decline,
 }
@@ -41,6 +42,10 @@ fn keyboard_input(
     }
     if keys.just_pressed(KeyCode::KeyP) {
         writer.write(TurnIntent::UsePickaxe);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyB) {
+        writer.write(TurnIntent::UseBomb);
         return;
     }
     let dir = if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {

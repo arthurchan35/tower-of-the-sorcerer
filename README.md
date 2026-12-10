@@ -2,7 +2,7 @@
 
 A turn-based puzzle RPG in Rust and Bevy. Each move matters: yellow, blue and red keys open matching doors, and the hero strikes first in deterministic combat. Sometimes the better move is to turn back for a potion rather than spend your last key.
 
-The Rust port currently connects floors **1–43 and 45–47** (the original stair skips 44). Floor 45’s top row leads to floor 46’s eastern aisle: three yellow doors and a Wizard you can pass without fighting, if you can survive the return. The optional floor-41 supply room can fund the climb. On floor 47, the west passage holds an attack gem and a potion; in the east, a Slime King, a yellow door and a Vampire Bat guard a key beside an Apprentice Wizard. Some encounters on these floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
+The Rust port currently connects floors **1–43 and 45–47** (the original stair skips 44). Floor 45’s top row leads to floor 46’s eastern aisle: three yellow doors and a Wizard you can pass without fighting, if you can survive the return. The optional floor-41 supply room can fund the climb. On floor 47, the west passage holds an attack gem and a potion; in the east, a Slime King, a yellow door and a Vampire Bat guard a key beside an Apprentice Wizard. Beyond it, a High Wizard retreats up a narrow passage; a Bomb from floor 37 offers an alternative to a costly fight. Some encounters on these floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
 
 ## Run the game
 
@@ -18,6 +18,7 @@ cargo run --locked
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
 | Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
 | P | Use the carried Pickaxe at the west entrance to the F37 northwest cache. Elsewhere you keep it. |
+| B | Use the carried Bomb beside the pinned High Wizard on F47. It grants no gold; elsewhere you keep it. |
 | F5 / F9 | Save / load one slot between turns, outside dialogue or forced combat. No autosave. |
 
 For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerability) and **F7** (no-clip). Both start off. This build can load a normal save but cannot write one; see the [control limits](docs/PLAYTHROUGH.md#developer-control-limits).

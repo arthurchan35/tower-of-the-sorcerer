@@ -4,6 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
+use super::wizard::high;
 use super::{gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
@@ -59,6 +60,10 @@ pub enum ActionResult {
     },
     WizardPulse {
         hp_lost: i32,
+    },
+    WizardRetreated {
+        hp_lost: i32,
+        changes: [Location; 2],
     },
     WizardRefused {
         hp_needed: i32,
@@ -185,7 +190,12 @@ pub fn step_player(
             };
             player.at = to;
             stats.health -= pulse;
-            if pulse > 0 {
+            if pulse > 0 && site == high::APPROACH && high::shift(tower) {
+                ActionResult::WizardRetreated {
+                    hp_lost: pulse,
+                    changes: [high::ANCHOR, high::PIN],
+                }
+            } else if pulse > 0 {
                 ActionResult::WizardPulse { hp_lost: pulse }
             } else {
                 ActionResult::Moved { to }
@@ -251,6 +261,14 @@ pub fn step_player(
                 && let Some(refusal) = vampire_refusal(tower, stats)
             {
                 return refusal;
+            }
+            // Stepping through this paid gate commits to two Apprentice
+            // pulses on the return. Do not spend the key before checking.
+            if site == high::GATE
+                && stats.yellow_keys > 0
+                && let Err(hp_needed) = super::wizard::arrival(tower, site, stats, 0, None)
+            {
+                return ActionResult::WizardRefused { hp_needed };
             }
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
