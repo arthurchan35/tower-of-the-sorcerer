@@ -108,7 +108,17 @@ From the landing at **(0,9)** on the [reference map](https://gitee.com/SuYiHanr/
 
 To fund the whole aisle, take the spare blue key at **floor 32 (10,4)** and the two northern yellow reserves on floor 34 before crossing the floor-41 Guards. One tested route arrives with **406 HP, 145 attack, 193 defense, 2,439 gold, two yellow keys and one blue**. It reaches (0,1) with the same HP and gold, one yellow and no blue. From there, nine steps north return to floor 42 without another charge.
 
-Two enemies are optional: the Slime King at (1,6) costs 234 HP and pays 40 gold at those stats; the Vampire Bat at (1,2) would cost 591 HP, so the game refuses the fight. Beyond the slime, (3,6) is open ground, but the High Wizard at (3,7) blocks passage: its magic and knockback are not implemented. The side doors, Black Knights and Jade Shield remain out of reach. The south stair at (0,0) stays shut: the reference [skips floor 44](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/EnvironmentController.cs#L98-L108) and [lands on floor 45 at (1,10)](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Manager/LevelManager.cs#L218-L228); neither floor is open in this release.
+Two enemies are optional: the Slime King at (1,6) costs 234 HP and pays 40 gold at those stats; the Vampire Bat at (1,2) would cost 591 HP, so the game refuses the fight. Beyond the slime, (3,6) is open ground, but the High Wizard at (3,7) blocks passage: that side room remains sealed. The side doors, Black Knights and Jade Shield remain out of reach. The south stair at (0,0) follows the reference: it [skips floor 44](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Environment/EnvironmentController.cs#L98-L108) and [lands on floor 45 at (1,10)](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Manager/LevelManager.cs#L218-L228).
+
+## Floor 45: the Wizards’ antechamber
+
+The top row is free to explore. From **(1,10)**, go right four, then down twice. The first step south opens (5,9) for one yellow key. The second puts you between an Apprentice Wizard at (4,8) and a High Wizard at (6,8). The [Apprentice](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Enemies/Master3Controller.cs) takes **100 HP** and the [High Wizard](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Enemies/Master4Controller.cs) **200 HP** whenever you arrive beside them, never diagonally. Effects add; a defeated caster contributes nothing. The High Wizard tries to back away itself, not push you; masonry prevents it on every approach open here. Only the Sacred Shield grants immunity; its pickup is not yet available.
+
+On the 406-HP west-aisle route you are now at **(5,8), 106 HP, 2,439 gold, no keys**. The next tile south does no damage, but going there would leave you unable to survive your way out. The port refuses the step: you need **195 more HP**. Go up twice and left five to return to **F43 (0,1)**. Neither returning nor loading replays a pulse; a fresh entry beside a living Wizard does. With more HP you can enter the lower half of the chamber and fight any of its four Wizards. Each move or fight must leave a survivable walk back through the first crossing.
+
+To afford that return without developer powers, after the spare F32 blue key and F34 northern gems, step down from **F35 (5,1)** to F34. From **F34 (5,1)** go left three, down, left twice to the large potion at (0,0). The Warrior at (1,0) costs 14 HP and awards 45 gold at 145 attack/193 defense; the potion restores 500 HP. Retrace your steps before climbing. This version of the route enters F45 with **649 HP**, reaches (5,7) with **349 HP**, and returns to F43 with **49 HP**.
+
+The stair at (10,10) is visible but **F46 is not open**. The lower yellow door, side rooms, flying device, and [merchant beyond the chamber](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel45Actor2.cs) remain inactive. Sealed doors never charge a key.
 
 ## Not yet playable
 
@@ -124,7 +134,7 @@ The sequence and coordinates were checked against the reference remake's [ambush
 
 The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. Loading never rewrites the file.
 
-Schema 1 slots from the floor-11, floor-12, floor-15, floor-17, floor-18, floor-20, floor-21, floor-24, floor-27, floor-30, floor-32, floor-33, floor-34, floor-35, both floor-36 releases, the floor-37 and floor-38 releases, both floor-39 releases, and the floor-40 and floor-41 releases still load. Unknown revisions are rejected.
+Schema 1 slots from the floor-11, floor-12, floor-15, floor-17, floor-18, floor-20, floor-21, floor-24, floor-27, floor-30, floor-32, floor-33, floor-34, floor-35, both floor-36 releases, the floor-37 and floor-38 releases, both floor-39 releases, and the floor-40 through floor-43 releases still load. Unknown revisions are rejected.
 
 In floor-11 slots, if both shield guards were already defeated, the previously inert door now opens; if one remains, defeating it opens the door normally. On older saves where the three floor-14 guards were already defeated, loading reveals their previously inaccessible key without adding it to the inventory.
 

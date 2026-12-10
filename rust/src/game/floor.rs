@@ -134,6 +134,7 @@ pub enum Blocker {
     JadeShield,
     DormantEnemy(u32),
     Bomb,
+    UpFlyer,
     GiantOctopus,
     Dragon,
     DragonBody,
@@ -182,6 +183,7 @@ impl Tile {
                 | Blocker::DormantEnemy(_)
                 | Blocker::JadeShield
                 | Blocker::SacredSword
+                | Blocker::UpFlyer
                 | Blocker::Bomb
                 | Blocker::Dragon
                 | Blocker::DragonBody

@@ -52,6 +52,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             41 => [5, 9],
             42 => [4, 0],
             43 => [0, 9],
+            crate::game::wizard::FLOOR => [1, 10],
             _ => return None,
         }
         .into(),
@@ -321,6 +322,9 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 42 {
         crate::game::farewell::validate(floor)?;
+    }
+    if id == crate::game::wizard::FLOOR {
+        crate::game::wizard::validate_layout(floor)?;
     }
     if id == 43 {
         for (at, id) in [([1, 6], 28), ([1, 2], 29)] {

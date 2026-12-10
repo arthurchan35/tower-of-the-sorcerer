@@ -7,10 +7,26 @@ use crate::game::CombatOutcome;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn previous(extra_yellows: bool) -> Run {
+pub(super) fn previous(extra_yellows: bool) -> Run {
+    reserve_run(extra_yellows, false)
+}
+
+pub(super) fn with_southern_potion() -> Run {
+    reserve_run(true, true)
+}
+
+fn reserve_run(extra_yellows: bool, take_potion: bool) -> Run {
     static ALL: OnceLock<Value> = OnceLock::new();
     static BLUE_ONLY: OnceLock<Value> = OnceLock::new();
-    let slot = (if extra_yellows { &ALL } else { &BLUE_ONLY }).get_or_init(|| {
+    static POTION: OnceLock<Value> = OnceLock::new();
+    let cache = if take_potion {
+        &POTION
+    } else if extra_yellows {
+        &ALL
+    } else {
+        &BLUE_ONLY
+    };
+    let slot = cache.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         r.follow("D9 R5 U4 R U2 L U2 R U2"); // F40 → F38 → F34
         r.follow("D R D5 L2 U3 D3 R2 U5 L U L9 D L D8 R D R9 L D L4 U10 R5 L5 D L4 D9 R2 U2 R3 D2 R5 D L U L4");
@@ -26,13 +42,19 @@ fn previous(extra_yellows: bool) -> Run {
         r.follow("L U L4 D2 R2 D5 R3 U L"); // blue key at (10,4)
         assert_eq!((r.hero, r.stats.blue_keys), (loc(32, 9, 4), 1));
         r.follow("D L2 U5 L2 U2 R5 L9 D8 R D R2 D R"); // back to F35
+        if take_potion {
+            let before = r.stats;
+            r.follow("D L3 D L2 R2 U R3 D"); // From F35, visit F34's Warrior (1,0) and large potion (0,0).
+            assert_eq!(r.hero, loc(35,5,1));
+            assert_eq!((r.stats.health - before.health, r.stats.gold - before.gold), (486,45));
+        }
         r.follow("U L3 D2 L2 U9 R4 U R6 L U L4 D10 R5 L D L8 U L U9 R9 D L D2 R D2 L D3 R D L4 U10 D8");
         super::captain_farewell::encounter(&mut r);
         r.follow("R U5 L3 U4 L");
         assert_eq!(r.hero, loc(42, 1, 10));
         assert_eq!(r.stats.blue_keys, 1);
         assert_eq!(r.stats.yellow_keys, if extra_yellows { 2 } else { 0 });
-        if extra_yellows {
+        if extra_yellows && !take_potion {
             assert_eq!((r.stats.health, r.stats.attack, r.stats.defense, r.stats.gold), (406,145,193,2439));
         }
         let mut old = save(&r);
@@ -70,11 +92,9 @@ fn both_paid_doors_persist_and_the_real_down_stair_returns_to_f42() {
     ));
     assert_eq!((r.hero, r.stats), (loc(43, 0, 2), wallet));
     r.step(Down);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
-    assert_eq!((r.hero, r.stats), (loc(43, 0, 1), wallet));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(45, 1, 10)));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(43, 0, 1)));
+    assert_eq!(r.stats, wallet);
     restore(&mut r);
     r.follow("U9");
     assert_eq!((r.hero, r.stats), (loc(42, 0, 9), wallet));
@@ -200,7 +220,7 @@ fn west_component_contains_no_pickups_or_access_to_unported_rooms() {
         floor.get([8, 7].into()),
         Some(&Tile::Blocker(Blocker::JadeShield))
     );
-    assert!(!tower.floors.contains_key(&44) && !tower.floors.contains_key(&45));
+    assert!(!tower.floors.contains_key(&44));
 }
 
 #[cfg(feature = "dev-tools")]

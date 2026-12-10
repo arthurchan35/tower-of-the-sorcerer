@@ -685,3 +685,6 @@ mod farewell;
 
 #[path = "floor_scene/west_aisle.rs"]
 mod west_aisle;
+
+#[path = "floor_scene/wizard_antechamber.rs"]
+mod wizard_antechamber;

@@ -313,7 +313,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             21 => "skeleton_soldier",
             22 => "skeleton",
             24 | 25 => "skeleton_captain",
-            26 | 27 | 31 => "high_mage",
+            26 => "apprentice_mage",
+            27 | 31 => "high_mage",
             28 => "great_slime",
             29 => "great_bat",
             _ => return None,
@@ -394,6 +395,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::WizardHint,
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
+        Tile::Blocker(Blocker::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Blocker(Blocker::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(
