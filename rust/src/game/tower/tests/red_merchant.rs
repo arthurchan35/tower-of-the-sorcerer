@@ -181,7 +181,7 @@ fn an_unpaid_counter_cannot_mint_a_red_key_or_accept_a_sale_from_inside_the_wall
 
 #[test]
 fn the_previous_floor39_run_keeps_its_chapters_and_can_buy_but_not_backdate_a_late_key() {
-    use super::clock_corridors::{BACK, OUT, ready};
+    use super::clock_corridors::{OUT, ready};
     let mut r = load(ready()).unwrap();
     r.step(Right);
     r.follow(OUT);
@@ -207,32 +207,8 @@ fn the_previous_floor39_run_keeps_its_chapters_and_can_buy_but_not_backdate_a_la
         save(&r),
         "migrate the entire F39 slot with no payout"
     );
-    assert!(matches!(r.step(Down), ActionResult::UnlinkedStair { .. }));
-    // Match the native standard route. No mods, Fire Jar rolls or teleports:
-    // three F38 keys, the southeast F34 reserve, then F19/F18 loose keys.
-    for segment in [
-        BACK,
-        "D R D5 L2 U3 D3 R2 U5 L U L9",
-        "D L D8 R D R9 L D L4 U10 R5 L5 D L4 D9 R2 U2 R3 D2 R5 D L U L4",
-        "L3 U L U8 L R9 L U L4 D10 L U9 D9 U9 L4 D L D9 R9 L8 U L U L D4 L10 U5 D4 U9 D9",
-        "U4 R2 U2 L4 D D R2 D2 L4 U L U6 R U R3 D R2 U R4 D4",
-        "U4 L4 D L U L D6 R D3 U9 R U R2 D R2 D3 L2 D6 L3 U2 R3 D3 R2 L9",
-    ] {
-        r.follow(segment);
-    }
-    assert_eq!((r.hero, r.stats.yellow_keys), (loc(12, 1, 0), 7));
-    r.follow("R8 U2 R U3 L4 U L6 U2 R2 U2 L2");
-    assert_eq!(
-        (
-            r.hero,
-            r.stats.health,
-            r.stats.attack,
-            r.stats.defense,
-            r.stats.gold,
-            r.stats.yellow_keys
-        ),
-        (loc(12, 1, 10), 1264, 136, 181, 2222, 5)
-    );
+    assert_eq!(r.tower.landing(loc(39, 10, 0)), Some(loc(40, 9, 0)));
+    descend_to_counter(&mut r);
     let before = r.stats;
     assert!(matches!(r.step(Left), ActionResult::Dialogue(RedKeyOffer)));
     r.confirm(RedKeyOffer).unwrap();
@@ -274,4 +250,33 @@ fn the_previous_floor39_run_keeps_its_chapters_and_can_buy_but_not_backdate_a_la
         }
         assert!(r.confirm(RedKeyOffer).is_none());
     }
+}
+
+/// Ordinary F39 → F12 backtrack, including the keys used to reach the counter.
+pub(super) fn descend_to_counter(r: &mut Run) {
+    // Match the native standard route. No mods, Fire Jar rolls or teleports:
+    // three F38 keys, the southeast F34 reserve, then F19/F18 loose keys.
+    for segment in [
+        super::clock_corridors::BACK,
+        "D R D5 L2 U3 D3 R2 U5 L U L9",
+        "D L D8 R D R9 L D L4 U10 R5 L5 D L4 D9 R2 U2 R3 D2 R5 D L U L4",
+        "L3 U L U8 L R9 L U L4 D10 L U9 D9 U9 L4 D L D9 R9 L8 U L U L D4 L10 U5 D4 U9 D9",
+        "U4 R2 U2 L4 D D R2 D2 L4 U L U6 R U R3 D R2 U R4 D4",
+        "U4 L4 D L U L D6 R D3 U9 R U R2 D R2 D3 L2 D6 L3 U2 R3 D3 R2 L9",
+    ] {
+        r.follow(segment);
+    }
+    assert_eq!((r.hero, r.stats.yellow_keys), (loc(12, 1, 0), 7));
+    r.follow("R8 U2 R U3 L4 U L6 U2 R2 U2 L2");
+    assert_eq!(
+        (
+            r.hero,
+            r.stats.health,
+            r.stats.attack,
+            r.stats.defense,
+            r.stats.gold,
+            r.stats.yellow_keys
+        ),
+        (loc(12, 1, 10), 1264, 136, 181, 2222, 5)
+    );
 }

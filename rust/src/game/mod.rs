@@ -2,6 +2,8 @@ pub mod action;
 pub mod captain;
 pub mod combat;
 mod fire_jar;
+pub(crate) mod gauntlet;
+pub use gauntlet::Cue as GauntletCue;
 pub mod floor;
 mod guard_cache;
 mod guard_gate;
@@ -32,6 +34,9 @@ use crate::input::TurnIntent;
 #[derive(Component)]
 pub struct Player;
 
+#[derive(Resource, Default)]
+pub(crate) struct ChargeClock(pub f32);
+
 #[derive(Resource, Eq, PartialEq)]
 pub struct CurrentFloor(pub i32);
 
@@ -56,6 +61,7 @@ impl Plugin for GamePlugin {
             .insert_resource(CurrentFloor(tower.start.floor))
             .insert_resource(tower)
             .init_resource::<StatusMessage>()
+            .init_resource::<ChargeClock>()
             .add_message::<TileChanged>()
             .init_resource::<save_slot::SaveSlot>()
             .configure_sets(Update, (save_slot::CheckpointInput, GameTurn).chain())
@@ -85,6 +91,8 @@ struct TurnFeedback<'w> {
     status: ResMut<'w, StatusMessage>,
     changed: MessageWriter<'w, TileChanged>,
     state: Res<'w, State<AppState>>,
+    time: Res<'w, Time>,
+    charge_clock: ResMut<'w, ChargeClock>,
     next_state: ResMut<'w, NextState<AppState>>,
 }
 
@@ -96,7 +104,7 @@ fn advance_turn(
     #[cfg(feature = "dev-tools")] tools: Option<Res<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
-    if intents.is_empty() {
+    if intents.is_empty() && feedback.state.get() != &AppState::GauntletCharge {
         return;
     }
     let Ok((mut pos, mut stats)) = player_q.single_mut() else {
@@ -106,6 +114,25 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
+    if feedback.state.get() == &AppState::GauntletCharge {
+        intents.clear();
+        if let Some(path) = gauntlet::ChargePath::current(&tower) {
+            feedback.charge_clock.0 += feedback.time.delta_secs();
+            if feedback.charge_clock.0 >= path.duration()
+                && let Some(contact) = gauntlet::arrive(&mut tower, location, &mut stats)
+            {
+                feedback.charge_clock.0 = 0.0;
+                feedback
+                    .changed
+                    .write_batch(contact.changes.into_iter().map(TileChanged));
+                feedback.status.0 = contact.status;
+                if let Some(beat) = contact.next {
+                    feedback.next_state.set(AppState::Dialogue(beat));
+                }
+            }
+        }
+        return;
+    }
     let mut next_stats = *stats;
     #[cfg(feature = "dev-tools")]
     let rules = tools.map_or(TurnRules::STANDARD, |tools| tools.0);
@@ -122,9 +149,13 @@ fn advance_turn(
                         feedback.status.0 = confirmation.status;
                         confirmation.next
                     });
-                feedback
-                    .next_state
-                    .set(next.map_or(AppState::Playing, AppState::Dialogue));
+                let state = if gauntlet::ChargePath::current(&tower).is_some() {
+                    feedback.charge_clock.0 = 0.0;
+                    AppState::GauntletCharge
+                } else {
+                    next.map_or(AppState::Playing, AppState::Dialogue)
+                };
+                feedback.next_state.set(state);
                 break;
             }
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
@@ -230,6 +261,14 @@ fn describe(result: &ActionResult) -> String {
         } => format!("The guards together would kill you. Need {hp} more HP to enter."),
         ActionResult::VaultRefused { hp_needed: None } => {
             "You cannot pierce every guard’s armor. The vault stays open.".into()
+        }
+        ActionResult::GauntletRefused { hp_needed: None } => {
+            "You cannot pierce every enemy's armor. You can still retreat.".into()
+        }
+        ActionResult::GauntletRefused {
+            hp_needed: Some(hp),
+        } => {
+            format!("The whole formation would kill you. Need {hp} more HP. You can still retreat.")
         }
         ActionResult::KnightRefused { hp_needed: None } => {
             "You cannot pierce the Knight Captain’s armor. The stairs behind you are clear.".into()

@@ -2,7 +2,7 @@
 
 A turn-based puzzle RPG in Rust and Bevy. Each move matters: yellow, blue and red keys open matching doors, and the hero strikes first in deterministic combat. Sometimes the better move is to turn back for a potion rather than spend your last key.
 
-The Rust port currently connects floors **1–39**; some encounters on those floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
+The Rust port currently connects floors **1–40**; some encounters on those floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
 
 ## Run the game
 
@@ -17,7 +17,7 @@ cargo run --locked
 | --- | --- |
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
 | Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
-| F5 / F9 | Save / load one slot between turns, outside dialogue. No autosave. |
+| F5 / F9 | Save / load one slot between turns, outside dialogue or forced combat. No autosave. |
 
 For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerability) and **F7** (no-clip). Both start off. This build can load a normal save but cannot write one; see the [control limits](docs/PLAYTHROUGH.md#developer-control-limits).
 

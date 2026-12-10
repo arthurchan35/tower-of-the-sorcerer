@@ -15,7 +15,9 @@ use super::story::{
     RED_KEY_MERCHANT, RedKeyPurchase, STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
-use super::{GateOpening, guard_cache, knight_captain, knight_vault, shield_trap, vampire};
+use super::{
+    GateOpening, gauntlet, guard_cache, knight_captain, knight_vault, shield_trap, vampire,
+};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
 };
@@ -56,6 +58,7 @@ pub struct Tower {
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
+    pub(super) gauntlet: Option<gauntlet::Active>,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
 }
@@ -162,6 +165,7 @@ impl Tower {
                     .get(&vampire::ENEMY_ID)
                     .context("missing Vampire stats")?,
             },
+            gauntlet: None,
             floors,
             links,
         })
@@ -246,7 +250,7 @@ impl Tower {
         // ordinary F39 corridor scenery keeps the usual developer behavior.
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
-        dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -292,7 +296,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=39).contains(&id) {
+        if id == 2 || (22..=40).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -426,6 +430,12 @@ fn read_floor(
                         | (Item, 1 | 5 | 7 | 8)
                 ),
                 "unexpected clock-floor placement at {at:?}"
+            );
+        }
+        if id == 40 {
+            ensure!(
+                gauntlet::placement(at) == Some((m.kind, m.id)),
+                "unexpected F40 placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {

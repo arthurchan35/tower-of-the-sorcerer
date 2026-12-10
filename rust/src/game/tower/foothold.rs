@@ -48,6 +48,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             37 => [10, 1],
             38 => [1, 10],
             39 => [10, 9],
+            40 => [9, 0],
             _ => return None,
         }
         .into(),
@@ -107,6 +108,13 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (40, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (40, 5, 3) => (Environment, 3, Tile::Door(DoorColor::Red)),
+        (40, 5, 4) => (
+            Environment,
+            30,
+            Tile::Story(StoryBeat::Gauntlet(gauntlet::Cue::Ghosts)),
+        ),
         (39, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (39, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (39, 0, 0) => (Actor, 37, Tile::Story(StoryBeat::ClockHint)),
@@ -236,7 +244,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 38 {
         shield_trap::validate_layout(floor)?;
     }
-    if matches!(id, 19..=39) {
+    if id == 40 {
+        gauntlet::validate_layout(floor)?;
+    }
+    if matches!(id, 19..=40) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

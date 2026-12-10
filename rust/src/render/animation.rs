@@ -140,3 +140,30 @@ pub fn tick_player_walk(
         reset_player_pose(&mut commands, entity, &catalog, &mut sprite);
     }
 }
+
+/// Animate the existing actor, following the center aisle before approaching
+/// the hero. The actor's board cell is removed only by the turn resolver.
+pub(crate) fn present_charge(
+    tower: Res<crate::game::Tower>,
+    clock: Res<crate::game::ChargeClock>,
+    mut actors: Query<(&TilePos, &mut Transform), With<super::tiles::TileSprite>>,
+) {
+    use crate::game::gauntlet::ChargePath;
+    let Some(path) = ChargePath::current(&tower) else {
+        return;
+    };
+    let first = ChargePath::leg(path.from, path.via);
+    let distance = clock.0 * ChargePath::SPEED;
+    let (a, b, t) = if distance < first {
+        (path.from, path.via, distance / first)
+    } else {
+        (
+            path.via,
+            path.to,
+            ((distance - first) / ChargePath::leg(path.via, path.to)).min(1.0),
+        )
+    };
+    if let Some((_, mut tf)) = actors.iter_mut().find(|(at, _)| **at == path.from) {
+        tf.translation = tile_to_world(a).lerp(tile_to_world(b), t).with_z(2.);
+    }
+}

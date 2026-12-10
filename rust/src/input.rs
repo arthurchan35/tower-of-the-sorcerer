@@ -35,7 +35,7 @@ fn keyboard_input(
             }
             return;
         }
-        AppState::GameOver => return,
+        AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
     }
     let dir = if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {

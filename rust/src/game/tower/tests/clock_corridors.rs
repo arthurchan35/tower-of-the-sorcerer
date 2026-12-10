@@ -91,11 +91,8 @@ fn current_and_previous_checkpoints_round_trip_the_two_paid_corridor_doors() {
         Some(&Tile::Door(DoorColor::Yellow))
     );
     let done = save(&r);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
-    assert_eq!(save(&r), done, "no F40 or reward");
+    // This route stops beside what is now the linked F40 stair.
+    assert_eq!(r.tower.landing(loc(39, 10, 0)), Some(loc(40, 9, 0)));
     restore(&mut r);
     let earned = r.stats;
     r.follow(BACK);
@@ -244,6 +241,6 @@ fn phasing_cannot_breach_the_clock_or_controller_but_corridor_doors_are_ordinary
     r.hero = loc(39, 10, 1);
     assert!(matches!(
         r.step_with(Down, tools),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        ActionResult::ChangedFloor {to} if to == loc(40,9,0)
     ));
 }
