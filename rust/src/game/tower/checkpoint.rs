@@ -19,7 +19,8 @@ use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
 use crate::game::{
-    archmage, captives, demon, dragon, freeze, holy_water, late_thief, puppet, wizard::high,
+    archmage, captives, demon, dragon, freeze, holy_water, late_thief, portal_corridor, puppet,
+    wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -85,7 +86,8 @@ const CAPTIVES: &str = "tower-f01-f49-v16";
 const DRAGON: &str = "tower-f01-f49-v17";
 const SACRED: &str = "tower-f01-f49-v18";
 const ARCHMAGE: &str = "tower-f01-f49-v19";
-pub(super) const CONTENT: &str = "tower-f01-f49-v20";
+const PUPPET: &str = "tower-f01-f49-v20";
+pub(super) const CONTENT: &str = "tower-f01-f49-v21";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -226,9 +228,9 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
     let (mut through_shield, mut through_gauntlet, mut whole_tower) = (sale, sale, sale);
     for s in board_cells(baseline) {
         // F25's optional door and four generated keys have explicit dates below.
-        // F26's three optional tolls yield no Red or access to another key.
+        // F24 and F26 are optional tolls with no Red reward or other key behind them.
         // They can be paid after every historical gate; debit only today's wallet.
-        if archmage::owns(s) || puppet::DOORS.contains(&s) {
+        if archmage::owns(s) || puppet::DOORS.contains(&s) || s == portal_corridor::DOOR {
             continue;
         }
         let before = baseline.floor(s.floor).get(s.at);
@@ -257,8 +259,9 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
         whole_tower += delta;
     }
     use archmage::Epoch::*;
-    let f26_paid = puppet::DOORS
+    let optional_tolls = puppet::DOORS
         .iter()
+        .chain([&portal_corridor::DOOR])
         .filter(|s| staged.floor(s.floor).get(s.at).is_none())
         .count() as i64;
     let f25 = staged.archmage;
@@ -283,7 +286,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
             && through_gauntlet + net(BeforeF40) >= 0
             // The reward in F49 cannot retroactively pay the original F49 red gate.
             && whole_tower + net(BeforeF49) >= 0
-            && i64::from(wallet) == whole_tower + i64::from(win_red) + net(AfterF49Prize) - f26_paid,
+            && i64::from(wallet) == whole_tower + i64::from(win_red) + net(AfterF49Prize) - optional_tolls,
         "unfunded red key or earlier chapter"
     );
     Ok(())
@@ -306,7 +309,11 @@ impl Checkpoint {
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
-            if demon::owns(site) || dragon::owns(site) || archmage::owns(site) {
+            if demon::owns(site)
+                || dragon::owns(site)
+                || archmage::owns(site)
+                || portal_corridor::owns(site)
+            {
                 continue;
             }
             // The temporary summoned door overlays a permanently earned static opening.
@@ -392,7 +399,19 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let puppet_era = self.content == CONTENT;
+        let corridor_era = self.content == CONTENT;
+        let puppet_era = corridor_era || self.content == PUPPET;
+        use puppet::Plot18::{CorridorReady, PuppetRevealed};
+        ensure!(
+            self.plot18 != Some(CorridorReady) || corridor_era,
+            "F24 corridor before its revision"
+        );
+        ensure!(
+            !(corridor_era
+                && self.plot18 == Some(PuppetRevealed)
+                && self.hero.floor == portal_corridor::FLOOR),
+            "F24 arrival must resolve the pending reveal"
+        );
         let archmage_era = puppet_era || self.content == ARCHMAGE;
         ensure!(
             archmage_era || self.archmage.is_none(),
@@ -717,6 +736,14 @@ impl Checkpoint {
             ensure!(
                 !archmage::owns(d.site),
                 "F25 chamber comes from its receipt, not cell deltas"
+            );
+            ensure!(
+                !portal_corridor::owns(d.site),
+                "F24 geometry comes from its story, not map deltas"
+            );
+            ensure!(
+                corridor_era || d.site != portal_corridor::DOOR,
+                "F24 Red was sealed in this revision"
             );
             changes.insert(d.site, d.value);
         }
@@ -1350,6 +1377,9 @@ impl Checkpoint {
         )?;
         puppet::validate(f26, &seen, puppet_era, self.plot18)?;
         staged.plot18 = self.plot18;
+        if staged.plot18 == Some(CorridorReady) {
+            portal_corridor::project(&mut staged);
+        }
         if let Some(won) = self.dragon {
             let enemy = dragon::live(&baseline).context("missing Dragon")?;
             ensure!(
@@ -1497,6 +1527,10 @@ impl Checkpoint {
                     "unreachable F25 chamber or claimed Red"
                 );
             }
+            ensure!(
+                staged.plot18 != Some(CorridorReady) || reachable.contains(&portal_corridor::ENTRY),
+                "F24 corridor before its reachable entry"
+            );
             let trapped = court.is_some_and(demon::Stable::is_active);
             let in_chamber = if let Some(court) = court {
                 ensure!(
@@ -1641,6 +1675,11 @@ impl Checkpoint {
                 .guard_gates
                 .red_cache
                 .restore(&mut staged.floors, &empty);
+        }
+        // Only now may a v20 reveal already on F24 trigger the on-load event.
+        // In particular, never repair an unreachable old pose behind the portal.
+        if self.content == PUPPET {
+            portal_corridor::arrive(&mut staged, &mut self.hero);
         }
         Ok((staged, self.hero, self.stats))
     }

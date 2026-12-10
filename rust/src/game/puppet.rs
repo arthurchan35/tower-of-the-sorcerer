@@ -25,6 +25,7 @@ pub(super) const ACTOR: Location = center(5);
 #[serde(rename_all = "snake_case")]
 pub(super) enum Plot18 {
     PuppetRevealed,
+    CorridorReady,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

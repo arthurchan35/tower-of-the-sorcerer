@@ -82,8 +82,8 @@ fn all_forty_three_strokes_solidify_in_place_and_survive_reloads() {
     r.follow("R4 U2");
     assert!(matches!(
         r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Red)
+        ActionResult::LockedDoor {
+            color: DoorColor::Red
         }
     ));
     assert_eq!(r.hero, loc(24, 5, 2));
@@ -117,15 +117,14 @@ fn neither_the_letters_nor_the_old_man_is_a_toll_for_the_stairs() {
         Some(&Tile::Story(LetterHint))
     );
     restore(&mut r);
-    // A real key cannot pay an unimplemented story gate. This isolated input
-    // check is intentionally NOT used to produce a normal-save route.
-    r.stats.red_keys = 1;
+    // A keyless, early visit can still use the stairs or leave the mouth.
+    assert_eq!(r.stats.red_keys, 0);
     let before = r.stats;
     r.follow("R4 U3");
     assert_eq!((r.hero, r.stats), (loc(24, 5, 2), before));
     assert_eq!(
         r.tower.floor(24).get([5, 3].into()),
-        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Red)))
+        Some(&Tile::Door(DoorColor::Red))
     );
 }
 
@@ -156,7 +155,7 @@ fn checkpoints_prove_reveal_kind_reachability_and_old_floor_limits() {
         (loc(23, 0, 9), "revealed_wall"), // no writing on empty ground
         (loc(23, 1, 9), "large_potion"),  // no loot hidden in the letter
         (LETTER_GUIDE, "revealed_wall"),
-        (loc(24, 5, 3), "empty"), // no opening/spending on the sealed red gate
+        (loc(24, 5, 3), "empty"), // no free payment with an empty Red wallet
         (loc(24, 5, 10), "empty"), // no Princess event
     ] {
         let mut forged = before.clone();
@@ -371,7 +370,7 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn no_clip_does_not_complete_letters_charge_the_red_gate_or_activate_an_exit() {
+fn no_clip_does_not_complete_letters_pass_an_unpaid_gate_or_activate_an_exit() {
     let tools = TurnRules {
         no_clip: true,
         invulnerable: true,
@@ -386,13 +385,13 @@ fn no_clip_does_not_complete_letters_charge_the_red_gate_or_activate_an_exit() {
     r.step_with(Left, tools);
     r.follow("D4 R10 U5");
     assert_eq!(r.hero, loc(24, 1, 0));
-    r.stats.red_keys = 1;
+    assert_eq!(r.stats.red_keys, 0);
     let before = r.stats;
     r.follow("R4 U2");
     assert!(matches!(
         r.step_with(Up, tools),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Red)
+        ActionResult::LockedDoor {
+            color: DoorColor::Red
         }
     ));
     r.follow("D2 R5 U10 L4");

@@ -317,6 +317,7 @@ mod lower_magic_door;
 mod north_black_knight;
 mod octopus_pickaxe;
 mod pickaxe_cache;
+mod portal_corridor;
 mod puppet_chamber;
 mod red_entry;
 mod upper_magic_door;
