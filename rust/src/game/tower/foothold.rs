@@ -46,6 +46,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             35 => [5, 1],
             36 => [10, 9],
             37 => [10, 1],
+            38 => [1, 10],
             _ => return None,
         }
         .into(),
@@ -95,6 +96,13 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (38, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (38, 10, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (38, 1, 5) => (Environment, 28, Tile::ShieldPlate),
+        (38, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (38, 2, 10) => (Environment, 3, Tile::Door(DoorColor::Red)),
+        (38, 3 | 4, 5) | (38, 4, 6) => (Environment, 2, Tile::Door(DoorColor::Blue)),
+        (38, 4, 9) => (Actor, 36, Tile::Blocker(Blocker::Merchant)),
         (37, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (37, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (37, 0, 0) => (Actor, 35, Tile::Story(StoryBeat::EarthquakeHint)),
@@ -188,7 +196,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             }
         }
     }
-    if matches!(id, 19..=37) {
+    if id == 38 {
+        shield_trap::validate_layout(floor)?;
+    }
+    if matches!(id, 19..=38) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);
@@ -318,6 +329,42 @@ pub(super) fn reachable(
             "unreachable hero or key after the F34 cache opened"
         );
     }
+    if max_floor >= 38
+        && [[0, 1], [2, 1]]
+            .into_iter()
+            .any(|at| tower.floor(38).get(at.into()).is_none())
+    {
+        // The Veterans cannot be fought from within the prize room while its
+        // seal is intact. Prove their outside approach without using their own reward.
+        let landing = Location {
+            floor: 38,
+            at: [1, 10].into(),
+        };
+        let outside = walkable(tower, landing, 38, false, Some(shield_trap::SOUTH));
+        ensure!(
+            outside.contains(&Location {
+                floor: 38,
+                at: [1, 0].into()
+            }),
+            "Knight Shield guards were not reachable from the south"
+        );
+    }
+    if max_floor >= 38
+        && tower.floor(38).get(shield_trap::WALL.at) == Some(&Tile::Wall)
+        && !reachable.contains(&shield_trap::PLATE)
+    {
+        // The wall cut the ordinary flood fill. Prove the old northern approach
+        // from outside first, and the hero's current position from the plate.
+        // No disconnected pocket seed is warranted after an actual south/east exit.
+        let pocket = reachable_from(tower, shield_trap::PLATE, max_floor, true);
+        ensure!(
+            reachable.contains(&shield_trap::NORTH)
+                && pocket.contains(&hero)
+                && shield_trap::escape(tower, stats).is_ok(),
+            "unreachable or inescapable Knight Shield chamber"
+        );
+        reachable.extend(pocket);
+    }
     Ok(reachable)
 }
 
@@ -326,6 +373,16 @@ fn reachable_from(
     enter: Location,
     max_floor: i32,
     historical: bool,
+) -> HashSet<Location> {
+    walkable(tower, enter, max_floor, historical, None)
+}
+
+fn walkable(
+    tower: &Tower,
+    enter: Location,
+    max_floor: i32,
+    historical: bool,
+    blocked: Option<Location>,
 ) -> HashSet<Location> {
     let mut visited = HashSet::from([enter]);
     let mut pending = vec![enter];
@@ -336,6 +393,9 @@ fn reachable_from(
                 continue;
             }
             let next = Location { at, ..site };
+            if Some(next) == blocked {
+                continue;
+            }
             let to = match tower.floor(site.floor).get(at) {
                 None => next,
                 Some(Tile::Item(ItemKind::YellowKey))

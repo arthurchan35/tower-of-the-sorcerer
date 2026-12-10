@@ -4,7 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
-use super::{knight_captain, knight_vault, vampire};
+use super::{knight_captain, knight_vault, shield_trap, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -54,6 +54,10 @@ pub enum ActionResult {
         sealed: bool,
         changes: [Location; 3],
     },
+    ShieldTrapSprung,
+    ShieldTrapNeedsKeys(u32),
+    ShieldTrapUnsafeFight,
+    ShieldTrapNeedsShield,
     VaultRefused {
         hp_needed: Option<i64>,
     },
@@ -147,6 +151,7 @@ pub fn step_player(
             player.at = to;
             ActionResult::Moved { to }
         }
+        Some(Tile::ShieldPlate) => shield_trap::enter(tower, stats, player),
         Some(Tile::KnightVaultTrigger) => knight_vault::enter(tower, stats, player),
         Some(Tile::Story(StoryBeat::KnightCharge)) if site == knight_captain::TRIGGER => {
             knight_captain::enter(tower, stats, player)
@@ -245,6 +250,9 @@ pub fn step_player(
                 hp_lost,
             } = outcome
             {
+                if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
+                    return ActionResult::ShieldTrapNeedsShield;
+                }
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
                 player.at = to;

@@ -27,6 +27,7 @@ impl Weapon {
 pub enum Shield {
     IronShield,
     SilverShield,
+    KnightShield,
 }
 
 impl Shield {
@@ -34,6 +35,7 @@ impl Shield {
         match self {
             Self::IronShield => "Iron Shield",
             Self::SilverShield => "Silver Shield",
+            Self::KnightShield => "Knight Shield",
         }
     }
 }

@@ -113,3 +113,61 @@ fn a_confirmed_earthquake_hint_dismisses_only_the_guide_and_leaves_the_bomb_visi
     assert!(!after.contains_key(&guide));
     assert!(after.iter().all(|(at, entity)| before[at] == *entity));
 }
+
+#[test]
+fn f38_gilded_shield_and_pressure_wall_update_without_rebuilding_the_floor() {
+    use tower_of_the_sorcerer::game::{Direction::*, Shield};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(38));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(1, 1),
+        PlayerStats {
+            attack: 130,
+            defense: 141,
+            ..Default::default()
+        },
+    ));
+    app.update();
+    let pos = TilePos::new;
+    let initial = tile_entities(app.world_mut());
+    assert!(!initial.contains_key(&pos(1, 5)) && !initial.contains_key(&pos(1, 6)));
+    for at in [pos(0, 1), pos(2, 1), pos(6, 0)] {
+        assert!(app.world().get::<SpriteAnimation>(initial[&at]).is_some());
+    }
+    let shield = app.world().get::<Sprite>(initial[&pos(1, 4)]).unwrap();
+    assert!(shield.texture_atlas.is_some());
+    assert_eq!(shield.color, Color::srgb(1., 0.77, 0.34));
+    let turn = |app: &mut App, dir| {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+    };
+    turn(&mut app, Left);
+    let first = tile_entities(app.world_mut());
+    assert!(!first.contains_key(&pos(0, 1)));
+    assert_eq!(first[&pos(1, 2)], initial[&pos(1, 2)]);
+    for dir in [Right, Right, Left, Up, Up, Up] {
+        turn(&mut app, dir);
+    }
+    assert!(!tile_entities(app.world_mut()).contains_key(&pos(1, 4)));
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(
+        (stats.shield, stats.defense),
+        (Some(Shield::KnightShield), 181)
+    );
+    let hud = singleton::<With<EquipmentLabel>>(app.world_mut());
+    assert!(
+        app.world()
+            .get::<Text>(hud)
+            .unwrap()
+            .0
+            .contains("Knight Shield")
+    );
+    let before = tile_entities(app.world_mut());
+    turn(&mut app, Up);
+    let mut after = tile_entities(app.world_mut());
+    assert!(after.remove(&pos(1, 6)).is_some());
+    assert_eq!(after, before, "only the generated wall gains a sprite");
+    turn(&mut app, Up);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&pos(1, 5)));
+}
