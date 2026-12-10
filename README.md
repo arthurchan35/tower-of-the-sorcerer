@@ -17,7 +17,7 @@ cargo run --locked
 | --- | --- |
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
 | Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
-| P | Use the carried Pickaxe at the west entrance to the F37 northwest cache. Elsewhere you keep it. |
+| P | Spend the Pickaxe on one F37 cache: northwest for the Bomb, or northeast for a red key. Elsewhere you keep it. |
 | B | Use the carried Bomb beside the pinned High Wizard on F47. It grants no gold; elsewhere you keep it. |
 | F5 / F9 | Save / load one slot between turns, outside dialogue or forced combat. No autosave. |
 

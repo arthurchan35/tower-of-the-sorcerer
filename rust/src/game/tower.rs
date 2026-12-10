@@ -443,7 +443,7 @@ fn read_floor(
         }
         if id == 37 {
             use ResourceKind::{Actor, Environment, Item};
-            // Perimeter landmarks and the Pickaxe room are matched above.
+            // Perimeter landmarks and the Pickaxe rooms are matched above.
             ensure!(
                 matches!((m.kind, m.id), (Actor, 1) | (Environment, 6))
                     || (m.kind == ResourceKind::Enemy && foothold::quake_guard(at) == Some(m.id))

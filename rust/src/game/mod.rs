@@ -170,8 +170,10 @@ fn advance_turn(
                 break;
             }
             (AppState::Playing, TurnIntent::UsePickaxe) => {
-                if pickaxe_cache::use_pickaxe(&mut tower, &mut next_stats, location) {
-                    feedback.changed.write(TileChanged(pickaxe_cache::BREACH));
+                if let Some(wall) =
+                    pickaxe_cache::use_pickaxe(&mut tower, &mut next_stats, location)
+                {
+                    feedback.changed.write(TileChanged(wall));
                     feedback.status.0 = "The Pickaxe breaks the wall and is spent.".into();
                 } else if next_stats.has_pickaxe {
                     feedback.status.0 = "No wall to break here. You keep the Pickaxe.".into();
@@ -348,7 +350,8 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::PickedUp {
             item: ItemKind::Pickaxe,
             ..
-        } => "Found the Pickaxe. Press P at the west wall of the F37 northwest cache.".into(),
+        } => "Found the Pickaxe. Press P at either northern cache entrance on F37. Choose one."
+            .into(),
         ActionResult::PickedUp {
             item: ItemKind::Bomb,
             ..

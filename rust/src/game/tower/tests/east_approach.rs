@@ -86,7 +86,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         }
         r.follow("D5 U10 R5 L9 D8 R D R2 D R U L3 D2 L2 U9 R4 U R6 L U L4 D10 R5 L D L8 U L U5");
         if route != Skip {
-            assert!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero));
+            assert_eq!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero), Some(pickaxe_cache::NORTHWEST.wall));
             match route {
                 CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
@@ -152,11 +152,7 @@ fn both_fights_pay_once_and_the_warded_key_is_not_a_free_door() {
     r.follow("U");
     assert_eq!((r.hero, r.stats.health), (loc(47, 7, 6), 904));
     let here = save(&r);
-    assert!(!pickaxe_cache::use_pickaxe(
-        &mut r.tower,
-        &mut r.stats,
-        r.hero
-    ));
+    assert!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero).is_none());
     assert_eq!(save(&r), here);
     r.follow("D R3 D2 L3 D3 R3 U9");
     assert_eq!((r.hero, r.stats.health), (loc(45, 9, 10), 704));
