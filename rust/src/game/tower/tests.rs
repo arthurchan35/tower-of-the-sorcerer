@@ -311,3 +311,4 @@ mod north_black_knight;
 mod octopus_pickaxe;
 mod pickaxe_cache;
 mod red_entry;
+mod west_bat_supplies;

@@ -161,8 +161,13 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             Tile::Blocker(Blocker::Figure(crate::game::Figure::Captain)),
         ),
         (42, 0, 7) => (Actor, 39, Tile::Story(StoryBeat::WizardHint)),
-        (42, 3, 6) | (42, 2, 8) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
-        (42, 0, 5) | (42, 7, 6) => (
+        (42, 3, 6) | (42, 2, 8) | (42, 0, 5) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        // The lower Bat is the next original encounter, not a second fight in this pocket.
+        (42, 0, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
+        (42, 0 | 1, 3) | (42, 1 | 2, 1) => (Environment, 6, Tile::Wall),
+        (42, 1 | 2, 2) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
+        (42, 0, 2) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
+        (42, 7, 6) => (
             Environment,
             1,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
@@ -279,6 +284,20 @@ pub(super) fn f42_north(s: Location) -> bool {
         || (s.floor == 42 && (4..=6).contains(&s.at.col) && (8..=10).contains(&s.at.row))
 }
 
+pub(super) const WEST_DOOR: Location = Location {
+    floor: 42,
+    at: TilePos { col: 0, row: 5 },
+};
+pub(super) const WEST_BAT: Location = Location {
+    floor: 42,
+    at: TilePos { col: 2, row: 3 },
+};
+pub(super) fn f42_west(s: Location) -> bool {
+    s == WEST_DOOR
+        || s == WEST_BAT
+        || (s.floor == 42 && (0..=2).contains(&s.at.col) && matches!(s.at.row, 2 | 4))
+}
+
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 12 {
         ensure!(
@@ -343,6 +362,11 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 42 {
         crate::game::farewell::validate(floor)?;
+        ensure!(
+            matches!(floor.get(WEST_BAT.at), Some(Tile::Enemy(e)) if e.id == 29)
+                && (0..=2).all(|x| floor.get([x, 4].into()).is_none()),
+            "invalid F42 west Vampire Bat approach"
+        );
         ensure!(
             matches!(floor.get(NORTH_KNIGHT.at), Some(Tile::Enemy(e)) if e.id == 30),
             "missing F42 north Black Knight"
