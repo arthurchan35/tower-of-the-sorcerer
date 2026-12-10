@@ -366,7 +366,8 @@ fn both_stairs_and_all_48_source_rows_are_literal_and_the_center_is_not_the_entr
     let t = &funded_stair().tower;
     assert_eq!(t.landing(loc(48, 0, 0)), Some(loc(49, 1, 0)));
     assert_eq!(t.landing(loc(49, 0, 0)), Some(loc(48, 0, 1)));
-    assert!(!t.floors.contains_key(&50));
+    // The final chamber is a one-way F24 event, never a new F49 stair.
+    assert!(t.links.values().all(|dest| dest.floor != 50));
 }
 
 #[test]

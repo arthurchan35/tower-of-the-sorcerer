@@ -117,6 +117,9 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
         .unwrap_or_else(|| fallback_color_sprite(tile));
+    if matches!(tile, Tile::Blocker(Blocker::Starscape)) {
+        sprite.custom_size = Some(Vec2::splat(TILE_PX));
+    }
     if matches!(tile, Tile::Enemy(EnemyTile { id: 15 | 23, .. })) {
         sprite.custom_size = Some(Vec2::splat(3.0 * TILE_PX));
     }
@@ -224,6 +227,23 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         pos,
         TileSprite,
     ));
+    if matches!(tile, Tile::Blocker(Blocker::Starscape)) {
+        // Original procedural points of light for the source's solid starscape.
+        let h = (pos.col * 31 + pos.row * 17 + pos.col * pos.row * 19) as u32;
+        entity.with_children(|p| {
+            for (i, color) in [
+                (0, Color::srgb(0.54, 0.58, 0.85)),
+                (1, Color::srgb(0.30, 0.35, 0.59)),
+            ] {
+                let dx = ((h * (17 + i * 2) + 11 * i) % 28) as f32 * 2. - 28.;
+                let dy = ((h * (7 + i * 10) + 7 * i) % 28) as f32 * 2. - 28.;
+                p.spawn((
+                    Sprite::from_color(color, Vec2::splat(2.)),
+                    Transform::from_xyz(dx, dy, 0.1),
+                ));
+            }
+        });
+    }
     if matches!(tile, Tile::Story(beat) if beat.enters_tile()) {
         entity.insert(Visibility::Hidden);
     }
@@ -303,6 +323,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantItem(7)) => "red_gem",
         Tile::Blocker(Blocker::DormantItem(8)) => "blue_gem",
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
+        Tile::Story(StoryBeat::Finale(_)) => "late_thief",
         Tile::Story(StoryBeat::Puppet(_)) => "princess_doll",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
         Tile::Story(
@@ -363,7 +384,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             12 | 13 => "orc_warrior",
             15 => "giant_octopus",
             23 => "magic_dragon",
-            16 | 33 => "vampire",
+            16 | 33 | 34 => "vampire",
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
             20 => "high_mage",
@@ -411,6 +432,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Blocker(Blocker::DormantPortal | Blocker::SorcererTrigger | Blocker::DragonBody) => {
             Color::NONE
         }
+        Tile::Blocker(Blocker::Starscape) => Color::srgb(0.045, 0.047, 0.115),
         Tile::Blocker(Blocker::Figure(_)) => Color::srgb(0.75, 0.53, 0.77),
         Tile::Blocker(Blocker::Princess) | Tile::Story(StoryBeat::Puppet(_)) => {
             Color::srgb(0.90, 0.69, 0.75)
@@ -429,7 +451,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::VampireVictory
             | StoryBeat::Captain(_),
         ) => Color::NONE,
-        Tile::Blocker(Blocker::Thief)
+        Tile::Story(StoryBeat::Finale(_))
+        | Tile::Blocker(Blocker::Thief)
         | Tile::Story(
             StoryBeat::Tunnel
             | StoryBeat::Farewell

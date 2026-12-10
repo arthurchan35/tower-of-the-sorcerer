@@ -149,6 +149,15 @@ pub fn sync_dialogue(
         };
         **text = format!("{}\n{prompt}", beat.dialogue());
         *visibility = Visibility::Visible;
+    } else if state.get() == &AppState::CampaignComplete {
+        #[cfg(not(feature = "dev-tools"))]
+        let save = "[F5] Save victory";
+        #[cfg(feature = "dev-tools")]
+        let save = "Saving disabled in dev build";
+        **text = format!(
+            "TOWER OF THE SORCERER\nCampaign complete\n{save}    [F9] Load game    [N] New game"
+        );
+        *visibility = Visibility::Visible;
     } else {
         *visibility = Visibility::Hidden;
     }

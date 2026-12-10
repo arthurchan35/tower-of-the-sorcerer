@@ -14,6 +14,7 @@ pub enum TurnIntent {
     DrinkHolyWater,
     Confirm,
     Decline,
+    NewGame,
 }
 
 pub struct InputPlugin;
@@ -36,6 +37,12 @@ fn keyboard_input(
                 writer.write(TurnIntent::Decline);
             } else if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
                 writer.write(TurnIntent::Confirm);
+            }
+            return;
+        }
+        AppState::CampaignComplete => {
+            if keys.just_pressed(KeyCode::KeyN) {
+                writer.write(TurnIntent::NewGame);
             }
             return;
         }

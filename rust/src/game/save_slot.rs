@@ -42,7 +42,7 @@ pub(super) fn requested(keys: Option<Res<ButtonInput<KeyCode>>>) -> bool {
 #[derive(SystemParam)]
 pub(super) struct Controls<'w> {
     state: Res<'w, State<AppState>>,
-    next: Res<'w, NextState<AppState>>,
+    next: ResMut<'w, NextState<AppState>>,
     keys: Res<'w, ButtonInput<KeyCode>>,
     intents: ResMut<'w, Messages<TurnIntent>>,
     tiles: ResMut<'w, Messages<TileChanged>>,
@@ -63,7 +63,11 @@ pub(super) fn checkpoint_input(
     if tower.demon.modal().is_some()
         || tower.farewell.is_some()
         || tower.gauntlet.is_some()
-        || control.state.get() != &AppState::Playing
+        || tower.finale.cue.is_some()
+        || !matches!(
+            control.state.get(),
+            AppState::Playing | AppState::CampaignComplete
+        )
         || !matches!(*control.next, NextState::Unchanged)
     {
         control.status.0 = "Finish the current scene before saving or loading.".into();
@@ -79,6 +83,14 @@ pub(super) fn checkpoint_input(
             .and_then(|game| game.stage());
         match staged {
             Ok((next_tower, hero, next_stats)) => {
+                let next_state = if next_tower.finale.complete() {
+                    AppState::CampaignComplete
+                } else {
+                    AppState::Playing
+                };
+                if *control.state.get() != next_state {
+                    control.next.set(next_state);
+                }
                 *tower = next_tower;
                 // Unconditionally mark the floor changed: a same-floor load is a
                 // full scene cut too, including an in-flight player interpolation.

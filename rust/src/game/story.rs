@@ -120,6 +120,7 @@ pub enum StoryBeat {
     ArchmageHint,
     ArchmageWarning,
     Puppet(super::PuppetCue),
+    Finale(super::FinaleCue),
     LetterHint,
     ReadinessHint,
     SwordsmanHint,
@@ -183,6 +184,7 @@ impl StoryBeat {
 
     pub fn dialogue(self) -> &'static str {
         match self {
+            Self::Finale(cue) => cue.line(),
             Self::Demon(cue) => cue.line(),
             Self::Execution(cue) => cue.line(),
             Self::WizardHint => {
@@ -310,6 +312,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::LetterPassage => "The thief opens the wall and leaves. The stairs are clear.",
             Self::ReadinessHint => "The old man leaves you to choose your own path.",
+            Self::Finale(_) => "Press Enter to continue.",
             Self::Puppet(super::PuppetCue::Challenge) => "Press Enter to continue.",
             Self::Puppet(super::PuppetCue::Recognition) => "The doll stays put.",
             Self::ArchmageWarning => "The Archmage waits. You can still turn back.",
@@ -435,6 +438,7 @@ impl PrisonBreak {
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
             | StoryBeat::VampireVictory
+            | StoryBeat::Finale(_)
             | StoryBeat::Puppet(_)
             | StoryBeat::ArchmageWarning
             | StoryBeat::ArchmageHint
@@ -496,6 +500,14 @@ pub(super) fn confirm(
     beat: StoryBeat,
     rules: super::TurnRules,
 ) -> Option<Confirmation> {
+    if tower
+        .finale
+        .cue
+        .is_some_and(|cue| beat != StoryBeat::Finale(cue))
+        || (tower.finale.complete() && tower.finale.cue.is_none())
+    {
+        return None;
+    }
     let done = |changes| Confirmation {
         changes,
         status: beat.aftermath().into(),
@@ -534,6 +546,7 @@ pub(super) fn confirm(
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Finale(cue) => return super::finale::confirm(tower, *hero, cue),
         StoryBeat::Puppet(cue) => return super::puppet::confirm(tower, *hero, stats, cue),
         StoryBeat::Demon(cue) => return super::demon::confirm(tower, *hero, cue),
         StoryBeat::Execution(cue) => return super::farewell::confirm(tower, *hero, cue),

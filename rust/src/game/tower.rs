@@ -56,6 +56,7 @@ pub struct Tower {
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
+    pub(super) finale: super::finale::Encounter,
     pub(super) plot18: Option<super::puppet::Plot18>,
     pub(super) puppet_cue: Option<super::PuppetCue>,
     pub(super) archmage: Option<super::archmage::Receipt>,
@@ -166,6 +167,11 @@ impl Tower {
             captain,
             red_key_purchase: None,
             archmage: None,
+            finale: super::finale::Encounter::new(
+                *stats
+                    .get(&super::finale::ID)
+                    .context("missing true Demon King stats")?,
+            ),
             plot18: None,
             puppet_cue: None,
             bomb_use: None,
@@ -250,6 +256,9 @@ impl Tower {
             octopus::release(self);
             return (Some(GateOpening::One(octopus::SEAL)), None);
         }
+        if site == super::finale::ACTOR && enemy_id == super::finale::ID {
+            return (None, Some(super::finale::victory(self)));
+        }
         self.clear(site);
         if let Some(doors) = super::late_thief::victory(self, site, enemy_id) {
             return (Some(GateOpening::Prison(doors)), None);
@@ -306,7 +315,10 @@ impl Tower {
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // F25 has a single authentic entry. Its surrounding masonry is never a shortcut.
-        if site.floor == 25 || super::portal_corridor::blocks_phasing(site) {
+        if site.floor == super::finale::FLOOR
+            || site.floor == 25
+            || super::portal_corridor::blocks_phasing(site)
+        {
             return true;
         }
         // Enter the lava chamber only through its paid door and genuinely cleared lava.
@@ -363,7 +375,9 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id, stats)?;
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if matches!(id, 2 | 13 | 22..=43) || super::wizard::has_authored_board(id) {
+        if matches!(id, 2 | 13 | 22..=43 | super::finale::FLOOR)
+            || super::wizard::has_authored_board(id)
+        {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -387,6 +401,12 @@ fn read_floor(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
         );
+        if id == super::finale::FLOOR {
+            ensure!(
+                super::finale::placement(at) == Some((m.kind, m.id)),
+                "unexpected F50 placement at {at:?}"
+            );
+        }
         if super::wizard::has_authored_board(id) {
             ensure!(
                 super::wizard::placement(id, at) == Some((m.kind, m.id)),
@@ -574,6 +594,10 @@ fn read_floor(
             (ResourceKind::Actor, 19) if STONE_MAN_GUIDE == (Location { floor: id, at }) => {
                 Tile::Story(StoryBeat::StoneManHint)
             }
+            (ResourceKind::Actor, 46) if id == super::finale::FLOOR => super::finale::THIEF_TILE,
+            (ResourceKind::Environment, 38) if id == super::finale::FLOOR => {
+                Tile::Blocker(Blocker::Starscape)
+            }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
             (ResourceKind::Actor, 17) if id == 16 && at == [0, 0].into() => {
                 Tile::Blocker(Blocker::OldMan)
@@ -710,6 +734,9 @@ fn read_floor(
         ensure!(start == Some(marker), "invalid floor {id} landing marker");
     }
     foothold::validate_layout(id, &floor)?;
+    if id == super::finale::FLOOR {
+        super::finale::validate_layout(&floor, start)?;
+    }
     if id == 2 {
         super::late_thief::validate_prison(&floor)?;
     }

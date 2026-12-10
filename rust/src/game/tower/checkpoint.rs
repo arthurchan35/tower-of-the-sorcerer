@@ -87,7 +87,8 @@ const DRAGON: &str = "tower-f01-f49-v17";
 const SACRED: &str = "tower-f01-f49-v18";
 const ARCHMAGE: &str = "tower-f01-f49-v19";
 const PUPPET: &str = "tower-f01-f49-v20";
-pub(super) const CONTENT: &str = "tower-f01-f49-v21";
+const CORRIDOR: &str = "tower-f01-f49-v21";
+pub(super) const CONTENT: &str = "tower-f01-f50-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -113,6 +114,8 @@ pub(crate) struct Checkpoint {
     archmage: Option<archmage::Receipt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plot18: Option<puppet::Plot18>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    finale: Option<crate::game::finale::Phase>,
     cells: Vec<Delta>,
 }
 
@@ -305,11 +308,13 @@ impl Checkpoint {
             tower.puppet_cue.is_none(),
             "finish the Princess dialogue first"
         );
+        ensure!(tower.finale.cue.is_none(), "finish the final scene first");
         let demon = demon::capture(tower)?;
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
-            if demon::owns(site)
+            if site.floor == crate::game::finale::FLOOR
+                || demon::owns(site)
                 || dragon::owns(site)
                 || archmage::owns(site)
                 || portal_corridor::owns(site)
@@ -346,6 +351,7 @@ impl Checkpoint {
             dragon: dragon::capture(tower),
             archmage: tower.archmage,
             plot18: tower.plot18,
+            finale: tower.finale.phase,
             cells,
         };
         ensure!(
@@ -399,7 +405,14 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let corridor_era = self.content == CONTENT;
+        use crate::game::finale;
+        let finale_era = self.content == CONTENT;
+        ensure!(
+            self.finale.is_some() == (self.hero.floor == finale::FLOOR)
+                && (self.finale.is_none() || finale_era),
+            "invalid F50 phase or era"
+        );
+        let corridor_era = finale_era || self.content == CORRIDOR;
         let puppet_era = corridor_era || self.content == PUPPET;
         use puppet::Plot18::{CorridorReady, PuppetRevealed};
         ensure!(
@@ -682,9 +695,14 @@ impl Checkpoint {
         // The first visit leaves its only mark on F2. Don't skip the proof of
         // the climb just because the hero is back downstairs.
         let highest_board = self.cells.iter().map(|d| d.site.floor).fold(
-            self.hero
-                .floor
-                .max(if self.archmage.is_some() { 25 } else { 0 }),
+            // The one-way warp departs F24, not F49. Never let a finale pose
+            // raise the historical highest floor or justify earlier receipts.
+            (if self.finale.is_some() {
+                finale::MOUTH.floor
+            } else {
+                self.hero.floor
+            })
+            .max(if self.archmage.is_some() { 25 } else { 0 }),
             i32::max,
         );
         let visited_dragon = self.dragon.is_some()
@@ -711,6 +729,10 @@ impl Checkpoint {
         );
         let mut changes = BTreeMap::new();
         for d in &self.cells {
+            ensure!(
+                d.site.floor != finale::FLOOR,
+                "F50 is projected by its story, not map deltas"
+            );
             ensure!(
                 baseline.floors.contains_key(&d.site.floor) && d.site.at.in_bounds(),
                 "invalid cell coordinate"
@@ -1531,6 +1553,14 @@ impl Checkpoint {
                 staged.plot18 != Some(CorridorReady) || reachable.contains(&portal_corridor::ENTRY),
                 "F24 corridor before its reachable entry"
             );
+            if let Some(phase) = self.finale {
+                ensure!(
+                    reachable.contains(&finale::MOUTH)
+                        && staged.floor(24).get(portal_corridor::DOOR.at).is_none(),
+                    "final chamber before the paid F24 approach"
+                );
+                finale::restore(&mut staged, phase, self.hero, &self.stats)?;
+            }
             let trapped = court.is_some_and(demon::Stable::is_active);
             let in_chamber = if let Some(court) = court {
                 ensure!(
@@ -1542,7 +1572,10 @@ impl Checkpoint {
                 false
             };
             ensure!(
-                (in_chamber || self.hero.floor < 19 || reachable.contains(&self.hero))
+                (in_chamber
+                    || self.finale.is_some()
+                    || self.hero.floor < 19
+                    || reachable.contains(&self.hero))
                     && breach.is_none_or(|b| reachable.contains(&b.approach))
                     && changes
                         .iter()
