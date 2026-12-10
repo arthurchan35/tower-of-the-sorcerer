@@ -292,6 +292,7 @@ mod magic_guards;
 mod captain_farewell;
 mod west_aisle;
 
+mod east_approach;
 mod eastern_aisle;
 mod south_passage;
 mod west_supplies;

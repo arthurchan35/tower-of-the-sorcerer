@@ -148,13 +148,18 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     }
     if floor == SOUTH_PASSAGE {
         return Some(match (kind, id) {
-            (Environment, 1) if at != [6, 0].into() => Blocker::SealedGate(DoorColor::Yellow),
+            (Environment, 1) if !matches!((at.col, at.row), (6, 0) | (10, 4)) => {
+                Blocker::SealedGate(DoorColor::Yellow)
+            }
             (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
-            (Enemy, 26) if at == [4, 0].into() => return None,
+            (Enemy, 26) if matches!((at.col, at.row), (4, 0) | (8, 6)) => return None,
+            (Enemy, 28) if at == [7, 2].into() => return None,
+            (Enemy, 29) if at == [10, 5].into() => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Actor, 44) => Blocker::ScrollMerchant,
             (Item, 7) if at == [5, 1].into() => return None,
             (Item, 5) if at == [3, 1].into() => return None,
+            (Item, 1) if at == [7, 5].into() => return None,
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });
@@ -248,6 +253,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             0
         }
         (SOUTH_PASSAGE, 4 | 5, 1) => cost(5, 0),
+        // The eastern key pocket has only one unassisted exit: back across
+        // (8,5), unless its own Apprentice has been defeated.
+        (SOUTH_PASSAGE, 7, 5 | 6) => cost(8, 5),
         // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),

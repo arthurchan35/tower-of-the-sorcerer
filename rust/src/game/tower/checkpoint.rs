@@ -52,7 +52,8 @@ const EAST_AISLE: &str = "tower-f01-f46-v1";
 const WEST_SUPPLIES: &str = "tower-f01-f46-v2";
 const SOUTH_PASSAGE: &str = "tower-f01-f47-v1";
 const OCTOPUS: &str = "tower-f01-f47-v2";
-pub(super) const CONTENT: &str = "tower-f01-f47-v3";
+const PICKAXE_CACHE: &str = "tower-f01-f47-v3";
+pub(super) const CONTENT: &str = "tower-f01-f47-v4";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -283,7 +284,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | OCTOPUS | SOUTH_PASSAGE => crate::game::wizard::SOUTH_PASSAGE,
+            CONTENT | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => crate::game::wizard::SOUTH_PASSAGE,
             WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
             LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
@@ -320,6 +321,16 @@ impl Checkpoint {
             supports_west_supplies
                 || !(west_supplies(self.hero) || self.cells.iter().any(|d| west_supplies(d.site))),
             "F41 southwest supplies were sealed in this revision"
+        );
+        // Before the eastern Slime King became playable the entrance row
+        // and its open neighbors were legal, but nobody could pass (7,2).
+        let east_approach = |s: Location| {
+            s.floor == crate::game::wizard::SOUTH_PASSAGE && s.at.col >= 7 && s.at.row >= 2
+        };
+        ensure!(
+            self.content == CONTENT
+                || !(east_approach(self.hero) || self.cells.iter().any(|d| east_approach(d.site))),
+            "F47 east approach was sealed in this revision"
         );
         let supports_late_blue_trade =
             max_floor >= crate::game::wizard::EAST_AISLE || self.content == LATE_BLUE_TRADE;
@@ -388,7 +399,8 @@ impl Checkpoint {
         };
 
         let mut staged = Tower::bundled()?;
-        let supports_octopus = matches!(self.content.as_str(), OCTOPUS | CONTENT);
+        let supports_octopus = matches!(self.content.as_str(), OCTOPUS | PICKAXE_CACHE | CONTENT);
+        let supports_pickaxe_cache = matches!(self.content.as_str(), PICKAXE_CACHE | CONTENT);
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
         let breached = changes.get(&pickaxe_cache::BREACH) == Some(&Cell::Empty);
@@ -400,7 +412,7 @@ impl Checkpoint {
             "Octopus, seal and carried Pickaxe do not agree"
         );
         ensure!(
-            (!breached || (self.content == CONTENT && pickaxe_taken))
+            (!breached || (supports_pickaxe_cache && pickaxe_taken))
                 && self.stats.has_bomb == bomb_taken
                 && (!bomb_taken || breached),
             "Pickaxe breach, Bomb and inventory do not agree"

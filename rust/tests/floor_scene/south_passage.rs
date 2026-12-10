@@ -32,6 +32,12 @@ fn the_passage_draws_and_consumes_exactly_its_paid_gate_and_two_items() {
         ([3, 1], "small_potion"),
         ([0, 2], "high_mage"),
         ([3, 3], "door_blue"),
+        ([7, 2], "great_slime"),
+        ([10, 4], "door_yellow"),
+        ([10, 5], "great_bat"),
+        ([7, 5], "yellow_key"),
+        ([8, 6], "apprentice_mage"),
+        ([7, 7], "door_yellow"),
     ] {
         let drawn = app.world().get::<Sprite>(tiles[&at.into()]).unwrap();
         let source = app
@@ -86,6 +92,62 @@ fn the_passage_draws_and_consumes_exactly_its_paid_gate_and_two_items() {
     assert!(
         app.world()
             .get::<SpriteAnimation>(tiles[&[4, 0].into()])
+            .is_some()
+    );
+}
+
+#[test]
+fn east_guard_sprites_clear_once_and_a_refused_key_stays_on_screen() {
+    use Direction::{Left, Right, Up};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(47));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(9, 0),
+        PlayerStats {
+            health: 984,
+            attack: 151,
+            defense: 202,
+            yellow_keys: 3,
+            ..Default::default()
+        },
+    ));
+    app.update();
+    let mut expected = tile_entities(app.world_mut());
+    for (dir, consumed) in [
+        (Left, None),
+        (Left, None),
+        (Up, None),
+        (Up, Some([7, 2])),
+        (Up, None),
+        (Right, None),
+        (Right, None),
+        (Right, None),
+        (Up, Some([10, 4])),
+        (Up, Some([10, 5])),
+        (Left, None),
+        (Left, None),
+        (Left, None),
+    ] {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+        if let Some(at) = consumed {
+            expected.remove(&at.into()).unwrap();
+        }
+        assert_eq!(tile_entities(app.world_mut()), expected);
+    }
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("97 more HP")
+    );
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[8, 5].into()));
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((stats.health, stats.yellow_keys, stats.gold), (104, 2, 90));
+    assert!(
+        app.world()
+            .get::<SpriteAnimation>(expected[&[8, 6].into()])
             .is_some()
     );
 }

@@ -7,7 +7,7 @@ use crate::game::{CombatOutcome, Shield};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn prepared() -> Run {
+pub(super) fn prepared() -> Run {
     static LEGACY: OnceLock<Value> = OnceLock::new();
     let slot = LEGACY.get_or_init(|| {
         let mut r = super::eastern_aisle::funded();
@@ -262,7 +262,7 @@ fn only_a_real_victory_removes_each_casters_share_of_the_retreat() {
 }
 
 #[test]
-fn only_the_south_passage_of_the_73_placement_board_is_playable() {
+fn only_the_two_southern_approaches_of_the_73_placement_board_are_playable() {
     let map = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
     let rows: Vec<_> = map.into_iter().filter(|p| p.level == 47).collect();
     assert_eq!(rows.len(), 73);
@@ -281,7 +281,7 @@ fn only_the_south_passage_of_the_73_placement_board_is_playable() {
     };
     let (floor, start) = build(&rows).unwrap();
     assert_eq!((floor.iter().count(), start), (72, [9, 0].into()));
-    for (x, y) in [(2, 0), (1, 5), (3, 7), (6, 10), (7, 7), (10, 4)] {
+    for (x, y) in [(2, 0), (1, 5), (3, 7), (6, 10), (7, 7)] {
         assert_eq!(
             floor.get([x, y].into()),
             Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
@@ -321,6 +321,8 @@ fn only_the_south_passage_of_the_73_placement_board_is_playable() {
     let expected = (3..=9)
         .map(|x| [x, 0].into())
         .chain([3, 4, 5, 7, 9, 10].map(|x| [x, 1].into()))
+        .chain([[7, 2], [10, 4]].map(Into::into))
+        .chain((7..=10).flat_map(|x| [3, 5, 6].map(|y| [x, y].into())))
         .collect();
     assert_eq!(seen, expected);
     let mut bad = rows.clone();
