@@ -185,3 +185,57 @@ fn warded_yellow_door_disappears_before_the_player_steps_through_it() {
     assert!(drawn.remove(&[3, 4].into()).is_some());
     assert_eq!(tile_entities(app.world_mut()), drawn);
 }
+
+#[test]
+fn ordinary_bat_and_apprentice_sprites_clear_only_on_victory_and_stair_stays_visible() {
+    use KeyCode::ArrowDown;
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(48));
+    // Scene fixture: the rule replay separately proves how to reach the ledge.
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(0, 5),
+        PlayerStats {
+            health: 2000,
+            attack: 157,
+            defense: 211,
+            ..default()
+        },
+    ));
+    app.update();
+    let mut drawn = tile_entities(app.world_mut());
+    for (at, key) in [([0, 4], "great_bat"), ([0, 2], "apprentice_mage")] {
+        let entity = drawn[&at.into()];
+        let sprite = app.world().get::<Sprite>(entity).unwrap();
+        assert!(app.world().get::<SpriteAnimation>(entity).is_some());
+        let expected = app
+            .world()
+            .resource::<SpriteCatalog>()
+            .make_sprite(key, 64.)
+            .unwrap();
+        assert_eq!(
+            (&sprite.image, &sprite.texture_atlas),
+            (&expected.image, &expected.texture_atlas)
+        );
+    }
+    let stairs = drawn[&[0, 0].into()];
+    for (y, hp, gold, msg) in [
+        (4, 1642, 50, "Won at (0, 4): -358 HP, +50 gold."),
+        (3, 1542, 50, "Wizard magic: -100 HP."),
+        (2, 906, 130, "Won at (0, 2): -636 HP, +80 gold."),
+        (1, 906, 130, "Moved to (0, 1)."),
+        (1, 906, 130, "The next floor is not available yet."),
+    ] {
+        press(&mut app, ArrowDown);
+        assert_eq!(app.world().resource::<StatusMessage>().0, msg);
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&[0, y].into()));
+        let stats = app.world().get::<PlayerStats>(hero).unwrap();
+        assert_eq!((stats.health, stats.gold), (hp, gold));
+        if y == 2 || y == 4 {
+            assert!(drawn.remove(&[0, y].into()).is_some());
+        }
+        assert_eq!(tile_entities(app.world_mut()), drawn);
+        assert_eq!(drawn[&[0, 0].into()], stairs);
+        assert_eq!(app.world().resource::<CurrentFloor>().0, 48);
+    }
+}

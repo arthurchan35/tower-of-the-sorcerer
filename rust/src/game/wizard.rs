@@ -34,14 +34,24 @@ pub(super) fn west_footprint(at: TilePos) -> bool {
     matches!((at.col, at.row), (0..=2, 6) | (0 | 3, 5) | (2..=4, 3..=4))
 }
 
+/// The one-tile stair approach branches off the Slime ledge, not the yellow door.
+/// Beyond (0,3) the blocking Apprentice must already be gone, so walking back
+/// to the ledge never requires another pulse from this caster.
+pub(super) fn stair_approach(at: TilePos) -> bool {
+    matches!((at.col, at.row), (0, 1..=4))
+}
+
 fn west_of_midpoint(at: TilePos) -> bool {
-    matches!((at.col, at.row), (5, 7) | (4, 6..=8) | (3, 6)) || west_footprint(at)
+    matches!((at.col, at.row), (5, 7) | (4, 6..=8) | (3, 6))
+        || west_footprint(at)
+        || stair_approach(at)
 }
 
 fn north_of_east_spell(at: TilePos) -> bool {
     matches!((at.col, at.row), (10, 5..=10) | (4..=9, 10))
         || central_footprint(at)
         || west_footprint(at)
+        || stair_approach(at)
 }
 
 pub(super) const NW_YELLOW: Location = Location {
@@ -218,8 +228,9 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Environment, 2) if at != POTION_GATE.at => Blocker::SealedGate(DoorColor::Blue),
             (Environment, 4) => Blocker::MagicDoor,
             (Actor, 45) => Blocker::OldMan,
-            (Enemy, 26) if matches!((at.col, at.row), (3 | 9, 4)) => return None,
+            (Enemy, 26) if matches!((at.col, at.row), (3 | 9, 4) | (0, 2)) => return None,
             (Enemy, 28) if at == [2, 6].into() => return None,
+            (Enemy, 29) if at == [0, 4].into() => return None,
             (Enemy, 31) if matches!((at.col, at.row), (6 | 8, 6 | 8)) => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Item, 5) if matches!((at.col, at.row), (6..=8, 10) | (4, 3)) => return None,
