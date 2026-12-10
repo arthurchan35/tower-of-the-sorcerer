@@ -393,7 +393,8 @@ pub fn step_player(
                 }
                 super::late_thief::arrive(tower, to);
                 *player = to;
-                ActionResult::ChangedFloor { to }
+                super::portal_corridor::arrive(tower, player);
+                ActionResult::ChangedFloor { to: *player }
             }
             None => ActionResult::UnlinkedStair { stair },
         },

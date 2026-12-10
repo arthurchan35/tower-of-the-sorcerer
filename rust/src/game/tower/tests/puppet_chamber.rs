@@ -15,7 +15,7 @@ use crate::game::{
 };
 use serde_json::{Value, json};
 
-fn entrance(charm: bool) -> Run {
+pub(super) fn entrance(charm: bool) -> Run {
     static SLOTS: [OnceLock<Value>; 2] = [OnceLock::new(), OnceLock::new()];
     load(
         SLOTS[charm as usize]
@@ -138,14 +138,14 @@ fn both_confirmations_from_real_ground_leave_the_actor_stats_and_return_unchange
     assert_eq!(r.stats.red_keys, 1);
     assert_eq!(
         r.tower.floor(24).get([5, 3].into()),
-        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Red)))
+        Some(&Tile::Door(DoorColor::Red))
     );
     assert_eq!(
         r.tower.floor(24).get([5, 10].into()),
         Some(&Tile::Blocker(Blocker::DormantPortal))
     );
     for row in 7..=9 {
-        assert_eq!(r.tower.floor(24).get([5, row].into()), Some(&Tile::Wall));
+        assert_eq!(r.tower.floor(24).get([5, row].into()), None);
     }
 }
 

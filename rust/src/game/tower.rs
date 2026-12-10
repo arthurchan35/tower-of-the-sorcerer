@@ -306,7 +306,7 @@ impl Tower {
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // F25 has a single authentic entry. Its surrounding masonry is never a shortcut.
-        if site.floor == 25 {
+        if site.floor == 25 || super::portal_corridor::blocks_phasing(site) {
             return true;
         }
         // Enter the lava chamber only through its paid door and genuinely cleared lava.

@@ -85,11 +85,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (23, x, y) if LETTERS[(GRID_SIZE - 1 - y) as usize][x as usize] == b'X' => {
             (Environment, 19, Tile::LetterWall(LetterWall::Hidden))
         }
-        (24, 5, 3) => (
-            Environment,
-            3,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Red)),
-        ),
+        (24, 5, 3) => (Environment, 3, Tile::Door(DoorColor::Red)),
         (24, 5, 10) => (Environment, 37, Tile::Blocker(Blocker::DormantPortal)),
         (25, 0, 0) | (26, 1, 1) | (27, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (25, 1, 1) | (26, 0, 0) | (27, 1, 1) => (Environment, 8, Tile::Stairs(Stair::Down)),
@@ -391,6 +387,9 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 34 {
         guard_cache::validate_layout(floor)?;
+    }
+    if id == crate::game::portal_corridor::FLOOR {
+        crate::game::portal_corridor::validate_layout(floor)?;
     }
     if id == crate::game::puppet::FLOOR {
         crate::game::puppet::validate_layout(floor)?;

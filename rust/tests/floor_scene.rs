@@ -714,3 +714,41 @@ mod captive_rewards;
 
 #[path = "floor_scene/freeze_charm.rs"]
 mod freeze_charm;
+
+#[test]
+fn the_floor24_gate_reconciles_alone_and_its_dormant_trigger_has_no_sprite() {
+    use tower_of_the_sorcerer::game::{PlayerStats, StatusMessage};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(24));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(5, 2),
+        PlayerStats {
+            red_keys: 1,
+            ..Default::default()
+        },
+    ));
+    app.update();
+    let old = tile_entities(app.world_mut());
+    let door = TilePos::new(5, 3);
+    assert!(old.contains_key(&door));
+    assert!(!old.contains_key(&TilePos::new(5, 10)));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
+    app.update();
+    let paid = tile_entities(app.world_mut());
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().red_keys, 0);
+    assert!(!paid.contains_key(&door));
+    assert_eq!(paid.len() + 1, old.len());
+    assert!(paid.iter().all(|(p, id)| old.get(p) == Some(id)));
+    assert!((7..=9).all(|y| paid.contains_key(&TilePos::new(5, y))));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(6, 10));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Left));
+    app.update();
+    assert_eq!(
+        app.world().resource::<StatusMessage>().0,
+        "The portal is not active yet."
+    );
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(6, 10)));
+}
