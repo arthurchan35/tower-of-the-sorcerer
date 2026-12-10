@@ -27,6 +27,7 @@ pub(super) struct GuardGates {
     east_vault: [GuardGate; 2],
     pub(super) slime_gate: GuardGate,
     veteran_gate: GuardGate,
+    knight_shield: GuardGate,
 }
 
 impl GuardGates {
@@ -37,6 +38,7 @@ impl GuardGates {
             &mut self.red_cache,
             &mut self.slime_gate,
             &mut self.veteran_gate,
+            &mut self.knight_shield,
         ]
         .into_iter()
         .chain(&mut self.silver_sword)
@@ -52,6 +54,7 @@ impl GuardGates {
             &self.red_cache,
             &self.slime_gate,
             &self.veteran_gate,
+            &self.knight_shield,
         ]
         .into_iter()
         .chain(&self.silver_sword)
@@ -71,16 +74,20 @@ impl GuardGates {
                 ensure!(guards.insert(site), "guard is credited twice at {site:?}");
             }
         }
-        ensure!(
-            self.veteran_gate.door == VETERAN_SEAL
-                && self.veteran_gate.guards.len() == 2
-                && self
-                    .veteran_gate
-                    .guards
-                    .iter()
-                    .all(|g| g.enemy_id == 21 && g.at.row == 1 && matches!(g.at.col, 0 | 2)),
-            "wrong veteran gate or guards"
-        );
+        for (gate, seal) in [
+            (&self.veteran_gate, VETERAN_SEAL),
+            (&self.knight_shield, super::shield_trap::SOUTH),
+        ] {
+            ensure!(
+                gate.door == seal
+                    && gate.guards.len() == 2
+                    && gate
+                        .guards
+                        .iter()
+                        .all(|g| g.enemy_id == 21 && g.at.row == 1 && matches!(g.at.col, 0 | 2)),
+                "wrong veteran gate or guards at {seal:?}"
+            );
+        }
         // The slime formation occupies this entire row's six enemy cells. Unlike the
         // two-guard rooms, a missing member must not silently make the seal cheaper.
         let door = self.slime_gate.door;

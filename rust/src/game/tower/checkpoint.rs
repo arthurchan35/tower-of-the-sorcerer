@@ -37,7 +37,8 @@ const GUARD_CACHE: &str = "tower-f01-f34-v1";
 const LATE_RESCUE: &str = "tower-f01-f35-v1";
 const MOVEMENT_ROUTES: &str = "tower-f01-f36-v1";
 const KEY_BUNDLE: &str = "tower-f01-f36-v2";
-pub(super) const CONTENT: &str = "tower-f01-f37-v1";
+const QUAKE_TREASURY: &str = "tower-f01-f37-v1";
+pub(super) const CONTENT: &str = "tower-f01-f38-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,12 +83,14 @@ enum Cell {
     DragonFarewell,
     Cross,
     RevealedWall,
+    Wall,
 }
 
 impl Cell {
     fn from_tile(tile: Option<&Tile>) -> Option<Self> {
         Some(match tile {
             None => Self::Empty,
+            Some(Tile::Wall) => Self::Wall,
             Some(Tile::Enemy(e)) => Self::Enemy(e.id),
             Some(Tile::Blocker(Blocker::MagicDoor)) => Self::MagicDoor,
             Some(Tile::Stairs(Stair::Up)) => Self::UpStair,
@@ -214,7 +217,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 37,
+            CONTENT => 38,
+            QUAKE_TREASURY => 37,
             KEY_BUNDLE | MOVEMENT_ROUTES => 36,
             LATE_RESCUE => 35,
             GUARD_CACHE => 34,
@@ -259,6 +263,7 @@ impl Checkpoint {
         ensure!(
             highest_floor <= max_floor
                 && (supports_cross || !self.stats.has_cross)
+                && (max_floor >= 38 || self.stats.shield != Some(Shield::KnightShield))
                 && (max_floor >= 33 || self.stats.weapon != Some(Weapon::KnightSword))
                 && (max_floor >= 17 || self.stats.weapon != Some(Weapon::SilverSword))
                 && (!pre_shield || self.stats.shield != Some(Shield::SilverShield)),
@@ -347,9 +352,14 @@ impl Checkpoint {
         // five prizes first; a missing corner delta after release means that
         // key has been picked up, whereas the central wall always needs a delta.
         let cache_open = guard_cache::stage(&mut staged, &empty)?;
+        let plate_sprung = empty(shield_trap::PLATE);
+        if plate_sprung {
+            shield_trap::project(&mut staged);
+        }
         // Revisions from F36 v2 onward can spend the F31 bundle. Check inventory even
         // on an early visit, before a trip to F34 or the blue prison entrance.
-        let supports_bundle = matches!(self.content.as_str(), KEY_BUNDLE | CONTENT);
+        let supports_bundle =
+            matches!(self.content.as_str(), KEY_BUNDLE | QUAKE_TREASURY | CONTENT);
         let bundle_era = supports_bundle && highest_floor >= 31;
         let initial_yellow =
             (highest_floor >= 34 || bundle_era).then(|| net_yellow_on_board(&staged));
@@ -383,6 +393,9 @@ impl Checkpoint {
             };
             if matches {
                 continue;
+            }
+            if site == shield_trap::WALL || site == shield_trap::PLATE {
+                bail!("incorrect Knight Shield pressure plate at {site:?}");
             }
             if site == knight_vault::TRIGGER || knight_vault::SEALS.contains(&site) {
                 bail!("incorrect Knight Sword vault lock at {site:?}");
@@ -459,7 +472,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=37)
+                        || matches!(site.floor, 31..=38)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
@@ -472,6 +485,14 @@ impl Checkpoint {
                         ensure!(attack > e.stats.defense, "undamageable chamber guard");
                     }
                     staged.captain.contact(site, e.id).is_none()
+                }
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: Shield::KnightShield,
+                    defense_bonus,
+                })) => {
+                    site == shield_trap::SHIELD
+                        && self.stats.shield.is_some()
+                        && self.stats.defense >= *defense_bonus
                 }
                 Some(Tile::Item(ItemKind::Shield {
                     kind: Shield::SilverShield,
@@ -534,6 +555,10 @@ impl Checkpoint {
             "the thief opened the passage before all the wall letters were revealed"
         );
         ensure!(
+            self.stats.shield != Some(Shield::KnightShield) || empty(shield_trap::SHIELD),
+            "equipped Knight Shield has not been collected"
+        );
+        ensure!(
             self.stats.shield != Some(Shield::SilverShield) || shield_collected,
             "equipped silver shield has not been collected"
         );
@@ -554,26 +579,26 @@ impl Checkpoint {
                 // Prove that paying the new door did not mint or duplicate a red
                 // key. Count actual acquired keys and paid doors, not a presumed
                 // route or a permanently hard-coded zero-key inventory.
-                let earlier_balance: i32 = board_cells(&baseline)
-                    .filter(|&s| s != guard_cache::WALL)
-                    .map(|s| {
-                        let before = baseline.floor(s.floor).get(s.at);
-                        let after = staged.floor(s.floor).get(s.at);
-                        match before {
-                            Some(
-                                Tile::Item(ItemKind::RedKey)
-                                | Tile::Blocker(Blocker::ConcealedRedKey),
-                            ) if after.is_none() => 1,
-                            Some(Tile::Door(DoorColor::Red)) if before != after => -1,
-                            _ => 0,
-                        }
-                    })
-                    .sum();
-                // A key from F34 cannot retroactively pay the F20 Vampire door.
-                let cache_red = i32::from(cache_open && empty(guard_cache::WALL));
+                let mut through_vampire = 0_i64;
+                let mut whole_tower = 0_i64;
+                for s in board_cells(&baseline) {
+                    let before = baseline.floor(s.floor).get(s.at);
+                    let after = staged.floor(s.floor).get(s.at);
+                    let delta = match before {
+                        Some(
+                            Tile::Item(ItemKind::RedKey) | Tile::Blocker(Blocker::ConcealedRedKey),
+                        ) if after.is_none() => 1,
+                        Some(Tile::Door(DoorColor::Red)) if before != after => -1,
+                        _ => 0,
+                    };
+                    if s.floor <= vampire::DOOR.floor {
+                        through_vampire += delta;
+                    }
+                    whole_tower += delta;
+                }
+                // The F34 key may fund F38's red door but cannot retroactively pay F20.
                 ensure!(
-                    earlier_balance >= 0
-                        && i64::from(self.stats.red_keys) == i64::from(earlier_balance + cache_red),
+                    through_vampire >= 0 && i64::from(self.stats.red_keys) == whole_tower,
                     "unfunded red key or Vampire chapter"
                 );
             }
@@ -602,6 +627,9 @@ impl Checkpoint {
                         .all(|(s, cell)| {
                             if *s == late_thief::FRIEND && jail.friend_present() {
                                 // An actor occupies this cell; the entry next door was proven above.
+                                true
+                            } else if *s == shield_trap::WALL && plate_sprung {
+                                // Projected masonry is solid. The plate's reachable origin is checked below.
                                 true
                             } else if knight_vault::SEALS.contains(s)
                                 && knight_vault::active(&staged)

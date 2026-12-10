@@ -156,6 +156,7 @@ pub enum LetterWall {
 pub enum Tile {
     Wall,
     KnightVaultTrigger,
+    ShieldPlate,
     LetterWall(LetterWall),
     Lava,
     SecretDoor,

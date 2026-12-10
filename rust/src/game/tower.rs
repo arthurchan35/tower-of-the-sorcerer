@@ -15,7 +15,7 @@ use super::story::{
     STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
-use super::{GateOpening, guard_cache, knight_captain, knight_vault, vampire};
+use super::{GateOpening, guard_cache, knight_captain, knight_vault, shield_trap, vampire};
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
 };
@@ -240,7 +240,7 @@ impl Tower {
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
     pub(super) fn blocks_story_phasing(&self, from: Location, site: Location) -> bool {
-        (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -286,7 +286,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=37).contains(&id) {
+        if id == 2 || (22..=38).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -396,6 +396,19 @@ fn read_floor(
                 "unexpected treasury-floor placement at {at:?}"
             );
         }
+        if id == 38 {
+            use ResourceKind::{Actor, Enemy, Environment, Item};
+            ensure!(
+                matches!(
+                    (m.kind, m.id),
+                    (Actor, 1)
+                        | (Environment, 1 | 6)
+                        | (Enemy, 12 | 18..=22 | 24)
+                        | (Item, 1 | 5 | 6 | 8)
+                ) || (m.kind, m.id, at) == (Item, 29, shield_trap::SHIELD.at),
+                "unexpected shield-floor placement at {at:?}"
+            );
+        }
         let tile = match (m.kind, m.id) {
             (ResourceKind::Actor, 1) => {
                 ensure!(start.replace(at).is_none(), "duplicate player marker");
@@ -472,18 +485,24 @@ fn read_floor(
                         })?,
                 })
             }
-            (ResourceKind::Item, id @ (25 | 27)) => Tile::Item(ItemKind::Shield {
-                kind: if id == 25 {
-                    super::Shield::IronShield
-                } else {
-                    super::Shield::SilverShield
-                },
-                defense_bonus: properties
-                    .get(&(m.kind, m.id))
-                    .and_then(|p| p.defense_bonus)
-                    .filter(|&bonus| bonus > 0)
-                    .with_context(|| format!("missing or invalid DefenseBonus for shield {id}"))?,
-            }),
+            (ResourceKind::Item, item_id @ (25 | 27 | 29))
+                if item_id != 29 || shield_trap::SHIELD == (Location { floor: id, at }) =>
+            {
+                Tile::Item(ItemKind::Shield {
+                    kind: match item_id {
+                        25 => super::Shield::IronShield,
+                        27 => super::Shield::SilverShield,
+                        _ => super::Shield::KnightShield,
+                    },
+                    defense_bonus: properties
+                        .get(&(m.kind, m.id))
+                        .and_then(|p| p.defense_bonus)
+                        .filter(|&bonus| bonus > 0)
+                        .with_context(|| {
+                            format!("missing or invalid DefenseBonus for shield {item_id}")
+                        })?,
+                })
+            }
             (ResourceKind::Enemy, id) => Tile::Enemy(EnemyTile {
                 id,
                 stats: *stats

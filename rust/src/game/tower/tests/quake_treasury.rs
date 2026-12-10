@@ -65,7 +65,7 @@ fn interior(r: &Run) -> Vec<(TilePos, Tile)> {
 }
 
 #[test]
-fn eastern_route_reaches_the_sealed_stair_without_the_merchant_or_guide() {
+fn eastern_route_reaches_the_northwest_stair_without_the_merchant_or_guide() {
     let mut r = migrate(previous_floor36());
     assert_eq!(
         r.tower.floor(31).get(BUNDLE_MERCHANT.at),
@@ -76,10 +76,8 @@ fn eastern_route_reaches_the_sealed_stair_without_the_merchant_or_guide() {
     ledger(&r, [10, 1], 1884, 2302, 2, 0);
     r.follow("U9 L9");
     ledger(&r, [1, 10], 600, 2532, 1, 0);
-    assert!(matches!(
-        r.step(Left),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(38, 1, 10)));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(37, 1, 10)));
     restore(&mut r);
     assert_eq!(
         r.tower.floor(37).get(EARTHQUAKE_GUIDE.at),
@@ -158,10 +156,8 @@ fn western_route_spends_the_earned_blue_key_and_the_hint_never_opens_the_treasur
     restore(&mut r);
     r.follow("R U R9 L9");
     ledger(&r, [1, 10], 2152, 1457, 5, 0);
-    assert!(matches!(
-        r.step(Left),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(38, 1, 10)));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(37, 1, 10)));
     restore(&mut r);
     r.follow("D L D8 R D R9");
     assert_eq!(r.hero, loc(36, 10, 1));

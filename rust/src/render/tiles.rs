@@ -94,6 +94,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     if matches!(
         tile,
         Tile::KnightVaultTrigger
+            | Tile::ShieldPlate
             | Tile::LetterWall(LetterWall::Hidden)
             | Tile::Blocker(
                 Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody
@@ -130,18 +131,24 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     }
     if matches!(
         tile,
-        Tile::Item(ItemKind::Weapon {
-            kind: Weapon::KnightSword,
-            ..
-        })
+        Tile::Item(
+            ItemKind::Weapon {
+                kind: Weapon::KnightSword,
+                ..
+            } | ItemKind::Shield {
+                kind: Shield::KnightShield,
+                ..
+            }
+        )
     ) {
-        // The gilded tier still reads as a sword with the existing bundled art.
+        // A gold tint distinguishes the knight tier on the bundled silhouettes.
         sprite.color = Color::srgb(1.0, 0.77, 0.34);
     }
     // Use distinct, animated silhouettes from the bundled sheets while the
     // upper-floor-specific artwork is unavailable.
     if let Tile::Enemy(enemy) = tile {
         match enemy.id {
+            12 => sprite.color = Color::srgb(0.70, 0.85, 0.59),
             18 => sprite.color = Color::srgb(0.65, 0.89, 1.0),
             19 => sprite.color = Color::srgb(1.0, 0.78, 0.59),
             21 => sprite.color = Color::srgb(0.70, 0.78, 0.95),
@@ -210,7 +217,10 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Door(DoorColor::Blue) => "door_blue",
         Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedRedGate) => "door_red",
         Tile::Stairs(_) => "stairs_up",
-        Tile::Lava | Tile::KnightVaultTrigger | Tile::LetterWall(LetterWall::Hidden) => {
+        Tile::Lava
+        | Tile::KnightVaultTrigger
+        | Tile::ShieldPlate
+        | Tile::LetterWall(LetterWall::Hidden) => {
             return None;
         }
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
@@ -252,7 +262,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             9 => "great_slime",
             10 => "great_bat",
             11 => "high_mage",
-            13 => "orc_warrior",
+            12 | 13 => "orc_warrior",
             16 => "vampire",
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
@@ -285,6 +295,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
         Tile::KnightVaultTrigger
+        | Tile::ShieldPlate
         | Tile::LetterWall(LetterWall::Hidden)
         | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody) => {
             Color::NONE

@@ -9,6 +9,7 @@ mod knight_captain;
 mod knight_vault;
 mod late_thief;
 pub mod save_slot;
+mod shield_trap;
 pub mod stats;
 pub mod story;
 pub mod tower;
@@ -166,6 +167,12 @@ fn advance_turn(
                     break;
                 }
             }
+            ActionResult::ShieldTrapSprung => {
+                feedback
+                    .changed
+                    .write_batch([shield_trap::PLATE, shield_trap::WALL].map(TileChanged));
+                break;
+            }
             ActionResult::VaultEntered { changes, .. } => {
                 feedback
                     .changed
@@ -201,6 +208,17 @@ fn advance_turn(
 fn describe(result: &ActionResult) -> String {
     match result {
         ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
+        ActionResult::ShieldTrapSprung => "A wall rises north of the pressure plate.".into(),
+        ActionResult::ShieldTrapNeedsKeys(keys) => {
+            let key = if *keys == 1 { "key" } else { "keys" };
+            format!("No escape: open the south gate or bring {keys} more blue {key}.")
+        }
+        ActionResult::ShieldTrapNeedsShield => {
+            "Take the shield first to survive both guards.".into()
+        }
+        ActionResult::ShieldTrapUnsafeFight => {
+            "No escape: open the south gate or outfight the east guards.".into()
+        }
         ActionResult::VaultEntered { sealed: false, .. } => {
             "The guards are gone. Both vault doors stay open.".into()
         }

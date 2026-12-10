@@ -538,6 +538,7 @@
       "ID": 29,
       "Name": "Knight Shield",
       "Info": "+40 Defense",
+      "DefenseBonus": 40,
       "Path": "Items/Item-Equipment-Shield-3",
       "IconPath": "Icons/Item-Equipment-Shield-3"
     },
