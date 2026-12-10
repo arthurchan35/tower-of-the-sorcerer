@@ -130,6 +130,9 @@ pub fn step_player(
     if let Some(beat) = tower.knight_captain.modal() {
         return ActionResult::Dialogue(beat);
     }
+    if let Some(cue) = tower.farewell {
+        return ActionResult::Dialogue(StoryBeat::Execution(cue));
+    }
     if let Some(active) = tower.gauntlet {
         return active
             .modal()
@@ -166,6 +169,7 @@ pub fn step_player(
         Some(Tile::Story(StoryBeat::Gauntlet(_))) if site == gauntlet::PLATE => {
             gauntlet::enter(tower, stats, player)
         }
+        Some(Tile::Story(StoryBeat::Execution(_))) => super::farewell::enter(tower, player),
         Some(Tile::ShieldPlate) => shield_trap::enter(tower, stats, player),
         Some(Tile::KnightVaultTrigger) => knight_vault::enter(tower, stats, player),
         Some(Tile::Story(StoryBeat::KnightCharge)) if site == knight_captain::TRIGGER => {

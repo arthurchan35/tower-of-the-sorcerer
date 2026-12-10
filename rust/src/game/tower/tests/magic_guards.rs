@@ -65,10 +65,8 @@ fn ordinary_return_trip_pays_three_keys_and_takes_each_pulse_once() {
         ),
         (loc(41, 5, 1), 890, 1, 2199, 145, 190)
     );
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor {to} if to == loc(42,4,0)));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor {to} if to == loc(41,5,1)));
     restore(&mut r);
     r.follow("U5");
     assert!(matches!(

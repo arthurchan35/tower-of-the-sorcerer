@@ -118,6 +118,7 @@ pub enum Stair {
 /// Solid placeholders until the corresponding floor events are implemented.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Blocker {
+    Figure(super::Figure),
     IronDoor,
     MagicDoor,
     Thief,
@@ -175,7 +176,8 @@ impl Tile {
         match self {
             // Deferred items, monsters and story gates are not ordinary terrain.
             Self::Blocker(
-                Blocker::SacredSword
+                Blocker::Figure(_)
+                | Blocker::SacredSword
                 | Blocker::Bomb
                 | Blocker::Dragon
                 | Blocker::DragonBody

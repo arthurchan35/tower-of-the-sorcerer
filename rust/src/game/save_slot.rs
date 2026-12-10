@@ -60,7 +60,8 @@ pub(super) fn checkpoint_input(
 ) {
     // A simultaneous direction or confirm cannot leak across the boundary.
     control.intents.clear();
-    if tower.gauntlet.is_some()
+    if tower.farewell.is_some()
+        || tower.gauntlet.is_some()
         || control.state.get() != &AppState::Playing
         || !matches!(*control.next, NextState::Unchanged)
     {

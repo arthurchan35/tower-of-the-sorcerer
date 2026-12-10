@@ -679,3 +679,6 @@ mod gauntlet;
 
 #[path = "floor_scene/magic_guards.rs"]
 mod magic_guards;
+
+#[path = "floor_scene/farewell.rs"]
+mod farewell;

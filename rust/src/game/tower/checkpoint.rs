@@ -42,7 +42,8 @@ const SHIELD_TRAP: &str = "tower-f01-f38-v1";
 const CLOCK_CORRIDORS: &str = "tower-f01-f39-v1";
 const RED_MERCHANT: &str = "tower-f01-f39-v2";
 const GAUNTLET: &str = "tower-f01-f40-v1";
-pub(super) const CONTENT: &str = "tower-f01-f41-v1";
+const MAGIC_GUARD: &str = "tower-f01-f41-v1";
+pub(super) const CONTENT: &str = "tower-f01-f42-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -189,7 +190,9 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
         ensure!(
-            tower.knight_captain.modal().is_none() && tower.gauntlet.is_none(),
+            tower.knight_captain.modal().is_none()
+                && tower.gauntlet.is_none()
+                && tower.farewell.is_none(),
             "finish the Knight Captain dialogue first"
         );
         let baseline = Tower::bundled()?;
@@ -262,7 +265,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 41,
+            CONTENT => 42,
+            MAGIC_GUARD => 41,
             GAUNTLET => 40,
             RED_MERCHANT | CLOCK_CORRIDORS => 39,
             SHIELD_TRAP => 38,
@@ -450,6 +454,15 @@ impl Checkpoint {
                 );
             }
         }
+        // The encounter has only two stable boards. Its projected actors never exist in saves.
+        let farewell = empty(crate::game::farewell::PLATE);
+        ensure!(
+            farewell == empty(crate::game::farewell::CAPTAIN),
+            "partial F42 Captain farewell"
+        );
+        if farewell {
+            crate::game::farewell::complete(&mut staged);
+        }
         let initial_yellow =
             (highest_floor >= 34 || bundle_era || red_sold).then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
@@ -580,7 +593,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=41)
+                        || matches!(site.floor, 31..=42)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
@@ -640,7 +653,8 @@ impl Checkpoint {
                     | StoryBeat::SwordsmanHint
                     | StoryBeat::MovementHint
                     | StoryBeat::EarthquakeHint
-                    | StoryBeat::ClockHint,
+                    | StoryBeat::ClockHint
+                    | StoryBeat::WizardHint,
                 )) => phase == vampire::Phase::Complete,
                 Some(Tile::Story(StoryBeat::StoneManHint)) => {
                     site == STONE_MAN_GUIDE
