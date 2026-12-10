@@ -64,9 +64,7 @@ fn current_and_previous_checkpoints_round_trip_the_two_paid_corridor_doors() {
     let before = save(&r);
     assert!(matches!(
         r.step(Left),
-        ActionResult::BlockedBy {
-            blocker: Blocker::KeyMerchant
-        }
+        ActionResult::Dialogue(StoryBeat::LateBlueKeyOffer)
     ));
     assert_eq!(save(&r), before);
     r.step(Right);
@@ -148,7 +146,7 @@ fn the_optional_three_oclock_hint_consumes_only_its_guide() {
 }
 
 #[test]
-fn clock_and_merchant_stay_sealed_and_f38_cannot_claim_f39() {
+fn clock_stays_sealed_and_f38_cannot_claim_f39() {
     let old = ready();
     let mut v = old.clone();
     v["hero"] = json!(loc(39, 10, 9));

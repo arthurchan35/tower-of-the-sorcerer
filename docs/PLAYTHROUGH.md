@@ -72,11 +72,13 @@ From the northwest landing, the red door opens the long route to the southern ga
 
 The [pressure plate](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel38Floor1.cs) immediately north of the shield raises one permanent wall directly north of itself. Unlike the reference, this port refuses to spring it if you'd be stranded. Open the south gate first, or bring enough blue keys for the three eastern doors and enough HP to survive the two Warriors. You can collect the shield before fighting them. An unsafe attempt costs nothing; retrace your steps to floor 37. The floor-38 merchant does not trade yet. The northeast stair leads to floor 39; the return stair lands immediately west of it.
 
-## Floor 39: the clock clue
+## Floor 39: the blue-key merchant and the clock clue
 
 From the northeast landing, take the yellow key one step south. Bring **one more yellow key** for the two doors on the eastern corridor. Collect the attack gem along the way, then take the small potion west of the southeast stair. That stair leads to floor 40; its return lands immediately west of the stair on floor 39. You can retrace the corridor to floor 38; the fights, pickups and paid doors do not reset.
 
-Two additional yellow doors lead west across the southern rooms to the [old man](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel39Actor1.cs). Speak to him for the three o’clock clue. **Enter** dismisses him for good; he gives you no item. The [clock puzzle](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel39Wall1.cs) and its Mirror are not active yet: the blue entrance spends no key, the clock face stays intact and the southern wall stays solid. The merchant near the landing does not trade yet.
+At **(9,9)**, bump left into the [key merchant at (8,9)](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel39Actor2.cs). **Enter** pays **2000 gold for three blue keys**; **Esc** or insufficient gold leaves the offer for later. Bump him again for a clue about the Lucky Coin, which doubles battle gold when found. **Enter** dismisses him without granting the Coin or any other reward. The keys work at ordinary blue doors, including the one at **floor 40 (3,0)** that leads to the western supplies.
+
+Two additional yellow doors lead west across the southern rooms to the [old man](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel39Actor1.cs). Speak to him for the three o’clock clue. **Enter** dismisses him for good; he gives you no item. The [clock puzzle](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel39Wall1.cs) and its Mirror are not active yet: the blue entrance spends no key, the clock face stays intact and the southern wall stays solid.
 
 ## Floor 40: the Knight Captain’s formation
 
@@ -134,7 +136,7 @@ The sequence and coordinates were checked against the reference remake's [ambush
 
 The slot is `tower-of-the-sorcerer/slot.json` under the OS data folder: `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, `~/Library/Application Support` on macOS, and `%LOCALAPPDATA%` on Windows. Set `TOWER_SAVE_PATH` to a separate file path for testing. Loading never rewrites the file.
 
-Schema 1 slots from the floor-11, floor-12, floor-15, floor-17, floor-18, floor-20, floor-21, floor-24, floor-27, floor-30, floor-32, floor-33, floor-34, floor-35, both floor-36 releases, the floor-37 and floor-38 releases, both floor-39 releases, and the floor-40 through floor-43 releases still load. Unknown revisions are rejected.
+Schema 1 slots from the floor-11, floor-12, floor-15, floor-17, floor-18, floor-20, floor-21, floor-24, floor-27, floor-30, floor-32, floor-33, floor-34, floor-35, both floor-36 releases, the floor-37 and floor-38 releases, both floor-39 releases, the floor-40 through floor-43 releases, and the first floor-45 release still load. Older slots start with the floor-39 offer untouched; current slots keep the sale and its optional clue separately. Loading never replenishes spent keys. Unknown revisions are rejected.
 
 In floor-11 slots, if both shield guards were already defeated, the previously inert door now opens; if one remains, defeating it opens the door normally. On older saves where the three floor-14 guards were already defeated, loading reveals their previously inaccessible key without adding it to the inventory.
 

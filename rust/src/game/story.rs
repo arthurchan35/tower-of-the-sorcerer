@@ -37,6 +37,11 @@ pub(super) const BUNDLE_MERCHANT: Location = Location {
     at: TilePos { col: 0, row: 0 },
 };
 
+pub(super) const LATE_BLUE_MERCHANT: Location = Location {
+    floor: 39,
+    at: TilePos { col: 8, row: 9 },
+};
+
 pub(super) const LETTER_GUIDE: Location = Location {
     floor: 23,
     at: TilePos { col: 10, row: 0 },
@@ -82,6 +87,8 @@ pub(super) const LETTER_EXIT: Location = Location {
 
 const RED_KEY_PRICE: i32 = 800;
 const BLUE_KEY_PRICE: i32 = 200;
+const LATE_BLUE_PRICE: i32 = 2000;
+pub(super) const LATE_BLUE_KEYS: u32 = 3;
 const BUNDLE_PRICE: i32 = 1000;
 pub(super) const BUNDLE_YELLOWS: u32 = 4;
 
@@ -117,6 +124,8 @@ pub enum StoryBeat {
     BlueKeyTip,
     KeyBundleOffer,
     KeyBundleTip,
+    LateBlueKeyOffer,
+    LateBlueKeyTip,
     Captain(CaptainBeat),
 }
 
@@ -136,7 +145,11 @@ impl StoryBeat {
     pub fn is_offer(self) -> bool {
         matches!(
             self,
-            Self::RedKeyOffer | Self::BlueKeyOffer | Self::KeyBundleOffer | Self::FireJarOffer
+            Self::RedKeyOffer
+                | Self::BlueKeyOffer
+                | Self::KeyBundleOffer
+                | Self::LateBlueKeyOffer
+                | Self::FireJarOffer
         )
     }
 
@@ -197,6 +210,10 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::KeyBundleTip => {
                 "KEY MERCHANT\nThere are 50 floors in the tower. You can’t reach the top directly."
             }
+            Self::LateBlueKeyOffer => "KEY MERCHANT\nThree blue keys for 2000 gold. Want them?",
+            Self::LateBlueKeyTip => {
+                "KEY MERCHANT\nFind the Lucky Coin and every battle you win will earn twice the gold."
+            }
             Self::RedKeyOffer => "MERCHANT\nOne red key for 800 gold. Want to buy it?",
             Self::RedKeyTip => "MERCHANT\nLook for unusual walls on floors 5, 9, 14, 16, and 18.",
             Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
@@ -255,7 +272,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
             Self::KeyBundleOffer => "Bought four yellow keys and one blue key for 1000 gold.",
-            Self::RedKeyTip | Self::BlueKeyTip | Self::KeyBundleTip => {
+            Self::LateBlueKeyOffer => "Bought three blue keys for 2000 gold.",
+            Self::RedKeyTip | Self::BlueKeyTip | Self::KeyBundleTip | Self::LateBlueKeyTip => {
                 "The merchant takes his leave."
             }
         }
@@ -370,6 +388,8 @@ impl PrisonBreak {
             | StoryBeat::BlueKeyOffer
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
+            | StoryBeat::LateBlueKeyOffer
+            | StoryBeat::LateBlueKeyTip
             | StoryBeat::BlueKeyTip => {
                 unreachable!()
             }
@@ -454,6 +474,7 @@ pub(super) fn confirm(
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
         StoryBeat::RedKeyOffer | StoryBeat::RedKeyTip => RED_KEY_MERCHANT,
+        StoryBeat::LateBlueKeyOffer | StoryBeat::LateBlueKeyTip => LATE_BLUE_MERCHANT,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::JailedAgain => super::late_thief::JAIL,
         StoryBeat::DragonFarewell => super::late_thief::FRIEND,
@@ -506,6 +527,11 @@ pub(super) fn confirm(
     // Each key merchant sells once, then stays for a separate, optional tip.
     // The live tile (already checked above) prevents a second purchase.
     let sale = match beat {
+        StoryBeat::LateBlueKeyOffer => Some((
+            LATE_BLUE_PRICE,
+            [0, LATE_BLUE_KEYS, 0],
+            StoryBeat::LateBlueKeyTip,
+        )),
         StoryBeat::RedKeyOffer => Some((RED_KEY_PRICE, [0, 0, 1], StoryBeat::RedKeyTip)),
         StoryBeat::BlueKeyOffer => Some((BLUE_KEY_PRICE, [0, 1, 0], StoryBeat::BlueKeyTip)),
         StoryBeat::KeyBundleOffer => Some((
@@ -558,6 +584,7 @@ pub(super) fn confirm(
             | StoryBeat::RedKeyTip
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleTip
+            | StoryBeat::LateBlueKeyTip
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint

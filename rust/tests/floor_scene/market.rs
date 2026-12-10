@@ -233,49 +233,70 @@ fn fire_jar_only_charges_on_a_fresh_confirmation_and_reports_each_paid_gift() {
 
 #[test]
 fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
-    check_key_counter(false);
+    check_key_counter(31);
 }
 
 #[test]
 fn red_key_keyboard_decline_double_confirm_and_modal_save_boundaries() {
-    check_key_counter(true);
+    check_key_counter(12);
 }
 
-fn check_key_counter(red: bool) {
+#[test]
+fn late_blue_keys_keyboard_decline_double_confirm_and_modal_save_boundaries() {
+    check_key_counter(39);
+}
+
+fn check_key_counter(floor: i32) {
     use std::fs;
     use tower_of_the_sorcerer::{
         app_state::AppState,
         game::{
             PlayerStats, StatusMessage,
             save_slot::SaveSlot,
-            story::StoryBeat::{KeyBundleOffer, KeyBundleTip, RedKeyOffer, RedKeyTip},
+            story::StoryBeat::{
+                KeyBundleOffer, KeyBundleTip, LateBlueKeyOffer, LateBlueKeyTip, RedKeyOffer,
+                RedKeyTip,
+            },
         },
         render::hud::DialogueLabel,
     };
-    let (floor, start, store, dir, offer, tip, price, hint) = if red {
-        (
-            12,
+    let (start, store, dir, offer, tip, price, keys, offer_line, hint) = match floor {
+        12 => (
             TilePos::new(1, 10),
             TilePos::new(0, 10),
             KeyCode::ArrowLeft,
             RedKeyOffer,
             RedKeyTip,
             800,
+            [0, 0, 1],
+            "One red key",
             "5, 9, 14, 16, and 18",
-        )
-    } else {
-        (
-            31,
+        ),
+        31 => (
             TilePos::new(0, 1),
             TilePos::new(0, 0),
             KeyCode::ArrowDown,
             KeyBundleOffer,
             KeyBundleTip,
             1000,
+            [4, 1, 0],
+            "Four yellow keys and one blue key",
             "50 floors",
-        )
+        ),
+        39 => (
+            TilePos::new(9, 9),
+            TilePos::new(8, 9),
+            KeyCode::ArrowLeft,
+            LateBlueKeyOffer,
+            LateBlueKeyTip,
+            2000,
+            [0, 3, 0],
+            "Three blue keys",
+            "Lucky Coin",
+        ),
+        _ => panic!("unknown counter"),
     };
-    let slot = manual::Slot::new(if red { "red-key" } else { "key-bundle" });
+    let slot = manual::Slot::new(&format!("merchant-{floor}"));
     fs::write(&slot.0, manual::V1).unwrap();
     let mut app = game();
     app.insert_resource(SaveSlot::at(slot.0.clone()));
@@ -286,10 +307,14 @@ fn check_key_counter(red: bool) {
         ..default()
     };
     app.insert_resource(CurrentFloor(floor));
-    let setup = if red { TilePos::new(2, 10) } else { start };
+    let setup = if floor == 12 {
+        TilePos::new(2, 10)
+    } else {
+        start
+    };
     app.world_mut().entity_mut(hero).insert((setup, initial));
     app.update();
-    if red {
+    if floor == 12 {
         press(&mut app, dir); // reveal the loose wall without entering it
         press(&mut app, dir);
     }
@@ -308,17 +333,11 @@ fn check_key_counter(red: bool) {
         AppState::Dialogue(offer)
     );
     let text = app.world().get::<Text>(label).unwrap();
-    if red {
-        assert!(text.contains("One red key") && text.contains("800 gold"));
-    } else {
-        assert!(
-            text.contains("Four yellow keys")
-                && text.contains("one blue key")
-                && text.contains("1000 gold")
-        );
-    }
+    assert!(text.contains(offer_line) && text.contains(&format!("{price} gold")));
     assert!(text.contains("[Esc] Decline"));
     let check_slot = |app: &mut App, dialogue| {
+        press(app, KeyCode::ArrowRight);
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
         for key in [KeyCode::F5, KeyCode::F9] {
             press(app, key);
             assert_eq!(
@@ -357,9 +376,9 @@ fn check_key_counter(red: bool) {
     app.update();
     let paid = PlayerStats {
         gold: 0,
-        yellow_keys: if red { 0 } else { 4 },
-        blue_keys: u32::from(!red),
-        red_keys: u32::from(red),
+        yellow_keys: keys[0],
+        blue_keys: keys[1],
+        red_keys: keys[2],
         ..initial
     };
     assert_eq!(

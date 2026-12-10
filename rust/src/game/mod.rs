@@ -341,7 +341,7 @@ fn describe(result: &ActionResult) -> String {
             Blocker::IronDoor => "The iron door is shut.",
             Blocker::Thief => "The thief blocks the way.",
             Blocker::OldMan => "The old man blocks the way.",
-            Blocker::Merchant | Blocker::KeyMerchant => "The merchant blocks the way.",
+            Blocker::Merchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
             Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater => {
                 "The wall is solid."

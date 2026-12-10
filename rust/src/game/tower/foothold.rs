@@ -188,7 +188,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (39, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (39, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (39, 0, 0) => (Actor, 37, Tile::Story(StoryBeat::ClockHint)),
-        (39, 8, 9) => (Actor, 38, Tile::Blocker(Blocker::KeyMerchant)),
+        (39, 8, 9) => (Actor, 38, Tile::Story(StoryBeat::LateBlueKeyOffer)),
         (39, 5, 1) => (Environment, 29, Tile::Wall),
         // The clock is not active yet. No key should be lost on its blue entrance
         // or its nine clock-face doors. Other yellow doors on F39 are playable.
