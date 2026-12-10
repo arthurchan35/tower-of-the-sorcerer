@@ -177,12 +177,12 @@ fn fight_fixture(hp: i32) -> Run {
 }
 
 #[test]
-fn no_clip_does_not_thaw_lava_or_consume_deferred_sword() {
+fn no_clip_does_not_thaw_lava_or_collect_the_sword_from_a_solid_stance() {
     let mut run = Run::new();
     let before = run.stats;
     for (floor, at, tile) in [
         (13, [5, 2], Tile::Lava),
-        (13, [5, 6], Tile::Blocker(Blocker::SacredSword)),
+        (13, [5, 6], Tile::Item(crate::game::freeze::ITEM)),
     ] {
         let site = Location {
             floor,

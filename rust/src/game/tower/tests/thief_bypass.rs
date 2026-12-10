@@ -97,26 +97,19 @@ fn normal_route_through_lava_floor_and_thief_bypass_survives_reload_and_return()
 fn unreachable_rewards_never_mutate_the_board() {
     let mut run = Run::new();
     let before = run.stats;
-    for (floor, at, blocker) in [
-        (13, [5, 6], Blocker::SacredSword),
-        (14, [0, 8], Blocker::ConcealedRedKey),
-    ] {
-        let site = Location {
-            floor,
-            at: at.into(),
-        };
-        let start = Location {
-            at: site.at.step(Up),
-            ..site
-        };
-        run.hero = start;
-        assert!(matches!(run.step(Down),ActionResult::BlockedBy { blocker:b } if b==blocker));
-        assert_eq!((run.hero, run.stats), (start, before));
-        assert_eq!(
-            run.tower.floor(floor).get(site.at),
-            Some(&Tile::Blocker(blocker))
-        );
-    }
+    let start = loc(14, 0, 9);
+    run.hero = start;
+    assert!(matches!(
+        run.step(Down),
+        ActionResult::BlockedBy {
+            blocker: Blocker::ConcealedRedKey
+        }
+    ));
+    assert_eq!((run.hero, run.stats), (start, before));
+    assert_eq!(
+        run.tower.floor(14).get([0, 8].into()),
+        Some(&Tile::Blocker(Blocker::ConcealedRedKey))
+    );
     assert_eq!(
         run.tower.floor(15).get([5, 8].into()),
         Some(&Tile::Blocker(Blocker::MagicDoor))

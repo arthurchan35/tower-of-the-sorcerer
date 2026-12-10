@@ -9,6 +9,7 @@ use crate::{
 pub enum TurnIntent {
     Move(Direction),
     UsePickaxe,
+    UseFreezeCharm,
     UseBomb,
     DrinkHolyWater,
     Confirm,
@@ -40,6 +41,10 @@ fn keyboard_input(
         }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    if keys.just_pressed(KeyCode::KeyF) {
+        writer.write(TurnIntent::UseFreezeCharm);
+        return;
     }
     if keys.just_pressed(KeyCode::KeyH) {
         writer.write(TurnIntent::DrinkHolyWater);

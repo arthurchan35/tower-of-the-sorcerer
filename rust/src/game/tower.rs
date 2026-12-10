@@ -293,6 +293,10 @@ impl Tower {
         // ordinary F39 corridor scenery keeps the usual developer behavior.
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
+        // Enter the lava chamber only through its paid door and genuinely cleared lava.
+        if site.floor == super::freeze::FLOOR && site.at.row >= 1 {
+            return true;
+        }
         // Keep the unopened upper-floor side wings sealed even in dev mode.
         matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE | super::wizard::EAST_ENTRY | super::wizard::RED_ENTRY) || octopus::blocks_phasing(self, site) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
@@ -343,7 +347,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id, stats)?;
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if matches!(id, 2 | 22..=43) || super::wizard::has_authored_board(id) {
+        if matches!(id, 2 | 13 | 22..=43) || super::wizard::has_authored_board(id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -597,11 +601,11 @@ fn read_floor(
             (ResourceKind::Item, 8) => Tile::Item(ItemKind::BLUE_GEM),
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
-            (ResourceKind::Item, 32) => Tile::Blocker(Blocker::SacredSword),
-            (ResourceKind::Item, item_id @ (24 | 26 | 28 | 30))
+            (ResourceKind::Item, item_id @ (24 | 26 | 28 | 30 | 32))
                 if match item_id {
                     28 => knight_vault::SWORD == (Location { floor: id, at }),
                     30 => pickaxe_cache::SWORD == (Location { floor: id, at }),
+                    32 => super::freeze::SWORD == (Location { floor: id, at }),
                     _ => true,
                 } =>
             {
@@ -610,7 +614,8 @@ fn read_floor(
                         24 => super::Weapon::IronSword,
                         26 => super::Weapon::SilverSword,
                         28 => super::Weapon::KnightSword,
-                        _ => super::Weapon::JadeSword,
+                        30 => super::Weapon::JadeSword,
+                        _ => super::Weapon::SacredSword,
                     },
                     attack_bonus: properties
                         .get(&(m.kind, m.id))
@@ -656,6 +661,14 @@ fn read_floor(
     }
     for cell in layered {
         cell.finish(&mut floor)?;
+    }
+    if id == super::freeze::FLOOR {
+        ensure!(
+            floor.get(super::freeze::SWORD.at) == Some(&Tile::Item(super::freeze::ITEM))
+                && floor.get([5, 1].into()) == Some(&Tile::Door(DoorColor::Yellow))
+                && floor.iter().filter(|(_, t)| **t == Tile::Lava).count() == 80,
+            "invalid F13 lava chamber"
+        );
     }
     if id == super::fire_jar::SITE.floor {
         ensure!(

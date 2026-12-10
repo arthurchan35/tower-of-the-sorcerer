@@ -109,7 +109,7 @@ pub fn sync_stats(
             p.shield.map(|s| s.name()),
             p.has_cross.then_some("Cross"),
             p.has_dragon_dagger.then_some("Dragon Dagger"),
-            p.has_freeze_charm.then_some("Freeze Charm"),
+            p.has_freeze_charm.then_some("Freeze Charm [F]"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
             p.has_bomb.then_some("Bomb [B]"),
             p.has_holy_water.then_some("Holy Water [H]"),
