@@ -13,6 +13,12 @@ pub(super) const STONE_MAN_GUIDE: Location = Location {
     at: TilePos { col: 2, row: 9 },
 };
 
+pub(super) const EARLY_BLUE_MERCHANT: Location = Location {
+    floor: 6,
+    at: TilePos { col: 7, row: 7 },
+};
+const EARLY_BLUE_PRICE: i32 = 50;
+
 pub(super) const EARLY_YELLOW_MERCHANT: Location = Location {
     floor: 7,
     at: TilePos { col: 5, row: 10 },
@@ -146,6 +152,8 @@ pub enum StoryBeat {
     HolyWaterGift,
     CaptiveGold,
     CaptiveBoon,
+    EarlyBlueKeyOffer,
+    EarlyBlueKeyTip,
     EarlyYellowKeyOffer,
     EarlyYellowKeyTip,
     RedKeyOffer,
@@ -182,7 +190,8 @@ impl StoryBeat {
     pub fn is_offer(self) -> bool {
         matches!(
             self,
-            Self::EarlyYellowKeyOffer
+            Self::EarlyBlueKeyOffer
+                | Self::EarlyYellowKeyOffer
                 | Self::RedKeyOffer
                 | Self::CaptiveBoon
                 | Self::BlueKeyOffer
@@ -284,6 +293,10 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::LateBlueKeyTip => {
                 "KEY MERCHANT\nFind the Lucky Coin and every battle you win will earn twice the gold."
             }
+            Self::EarlyBlueKeyOffer => "KEY MERCHANT\nOne blue key for 50 gold. Interested?",
+            Self::EarlyBlueKeyTip => {
+                "KEY MERCHANT\nThe tower has 50 floors. Every ten floors a boss guards the way. Defeat it to enter the next area."
+            }
             Self::EarlyYellowKeyOffer => "KEY MERCHANT\nFive yellow keys for 50 gold. Want them?",
             Self::EarlyYellowKeyTip => {
                 "KEY MERCHANT\nImprove defense first. Raise attack only when it is below enemy defense."
@@ -351,6 +364,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::CaptiveBoon => "Your attack and defense increased by 3%.",
             Self::HolyWaterGift => "Received Holy Water. Press H when you want to drink it.",
             Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
+            Self::EarlyBlueKeyOffer => "Bought one blue key for 50 gold.",
             Self::EarlyYellowKeyOffer => "Bought five yellow keys for 50 gold.",
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
@@ -360,7 +374,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::HealingOffer => "Gained 2000 HP for 1000 gold.",
             Self::YellowKeyOffer => "Bought three yellow keys for 200 gold.",
             Self::LateBlueKeyOffer => "Bought three blue keys for 2000 gold.",
-            Self::EarlyYellowKeyTip
+            Self::EarlyBlueKeyTip
+            | Self::EarlyYellowKeyTip
             | Self::RedKeyTip
             | Self::BlueKeyTip
             | Self::KeyBundleTip
@@ -481,6 +496,8 @@ impl PrisonBreak {
             | StoryBeat::CaptiveBoon
             | StoryBeat::HolyWaterGift
             | StoryBeat::FireJarOffer
+            | StoryBeat::EarlyBlueKeyOffer
+            | StoryBeat::EarlyBlueKeyTip
             | StoryBeat::EarlyYellowKeyOffer
             | StoryBeat::EarlyYellowKeyTip
             | StoryBeat::RedKeyOffer
@@ -602,12 +619,8 @@ pub(super) fn confirm(
         StoryBeat::CaptiveBoon => super::captives::BOON,
         StoryBeat::HolyWaterGift => super::holy_water::SITE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
-        StoryBeat::EarlyYellowKeyOffer | StoryBeat::EarlyYellowKeyTip => {
-            if !tower.can_shop_f7(*hero, rules) {
-                return None;
-            }
-            EARLY_YELLOW_MERCHANT
-        }
+        StoryBeat::EarlyBlueKeyOffer | StoryBeat::EarlyBlueKeyTip => EARLY_BLUE_MERCHANT,
+        StoryBeat::EarlyYellowKeyOffer | StoryBeat::EarlyYellowKeyTip => EARLY_YELLOW_MERCHANT,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
         StoryBeat::RedKeyOffer | StoryBeat::RedKeyTip => RED_KEY_MERCHANT,
         StoryBeat::EarthquakeOffer | StoryBeat::EarthquakeTip => {
@@ -643,6 +656,8 @@ pub(super) fn confirm(
     };
     if hero.floor != site.floor
         || !in_range
+        || (matches!(site, EARLY_BLUE_MERCHANT | EARLY_YELLOW_MERCHANT)
+            && !tower.can_shop_early(site, *hero, rules))
         || (matches!(beat, StoryBeat::YellowKeyTip | StoryBeat::HealingTip)
             && tower.floor(hero.floor).get(hero.at).is_some())
         || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == actor)
@@ -706,6 +721,11 @@ pub(super) fn confirm(
         )),
         StoryBeat::EarthquakeOffer => return None,
         StoryBeat::HealingOffer => Some((HEALING_PRICE, Health(HEALING_HP), StoryBeat::HealingTip)),
+        StoryBeat::EarlyBlueKeyOffer => Some((
+            EARLY_BLUE_PRICE,
+            Keys([0, 1, 0]),
+            StoryBeat::EarlyBlueKeyTip,
+        )),
         StoryBeat::EarlyYellowKeyOffer => Some((
             EARLY_YELLOW_PRICE,
             Keys([EARLY_YELLOWS, 0, 0]),
@@ -788,6 +808,7 @@ pub(super) fn confirm(
     if matches!(
         beat,
         StoryBeat::StoneManHint
+            | StoryBeat::EarlyBlueKeyTip
             | StoryBeat::EarlyYellowKeyTip
             | StoryBeat::EarthquakeTip
             | StoryBeat::RedKeyTip

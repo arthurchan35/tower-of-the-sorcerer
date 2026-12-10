@@ -33,6 +33,7 @@ pub(super) fn all_letters_revealed(floor: &Floor) -> bool {
 pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
     Some(
         match floor {
+            6 => [0, 9],
             7 => [10, 1],
             21 => [5, 9],
             22 => [5, 1],
@@ -70,6 +71,8 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
 pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Tile)> {
     use ResourceKind::{Actor, Enemy, Environment};
     Some(match (floor, at.col, at.row) {
+        (6, 7, 7) => (Actor, 7, Tile::Story(StoryBeat::EarlyBlueKeyOffer)),
+        (6, 10, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (7, 5, 10) => (Actor, 8, Tile::Story(StoryBeat::EarlyYellowKeyOffer)),
         (7, 4, 6) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (7, 6, 6) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
@@ -357,6 +360,13 @@ pub(super) fn f43_center_cache(s: Location) -> bool {
 }
 
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
+    if id == 6 {
+        ensure!(
+            floor.get(EARLY_BLUE_MERCHANT.at) == Some(&Tile::Story(StoryBeat::EarlyBlueKeyOffer))
+                && floor.get([10, 9].into()) == Some(&Tile::Door(DoorColor::Yellow)),
+            "missing F6 merchant or original approach door"
+        );
+    }
     if id == 7 {
         ensure!(
             floor.get(EARLY_YELLOW_MERCHANT.at)

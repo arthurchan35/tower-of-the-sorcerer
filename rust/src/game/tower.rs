@@ -11,9 +11,9 @@ mod layers;
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
 use super::story::{
-    BLUE_KEY_MERCHANT, BUNDLE_MERCHANT, BUNDLE_YELLOWS, EARLY_YELLOW_MERCHANT, LETTER_EXIT,
-    LETTER_PASSAGE, PrisonBreak, RED_KEY_MERCHANT, RedKeyPurchase, STONE_MAN_GUIDE, StoryBeat,
-    ThiefPassage,
+    BLUE_KEY_MERCHANT, BUNDLE_MERCHANT, BUNDLE_YELLOWS, EARLY_BLUE_MERCHANT, EARLY_YELLOW_MERCHANT,
+    LETTER_EXIT, LETTER_PASSAGE, PrisonBreak, RED_KEY_MERCHANT, RedKeyPurchase, STONE_MAN_GUIDE,
+    StoryBeat, ThiefPassage,
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use super::{
@@ -114,20 +114,26 @@ impl Tower {
                 .contains(&hero)
     }
 
-    /// The F6 entry leads through its real up stair into F7. Never seed a
-    /// purchase at the hero, the F8 return, or the departed seller’s own tile.
-    fn f7_shop_ground(&self, berth: Location) -> bool {
-        berth.floor == EARLY_YELLOW_MERCHANT.floor
+    /// Root both markets at the real F5 → F6 landing. Neither a return from
+    /// above nor the departed seller’s cell can prove the original approach.
+    fn early_shop_ground(&self, counter: Location, berth: Location) -> bool {
+        matches!(counter, EARLY_BLUE_MERCHANT | EARLY_YELLOW_MERCHANT)
+            && berth.floor == counter.floor
             && berth.at.in_bounds()
             && self.floor(berth.floor).get(berth.at).is_none()
             && self.early_landing(5, 6).is_some_and(|enter| {
-                foothold::walkable(self, enter, 6..=7, false, Some(EARLY_YELLOW_MERCHANT))
+                foothold::walkable(self, enter, 6..=counter.floor, false, Some(counter))
                     .contains(&berth)
             })
     }
 
-    pub(super) fn can_shop_f7(&self, hero: Location, rules: super::TurnRules) -> bool {
-        !rules.no_clip && !rules.invulnerable && self.f7_shop_ground(hero)
+    pub(super) fn can_shop_early(
+        &self,
+        counter: Location,
+        hero: Location,
+        rules: super::TurnRules,
+    ) -> bool {
+        !rules.no_clip && !rules.invulnerable && self.early_shop_ground(counter, hero)
     }
 
     pub(super) fn early_landing(&self, floor: i32, to: i32) -> Option<Location> {

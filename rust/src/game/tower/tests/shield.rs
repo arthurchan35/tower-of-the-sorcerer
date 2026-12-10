@@ -124,7 +124,6 @@ fn stairs_return_to_authored_landings_and_restricted_tiles_start_blocked() {
     let before = run.stats;
     for (site, blocker) in [
         (loc(6, 3, 3), Blocker::OldMan),
-        (loc(6, 7, 7), Blocker::Merchant),
         (loc(8, 9, 7), Blocker::MagicDoor),
     ] {
         run.hero = loc(site.floor, site.at.col, site.at.row - 1);
