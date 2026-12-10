@@ -1,6 +1,8 @@
 pub mod action;
 pub mod captain;
 pub mod combat;
+mod demon;
+pub use demon::Cue as DemonCue;
 mod farewell;
 pub use farewell::{Cue as ExecutionCue, Figure};
 mod fire_jar;
@@ -322,6 +324,15 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::KnightRefused {
             hp_needed: Some(hp),
         } => format!("The Knight Captain would kill you. Need {hp} more HP. You can go back."),
+        ActionResult::DemonFormation => {
+            "Leave the corners standing. Defeat the four middle guards first.".into()
+        }
+        ActionResult::DemonRefused {
+            hp_needed: Some(hp),
+        } => format!("Need {hp} more HP for the Demon King and a safe return."),
+        ActionResult::DemonRefused { hp_needed: None } => {
+            "Not enough attack to pierce the Demon King's court.".into()
+        }
         ActionResult::VampireRefused { hp_needed: None } => {
             "The Vampire's armor is too strong. Come back with more attack.".into()
         }
@@ -363,6 +374,10 @@ fn describe(result: &ActionResult) -> String {
             item: ItemKind::Shield { kind, .. },
             ..
         } => format!("Equipped {}.", kind.name()),
+        ActionResult::PickedUp {
+            item: ItemKind::DragonDagger,
+            ..
+        } => "Got Dragon Dagger. Doubles damage against the Magic Dragon.".into(),
         ActionResult::PickedUp {
             item: ItemKind::Cross,
             ..

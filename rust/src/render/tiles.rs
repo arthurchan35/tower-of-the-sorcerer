@@ -174,6 +174,18 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     ) {
         sprite.color = Color::srgb(0.40, 0.88, 0.62);
     }
+    if let Tile::Enemy(EnemyTile { id: 33, stats }) = tile {
+        // One animated silhouette, visibly drained after the cardinal seal.
+        sprite.color = if stats.defense == 100 {
+            Color::srgb(0.54, 0.79, 1.0)
+        } else {
+            Color::srgb(1.0, 0.43, 0.68)
+        };
+    }
+    if matches!(tile, Tile::Item(ItemKind::DragonDagger)) {
+        sprite.color = Color::srgb(1.0, 0.70, 0.29);
+        sprite.custom_size = Some(Vec2::splat(TILE_PX * 0.73));
+    }
     if let Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) = tile {
         match id {
             12 => sprite.color = Color::srgb(0.70, 0.85, 0.59),
@@ -305,6 +317,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
+            ItemKind::DragonDagger => "iron_sword",
             ItemKind::Cross => "cross",
             ItemKind::Pickaxe => "pickaxe",
             ItemKind::Bomb => "bomb",
@@ -337,7 +350,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             11 => "high_mage",
             12 | 13 => "orc_warrior",
             15 => "giant_octopus",
-            16 => "vampire",
+            16 | 33 => "vampire",
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
             20 => "high_mage",
@@ -398,6 +411,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(
             StoryBeat::Ambush
             | StoryBeat::VampireIntro
+            | StoryBeat::Demon(_)
             | StoryBeat::Execution(_)
             | StoryBeat::Gauntlet(_)
             | StoryBeat::KnightCharge

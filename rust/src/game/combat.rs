@@ -17,8 +17,10 @@ pub enum CombatOutcome {
 pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules) -> CombatOutcome {
     let enemy = &target.stats;
     let mut player_dmg = player.attack.saturating_sub(enemy.defense).max(0);
-    // The Cross multiplies penetrating damage, not the equipped attack stat.
-    if player.has_cross && matches!(target.id, 12 | 13 | 16) {
+    // Both artifacts multiply penetrating damage, not the equipped attack stat.
+    if (player.has_cross && matches!(target.id, 12 | 13 | 16))
+        || (player.has_dragon_dagger && target.id == 23)
+    {
         player_dmg = player_dmg.saturating_mul(2);
     }
     if player_dmg == 0 {
@@ -51,6 +53,14 @@ pub(super) fn survive_formation<'a>(
     player: &PlayerStats,
     enemies: impl IntoIterator<Item = &'a EnemyTile>,
 ) -> Result<(), Option<i64>> {
+    survive_with_reserve(player, enemies, 1)
+}
+
+pub(super) fn survive_with_reserve<'a>(
+    player: &PlayerStats,
+    enemies: impl IntoIterator<Item = &'a EnemyTile>,
+    reserve: i32,
+) -> Result<(), Option<i64>> {
     let mut loss = 0_i64;
     for enemy in enemies {
         loss += match resolve_combat(player, enemy, TurnRules::STANDARD) {
@@ -61,7 +71,7 @@ pub(super) fn survive_formation<'a>(
             CombatOutcome::Impossible => return Err(None),
         };
     }
-    let needed = loss + 1 - i64::from(player.health);
+    let needed = loss + i64::from(reserve) - i64::from(player.health);
     if needed > 0 {
         Err(Some(needed))
     } else {
@@ -143,12 +153,12 @@ mod tests {
 }
 
 #[cfg(test)]
-mod cross_tests {
+mod artifact_tests {
     use super::*;
     use crate::data::EnemyStats;
 
     #[test]
-    fn only_the_three_vulnerable_types_take_double_penetrating_damage() {
+    fn cross_and_dagger_double_only_their_specific_enemies_penetrating_damage() {
         let hero = PlayerStats {
             health: 200,
             attack: 30,
@@ -171,6 +181,25 @@ mod cross_tests {
             // before defense would deal 40 per hit, producing just one counter.
             for (p, loss) in [
                 (hero, if matches!(id, 12 | 13 | 16) { 20 } else { 40 }),
+                (
+                    PlayerStats {
+                        has_cross: false,
+                        has_dragon_dagger: true,
+                        ..hero
+                    },
+                    if id == 23 { 20 } else { 40 },
+                ),
+                (
+                    PlayerStats {
+                        has_dragon_dagger: true,
+                        ..hero
+                    },
+                    if matches!(id, 12 | 13 | 16 | 23) {
+                        20
+                    } else {
+                        40
+                    },
+                ),
                 (
                     PlayerStats {
                         has_cross: false,
@@ -201,6 +230,7 @@ mod cross_tests {
             for atk in [19, 20] {
                 let blocked = PlayerStats {
                     attack: atk,
+                    has_dragon_dagger: true,
                     ..hero
                 };
                 assert!(matches!(

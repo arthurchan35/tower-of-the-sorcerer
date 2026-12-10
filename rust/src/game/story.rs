@@ -125,6 +125,7 @@ pub enum StoryBeat {
     EarthquakeHint,
     ClockHint,
     WizardHint,
+    Demon(super::DemonCue),
     Execution(super::ExecutionCue),
     Gauntlet(super::GauntletCue),
     KnightCharge,
@@ -176,6 +177,7 @@ impl StoryBeat {
 
     pub fn dialogue(self) -> &'static str {
         match self {
+            Self::Demon(cue) => cue.line(),
             Self::Execution(cue) => cue.line(),
             Self::WizardHint => {
                 "OLD MAN\nWizards strike nearby tiles. Step between two facing Magic Guards and you lose half your health."
@@ -275,6 +277,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
 
     pub(super) fn aftermath(self) -> &'static str {
         match self {
+            Self::Demon(_) => "The Demon King speaks.",
             Self::Execution(_) => "The Demon King leaves.",
             Self::Gauntlet(_) => "The formation advances.",
             Self::Captain(beat) => beat.aftermath(),
@@ -400,6 +403,7 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::Demon(_)
             | StoryBeat::Execution(_)
             | StoryBeat::WizardHint
             | StoryBeat::Gauntlet(_)
@@ -473,6 +477,9 @@ pub(super) fn confirm(
         status: beat.aftermath().into(),
         next: None,
     };
+    if tower.demon.modal().is_some_and(|active| active != beat) {
+        return None;
+    }
     // Only the live stage may be confirmed, even by a stale or repeated input.
     if tower
         .knight_captain
@@ -497,6 +504,7 @@ pub(super) fn confirm(
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Demon(cue) => return super::demon::confirm(tower, *hero, cue),
         StoryBeat::Execution(cue) => return super::farewell::confirm(tower, *hero, cue),
         StoryBeat::WizardHint => super::farewell::GUIDE,
         StoryBeat::Gauntlet(cue) => return super::gauntlet::confirm(tower, *hero, cue),

@@ -81,6 +81,10 @@ pub enum ActionResult {
     KnightRefused {
         hp_needed: Option<i32>,
     },
+    DemonFormation,
+    DemonRefused {
+        hp_needed: Option<i64>,
+    },
     VampireRefused {
         hp_needed: Option<i32>,
     },
@@ -135,6 +139,9 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    if let Some(beat) = tower.demon.modal() {
+        return ActionResult::Dialogue(beat);
+    }
     // Core turns cannot run ahead of the live Vampire modal, including queued inputs.
     match tower.vampire {
         vampire::Phase::Intro => return ActionResult::Dialogue(StoryBeat::VampireIntro),
@@ -343,6 +350,9 @@ pub fn step_player(
             tower.set(site, Tile::Story(StoryBeat::HolyWaterGift));
             ActionResult::RevealedGiver { at: to }
         }
+        Some(Tile::Blocker(Blocker::SorcererTrigger)) if site == super::demon::TRIGGER => {
+            super::demon::enter(tower, stats, player)
+        }
         Some(Tile::Blocker(blocker)) => ActionResult::BlockedBy { blocker },
         Some(Tile::Item(kind)) => {
             // A potion can make its own arrival survivable; a gem cannot.
@@ -359,6 +369,9 @@ pub fn step_player(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            if let Some(stop) = super::demon::refusal(tower, stats, site) {
+                return stop;
+            }
             if gauntlet::ROSTER.contains(&(site, enemy.id)) {
                 return ActionResult::Bumped;
             }
@@ -413,6 +426,7 @@ pub fn step_player(
 
 fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     match kind {
+        ItemKind::DragonDagger => stats.has_dragon_dagger = true,
         ItemKind::Cross => stats.has_cross = true,
         ItemKind::Pickaxe => stats.has_pickaxe = true,
         ItemKind::Bomb => stats.has_bomb = true,

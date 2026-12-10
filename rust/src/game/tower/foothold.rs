@@ -691,6 +691,41 @@ pub(super) fn reachable(
     Ok(reachable)
 }
 
+/// The seal can split the active board, and fresh prizes can split the released
+/// board. Prove only chamber poses and claimed prizes from their actual starting
+/// square. This local flood must never seed historical outside cell receipts.
+pub(super) fn validate_demon_room(
+    tower: &Tower,
+    state: crate::game::demon::Stable,
+    hero: Location,
+) -> Result<bool> {
+    use crate::game::demon;
+    let origin = if state.is_active() {
+        demon::TRIGGER
+    } else {
+        demon::BOSS
+    };
+    // The side aisles curl south of the trigger. The single actual doorway,
+    // not a row cutoff, separates all chamber poses from outside history.
+    let room = walkable(
+        tower,
+        origin,
+        49..=49,
+        false,
+        Some(crate::game::guard_gate::F49_UPPER),
+    );
+    let in_chamber = room.contains(&hero);
+    ensure!(
+        !state.is_active() || in_chamber,
+        "hero outside the locked Demon King chamber"
+    );
+    ensure!(
+        state.claimed_sites().all(|s| room.contains(&s)),
+        "unreachable Demon King reward"
+    );
+    Ok(in_chamber)
+}
+
 fn reachable_from(
     tower: &Tower,
     enter: Location,

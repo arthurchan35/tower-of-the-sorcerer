@@ -18,7 +18,7 @@ use crate::game::story::{
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
-use crate::game::{holy_water, late_thief, wizard::high};
+use crate::game::{demon, holy_water, late_thief, wizard::high};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -77,7 +77,8 @@ const BOTTOM_CACHE: &str = "tower-f01-f49-v10";
 const UPPER_GATE: &str = "tower-f01-f49-v11";
 const EAST_RIM: &str = "tower-f01-f49-v12";
 const SOUTH_CACHE: &str = "tower-f01-f49-v13";
-pub(super) const CONTENT: &str = "tower-f01-f49-v14";
+const CENTER_CACHE: &str = "tower-f01-f49-v14";
+pub(super) const CONTENT: &str = "tower-f01-f49-v15";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -93,6 +94,8 @@ pub(crate) struct Checkpoint {
     red_key_purchase: Option<RedKeyPurchase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bomb_use: Option<high::BombUse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    demon: Option<demon::Stable>,
     cells: Vec<Delta>,
 }
 
@@ -200,7 +203,7 @@ fn net_yellow_on_board(tower: &Tower) -> i64 {
 /// A key acquired later can balance today's wallet without having been
 /// available to buy an earlier door. The F12 sale has two possible dates;
 /// F34/F37 cannot fund F10/F20, nor can the F42 key fund F38 or F40.
-fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result<()> {
+fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: i32) -> Result<()> {
     let mut through_captain = 0_i64;
     let mut through_vampire =
         i64::from(staged.red_key_purchase == Some(RedKeyPurchase::BeforeVampireDoor));
@@ -237,7 +240,9 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result
             && through_vampire >= 0
             && through_shield >= 0
             && through_gauntlet >= 0
-            && i64::from(wallet) == whole_tower,
+            // The reward in F49 cannot retroactively pay the original F49 red gate.
+            && whole_tower >= 0
+            && i64::from(wallet) == whole_tower + i64::from(win_red),
         "unfunded red key or earlier chapter"
     );
     Ok(())
@@ -252,10 +257,19 @@ impl Checkpoint {
                 && tower.farewell.is_none(),
             "finish the Knight Captain dialogue first"
         );
+        let demon = demon::capture(tower)?;
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
-            let actual = tower.floor(site.floor).get(site.at);
+            if demon::owns(site) {
+                continue;
+            }
+            // The temporary summoned door overlays a permanently earned static opening.
+            let actual = if site == crate::game::guard_gate::F49_UPPER && demon.is_some() {
+                None
+            } else {
+                tower.floor(site.floor).get(site.at)
+            };
             if actual != baseline.floor(site.floor).get(site.at) {
                 cells.push(Delta {
                     site,
@@ -275,6 +289,7 @@ impl Checkpoint {
             vampire: (!tower.vampire.dormant()).then_some(tower.vampire),
             red_key_purchase: tower.red_key_purchase,
             bomb_use: tower.bomb_use,
+            demon,
             cells,
         };
         ensure!(
@@ -328,7 +343,13 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let center_cache = self.content == CONTENT;
+        let court = self.demon;
+        ensure!(
+            court.is_none_or(|s| self.content == CONTENT && s.valid())
+                && self.stats.has_dragon_dagger == court.is_some_and(demon::Stable::dagger),
+            "invalid Demon King era, roster, prizes or Dagger"
+        );
+        let center_cache = self.content == CONTENT || self.content == CENTER_CACHE;
         let south_cache = center_cache || self.content == SOUTH_CACHE;
         let east_rim = south_cache || self.content == EAST_RIM;
         let upper_gate = east_rim || self.content == UPPER_GATE;
@@ -618,6 +639,10 @@ impl Checkpoint {
             ensure!(
                 Cell::from_tile(baseline.floor(d.site.floor).get(d.site.at)) != Some(d.value),
                 "redundant cell change"
+            );
+            ensure!(
+                !demon::owns(d.site),
+                "Demon King cells come from its encounter, not map deltas"
             );
             changes.insert(d.site, d.value);
         }
@@ -1100,6 +1125,9 @@ impl Checkpoint {
                                 // This High is on the only way to F48. The Bomb
                                 // and Jade need the same single-use Pickaxe.
                                 self.stats.attack - pickaxe_cache::JADE_BONUS
+                            } else if site.floor == 49 {
+                                // These mandatory Knights stood before the boss and all its prizes.
+                                self.stats.attack - court.map_or(0, demon::Stable::attack_gain)
                             } else {
                                 self.stats.attack
                             };
@@ -1205,13 +1233,19 @@ impl Checkpoint {
             }
             staged.clear(site);
         }
+        // First prove and apply the ordinary guard/door deltas. Only then may
+        // the summoned actors and their separate temporary seal occupy those cells.
+        if let Some(court) = court {
+            demon::restore(&mut staged, court, &self.stats)?;
+        }
         ensure!(
             staged.letter_passage_closed() || staged.all_letters_revealed(),
             "the thief opened the passage before all the wall letters were revealed"
         );
         ensure!(
             !took_jade_shield
-                || (self.stats.defense >= earned_defense
+                || (self.stats.defense
+                    >= earned_defense + court.map_or(0, demon::Stable::defense_gain)
                     && (self.stats.shield != Some(Shield::IronShield) || iron_shield_collected)),
             "Jade Shield defense or equipped armor does not match collected equipment"
         );
@@ -1254,7 +1288,12 @@ impl Checkpoint {
             );
         }
         if !phase.dormant() || (supports_red_merchant && highest_floor >= RED_KEY_MERCHANT.floor) {
-            validate_red_balance(&baseline, &staged, self.stats.red_keys)?;
+            validate_red_balance(
+                &baseline,
+                &staged,
+                self.stats.red_keys,
+                court.map_or(0, demon::Stable::red),
+            )?;
         }
         ensure!(
             !changes.contains_key(&YELLOW_KEY_MERCHANT)
@@ -1300,14 +1339,28 @@ impl Checkpoint {
                 !visited_dragon || reachable.contains(&late_thief::ENTRY),
                 "late thief before the first possible F35 arrival"
             );
+            let trapped = court.is_some_and(demon::Stable::is_active);
+            let in_chamber = if let Some(court) = court {
+                ensure!(
+                    reachable.contains(&demon::MOUTH),
+                    "unreachable Demon King vestibule"
+                );
+                foothold::validate_demon_room(&staged, court, self.hero)?
+            } else {
+                false
+            };
             ensure!(
-                (self.hero.floor < 19 || reachable.contains(&self.hero))
+                (in_chamber || self.hero.floor < 19 || reachable.contains(&self.hero))
                     && breach.is_none_or(|b| reachable.contains(&b.approach))
                     && changes
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if *s == high::PIN && high_pinned {
+                            if trapped && *s == crate::game::guard_gate::F49_UPPER {
+                                // Its historical lower approach was proven above. The active
+                                // chamber's own reach set cannot seed any outside receipt.
+                                true
+                            } else if *s == high::PIN && high_pinned {
                                 // The caster is solid, not a new flood-fill origin.
                                 reachable.contains(&high::APPROACH)
                             } else if *s == late_thief::FRIEND && jail.friend_present() {
