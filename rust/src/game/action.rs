@@ -96,6 +96,7 @@ pub enum ActionResult {
     VampireRefused {
         hp_needed: Option<i32>,
     },
+    ClockSolved,
     Bumped,
     Lava,
     CaptainProtected,
@@ -340,6 +341,11 @@ pub fn step_player(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
+            if (site == super::clock::BLUE || super::clock::owns(site))
+                && !super::clock::may_touch(tower, *player, site, rules)
+            {
+                return ActionResult::Bumped;
+            }
             if !super::puppet::may_pay(tower, *player, site) {
                 return ActionResult::Bumped;
             }
@@ -398,7 +404,11 @@ pub fn step_player(
                 if site != super::wizard::WEST_YELLOW {
                     player.at = to;
                 }
-                ActionResult::OpenedDoor { at: to, color }
+                if super::clock::record_payment(tower, site) {
+                    ActionResult::ClockSolved
+                } else {
+                    ActionResult::OpenedDoor { at: to, color }
+                }
             } else {
                 ActionResult::LockedDoor { color }
             }
@@ -469,6 +479,9 @@ pub fn step_player(
                     || after.defense > super::stats::MAX_SAVED_STAT)
             {
                 return ActionResult::SacredRoomLimit;
+            }
+            if kind == ItemKind::Mirror && !super::clock::collect(tower, *player, site, rules) {
+                return ActionResult::Bumped;
             }
             if kind == ItemKind::UpFlyer {
                 if site != super::flyer::ITEM
@@ -608,7 +621,7 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
                 stats.shield = Some(kind);
             }
         }
-        ItemKind::UpFlyer | ItemKind::Unimplemented => {}
+        ItemKind::Mirror | ItemKind::UpFlyer | ItemKind::Unimplemented => {}
     }
 }
 

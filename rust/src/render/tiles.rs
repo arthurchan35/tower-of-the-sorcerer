@@ -357,6 +357,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
+            ItemKind::Mirror => "mirror",
             ItemKind::UpFlyer => "up_flyer",
             ItemKind::DragonDagger => "iron_sword",
             ItemKind::FreezeCharm => "blue_gem",
@@ -489,6 +490,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::DormantItem(_) | Blocker::GoldenJarMerchant) => {
             Color::srgb(0.95, 0.72, 0.25)
         }
+        Tile::Item(ItemKind::Mirror) => Color::srgb(0.55, 0.89, 0.96),
         Tile::Item(ItemKind::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),

@@ -8,6 +8,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, Message)]
 pub enum TurnIntent {
     Move(Direction),
+    UseMirror,
     UseEarthquake,
     UseUpFlyer,
     UsePickaxe,
@@ -50,6 +51,10 @@ fn keyboard_input(
         }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    if keys.just_pressed(KeyCode::KeyM) {
+        writer.write(TurnIntent::UseMirror);
+        return;
     }
     if keys.just_pressed(KeyCode::KeyU) {
         writer.write(TurnIntent::UseUpFlyer);

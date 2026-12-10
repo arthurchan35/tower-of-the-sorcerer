@@ -757,3 +757,6 @@ fn the_floor24_gate_reconciles_alone_and_its_dormant_trigger_has_no_sprite() {
     );
     assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(6, 10)));
 }
+
+#[path = "floor_scene/clock_mirror.rs"]
+mod clock_mirror;

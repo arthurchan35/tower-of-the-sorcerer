@@ -260,6 +260,7 @@ mod thief_bypass;
 
 mod checkpoints;
 mod clock_corridors;
+mod clock_mirror;
 mod cross;
 mod foothold;
 

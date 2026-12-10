@@ -65,6 +65,7 @@ pub struct Tower {
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) prison_blessing: Option<super::captives::Blessing>,
     pub(super) earthquake: Option<super::earthquake::Scroll>,
+    pub(super) clock: Option<super::clock::Face>,
     pub(super) flyer: Option<super::flyer::Flyer>,
     // Immutable provenance, not every tile currently drawn as a wall.
     pub(super) earthquake_masonry: std::collections::BTreeSet<TilePos>,
@@ -80,6 +81,15 @@ pub struct Tower {
 }
 
 impl Tower {
+    pub(crate) fn has_mirror(&self) -> bool {
+        self.clock
+            .is_some_and(|c| c.mirror == Some(super::clock::Mirror::Held))
+    }
+
+    pub(super) fn clock_ground(&self, hero: Location) -> bool {
+        foothold::rooted_ground(self, super::clock::ENTRY, hero)
+    }
+
     pub(crate) fn has_flyer(&self) -> bool {
         self.flyer == Some(super::flyer::Flyer::Held)
     }
@@ -189,6 +199,7 @@ impl Tower {
             start,
             earthquake: None,
             flyer: None,
+            clock: None,
             earthquake_masonry,
             pickaxe_breach: None,
             prison,
@@ -340,9 +351,9 @@ impl Tower {
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
     pub(super) fn blocks_story_phasing(&self, from: Location, site: Location) -> bool {
-        // Only the NW clock enclosure and its separate southern controller stay sealed;
+        // Never phase into the NW clock enclosure or through its southern controller;
         // ordinary F39 corridor scenery keeps the usual developer behavior.
-        let dormant_clock = site.floor == 39
+        let clock_enclosure = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // F25 has a single authentic entry. Its surrounding masonry is never a shortcut.
         if site.floor == super::flyer::FLOOR
@@ -357,7 +368,7 @@ impl Tower {
             return true;
         }
         // Keep the unopened upper-floor side wings sealed even in dev mode.
-        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE | super::wizard::EAST_ENTRY | super::wizard::RED_ENTRY) || octopus::blocks_phasing(self, site) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE | super::wizard::EAST_ENTRY | super::wizard::RED_ENTRY) || octopus::blocks_phasing(self, site) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || clock_enclosure || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())

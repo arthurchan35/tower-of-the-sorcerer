@@ -182,18 +182,8 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (39, 0, 0) => (Actor, 37, Tile::Story(StoryBeat::ClockHint)),
         (39, 8, 9) => (Actor, 38, Tile::Story(StoryBeat::LateBlueKeyOffer)),
         (39, 5, 1) => (Environment, 29, Tile::Wall),
-        // The clock is not active yet. No key should be lost on its blue entrance
-        // or its nine clock-face doors. Other yellow doors on F39 are playable.
-        (39, 1, 3) => (
-            Environment,
-            2,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
-        ),
-        (39, 1 | 3 | 5, 5 | 7 | 9) => (
-            Environment,
-            1,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
-        ),
+        (39, 1, 3) => (Environment, 2, Tile::Door(DoorColor::Blue)),
+        (39, 1 | 3 | 5, 5 | 7 | 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (39, 7, 3..=10) | (39, 0..=6, 3) => (Environment, 6, Tile::Wall),
         (39, 9, 3 | 7) | (39, 3 | 7, 1) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (38, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
@@ -721,11 +711,14 @@ pub(super) fn reachable(
 /// Once the player has returned from the F45 pickup, a cast is possible only on
 /// actual ground connected to the F43 return landing; phasing is not an origin.
 pub(super) fn flyer_ground(tower: &Tower, hero: Location) -> bool {
-    use crate::game::flyer::RETURN;
-    hero.floor == RETURN.floor
+    rooted_ground(tower, crate::game::flyer::RETURN, hero)
+}
+
+pub(super) fn rooted_ground(tower: &Tower, start: Location, hero: Location) -> bool {
+    hero.floor == start.floor
         && hero.at.in_bounds()
         && tower.floor(hero.floor).get(hero.at).is_none()
-        && walkable(tower, RETURN, hero.floor..=hero.floor, false, None).contains(&hero)
+        && walkable(tower, start, hero.floor..=hero.floor, false, None).contains(&hero)
 }
 
 /// The seal can split the active board, and fresh prizes can split the released
