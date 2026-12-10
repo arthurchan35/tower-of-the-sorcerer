@@ -206,7 +206,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (38, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
         (38, 2, 10) => (Environment, 3, Tile::Door(DoorColor::Red)),
         (38, 3 | 4, 5) | (38, 4, 6) => (Environment, 2, Tile::Door(DoorColor::Blue)),
-        (38, 4, 9) => (Actor, 36, Tile::Blocker(Blocker::Merchant)),
+        (38, 4, 9) => (Actor, 36, Tile::Story(StoryBeat::YellowKeyOffer)),
         (37, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (37, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (37, 0, 0) => (Actor, 35, Tile::Story(StoryBeat::EarthquakeHint)),
@@ -587,6 +587,25 @@ pub(super) fn red_merchant_reachable(tower: &Tower) -> bool {
         walkable(tower, enter, 12..=12, false, Some(RED_KEY_MERCHANT)).contains(&Location {
             at: [1, 10].into(),
             ..RED_KEY_MERCHANT
+        })
+    })
+}
+
+/// A sale, including a departed seller, needs a real cleared approach from
+/// F37. His vacated square cannot connect the two sides of his own counter.
+pub(super) fn yellow_merchant_reachable(tower: &Tower) -> bool {
+    use crate::game::story::YELLOW_KEY_MERCHANT as COUNTER;
+    let from = Location {
+        floor: 37,
+        at: [0, 10].into(),
+    };
+    tower.landing(from).is_some_and(|enter| {
+        let open = walkable(tower, enter, 38..=38, false, Some(COUNTER));
+        [Up, Down, Left, Right].into_iter().any(|dir| {
+            open.contains(&Location {
+                at: COUNTER.at.step(dir),
+                ..COUNTER
+            })
         })
     })
 }

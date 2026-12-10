@@ -39,15 +39,23 @@ fn beside() -> Run {
 #[test]
 fn ordinary_gift_is_revealed_banked_carried_and_only_then_drunk() {
     let mut r = beside();
+    // Every stable giver stage remains loadable from the revision that introduced it.
+    let check_v6 = |r: &Run| {
+        let current = save(r);
+        let mut v6 = current.clone();
+        v6["content"] = json!("tower-f01-f49-v6");
+        assert_eq!(save(&load(v6).unwrap()), current);
+    };
     let initial = r.stats;
     assert!(r.confirm(HolyWaterGift).is_none());
     assert_eq!(drink(&mut r.stats), None);
     let mut expected = save(&r);
-    assert_eq!(expected["content"], "tower-f01-f49-v6");
+    assert_eq!(expected["content"], "tower-f01-f49-v7");
     assert!(matches!(r.step(Right), ActionResult::RevealedGiver { at } if at == SITE.at));
     assert_eq!((r.hero, r.stats), (BERTH, initial));
     append(&mut expected, SITE, "holy_water_gift");
     assert_eq!(save(&r), expected);
+    check_v6(&r);
     restore(&mut r);
     r.follow("L R"); // Seeing the giver never obliges an immediate conversation.
     assert_eq!(save(&r), expected);
@@ -69,6 +77,7 @@ fn ordinary_gift_is_revealed_banked_carried_and_only_then_drunk() {
         )
     );
     restore(&mut r);
+    check_v6(&r);
     r.follow("L U L3 D");
     assert_eq!(r.hero, loc(17, 4, 0));
     restore(&mut r);
@@ -78,6 +87,7 @@ fn ordinary_gift_is_revealed_banked_carried_and_only_then_drunk() {
     assert_eq!(drink(&mut r.stats), Some(after.attack + after.defense));
     assert_eq!(r.stats, after);
     restore(&mut r);
+    check_v6(&r);
     assert_eq!(drink(&mut r.stats), None);
     assert_eq!(r.stats, after);
     assert!(r.tower.floor(16).get(SITE.at).is_none());

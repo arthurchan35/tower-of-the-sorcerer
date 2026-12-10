@@ -246,6 +246,11 @@ fn late_blue_keys_keyboard_decline_double_confirm_and_modal_save_boundaries() {
     check_key_counter(39);
 }
 
+#[test]
+fn yellow_keys_keyboard_uses_the_same_animated_merchant_and_modal_boundaries() {
+    check_key_counter(38);
+}
+
 fn check_key_counter(floor: i32) {
     use std::fs;
     use tower_of_the_sorcerer::{
@@ -255,7 +260,7 @@ fn check_key_counter(floor: i32) {
             save_slot::SaveSlot,
             story::StoryBeat::{
                 KeyBundleOffer, KeyBundleTip, LateBlueKeyOffer, LateBlueKeyTip, RedKeyOffer,
-                RedKeyTip,
+                RedKeyTip, YellowKeyOffer, YellowKeyTip,
             },
         },
         render::hud::DialogueLabel,
@@ -283,6 +288,17 @@ fn check_key_counter(floor: i32) {
             "Four yellow keys and one blue key",
             "50 floors",
         ),
+        38 => (
+            TilePos::new(4, 10),
+            TilePos::new(4, 9),
+            KeyCode::ArrowDown,
+            YellowKeyOffer,
+            YellowKeyTip,
+            200,
+            [3, 0, 0],
+            "Three yellow keys",
+            "Pickaxe",
+        ),
         39 => (
             TilePos::new(9, 9),
             TilePos::new(8, 9),
@@ -304,6 +320,7 @@ fn check_key_counter(floor: i32) {
     let label = singleton::<With<DialogueLabel>>(app.world_mut());
     let initial = PlayerStats {
         gold: price - 1,
+        has_holy_water: floor == 38,
         ..default()
     };
     app.insert_resource(CurrentFloor(floor));
@@ -337,6 +354,10 @@ fn check_key_counter(floor: i32) {
     assert!(text.contains("[Esc] Decline"));
     let check_slot = |app: &mut App, dialogue| {
         press(app, KeyCode::ArrowRight);
+        if floor == 38 {
+            press(app, KeyCode::KeyH);
+            assert!(app.world().get::<PlayerStats>(hero).unwrap().has_holy_water);
+        }
         assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
         for key in [KeyCode::F5, KeyCode::F9] {
             press(app, key);
