@@ -287,3 +287,5 @@ mod quake_treasury;
 
 mod final_gauntlet;
 mod magic_guards;
+
+mod captain_farewell;

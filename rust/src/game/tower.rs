@@ -59,6 +59,7 @@ pub struct Tower {
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
+    pub(super) farewell: Option<super::ExecutionCue>,
     pub(super) gauntlet: Option<gauntlet::Active>,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
@@ -169,6 +170,7 @@ impl Tower {
                     .get(&vampire::ENEMY_ID)
                     .context("missing Vampire stats")?,
             },
+            farewell: None,
             gauntlet: None,
             floors,
             links,
@@ -177,6 +179,18 @@ impl Tower {
 
     pub fn floor(&self, id: i32) -> &Floor {
         &self.floors[&id]
+    }
+
+    /// The tile the player sees, including temporary actors in a dialogue.
+    /// Movement, combat and checkpoints always use the underlying floor.
+    pub(crate) fn displayed_tile(&self, site: Location) -> Option<Tile> {
+        let base = self.floor(site.floor).get(site.at).copied();
+        match self.farewell {
+            Some(cue) if site.floor == super::farewell::PLATE.floor => {
+                super::farewell::project(cue, site, base)
+            }
+            _ => base,
+        }
     }
 
     pub(super) fn set(&mut self, site: Location, tile: Tile) {
@@ -254,7 +268,8 @@ impl Tower {
         // ordinary F39 corridor scenery keeps the usual developer behavior.
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
-        magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        // No F42 masonry can be phased through while its side wings are deferred.
+        site.floor == 42 || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -303,7 +318,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=41).contains(&id) {
+        if id == 2 || (22..=42).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -437,6 +452,16 @@ fn read_floor(
                         | (Item, 1 | 5 | 7 | 8)
                 ),
                 "unexpected clock-floor placement at {at:?}"
+            );
+        }
+        if id == 42 {
+            use ResourceKind::{Actor, Enemy, Environment, Item};
+            ensure!(
+                matches!(
+                    (m.kind, m.id),
+                    (Actor, 1) | (Environment, 6) | (Enemy, 26..=29 | 31) | (Item, 1..=3 | 6 | 8)
+                ),
+                "unexpected F42 placement at {at:?}"
             );
         }
         if id == 41 {

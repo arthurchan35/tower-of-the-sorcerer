@@ -5,8 +5,8 @@ use bevy::prelude::*;
 use crate::game::story::StoryBeat;
 
 use crate::game::{
-    Blocker, CurrentFloor, DoorColor, GRID_SIZE, ItemKind, LetterWall, Player, Shield, Stair, Tile,
-    TileChanged, TilePos, Tower, Weapon,
+    Blocker, CurrentFloor, DoorColor, Figure, GRID_SIZE, ItemKind, LetterWall, Location, Player,
+    Shield, Stair, Tile, TileChanged, TilePos, Tower, Weapon,
 };
 
 use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
@@ -56,14 +56,24 @@ pub fn sync_floor_tiles(
     tiles: Query<(Entity, &TilePos), With<TileSprite>>,
     mut changed: MessageReader<TileChanged>,
 ) {
-    let floor = tower.floor(current.0);
+    let visible = |at| {
+        tower.displayed_tile(Location {
+            floor: current.0,
+            at,
+        })
+    };
     if current.is_changed() {
         changed.clear();
         for (entity, _) in &tiles {
             commands.entity(entity).despawn();
         }
-        for (at, tile) in floor.iter() {
-            spawn_tile(&mut commands, &catalog, at, tile);
+        for col in 0..GRID_SIZE {
+            for row in 0..GRID_SIZE {
+                let at = TilePos::new(col, row);
+                if let Some(tile) = visible(at) {
+                    spawn_tile(&mut commands, &catalog, at, &tile);
+                }
+            }
         }
     } else {
         // Reconcile the final board once per changed cell even after a batched turn.
@@ -81,8 +91,8 @@ pub fn sync_floor_tiles(
             }
         }
         for at in cells {
-            if let Some(tile) = floor.get(at) {
-                spawn_tile(&mut commands, &catalog, at, tile);
+            if let Some(tile) = visible(at) {
+                spawn_tile(&mut commands, &catalog, at, &tile);
             }
         }
     }
@@ -160,6 +170,14 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
             _ => {}
         }
     }
+    if let Tile::Blocker(Blocker::Figure(figure)) = tile {
+        sprite.color = match figure {
+            Figure::Captain => Color::srgb(0.92, 0.69, 0.28),
+            Figure::King => Color::srgb(0.91, 0.40, 0.70),
+            Figure::Guard => Color::srgb(0.63, 0.37, 0.91),
+            Figure::BlackKnight => Color::srgb(0.48, 0.44, 0.56),
+        };
+    }
     let mut entity = commands.spawn((
         sprite,
         Transform::from_translation(tile_to_world(pos)),
@@ -231,15 +249,21 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         | Tile::LetterWall(LetterWall::Hidden) => {
             return None;
         }
+        Tile::Blocker(Blocker::Figure(Figure::Captain | Figure::BlackKnight)) => "skeleton_captain",
+        Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
+        Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::Bomb) => "bomb",
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
         Tile::Blocker(Blocker::Dragon) => "magic_dragon",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
-        Tile::Story(StoryBeat::MovementHint | StoryBeat::EarthquakeHint | StoryBeat::ClockHint) => {
-            "movement_guide"
-        }
+        Tile::Story(
+            StoryBeat::MovementHint
+            | StoryBeat::EarthquakeHint
+            | StoryBeat::ClockHint
+            | StoryBeat::WizardHint,
+        ) => "movement_guide",
         Tile::Story(
             StoryBeat::RedKeyOffer
             | StoryBeat::RedKeyTip
@@ -323,6 +347,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody) => {
             Color::NONE
         }
+        Tile::Blocker(Blocker::Figure(_)) => Color::srgb(0.75, 0.53, 0.77),
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
@@ -334,6 +359,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(
             StoryBeat::Ambush
             | StoryBeat::VampireIntro
+            | StoryBeat::Execution(_)
             | StoryBeat::Gauntlet(_)
             | StoryBeat::KnightCharge
             | StoryBeat::KnightRetreat
@@ -359,7 +385,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::SwordsmanHint
             | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
-            | StoryBeat::ClockHint,
+            | StoryBeat::ClockHint
+            | StoryBeat::WizardHint,
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
         Tile::Blocker(Blocker::Bomb) => Color::srgb(0.36, 0.47, 0.56),

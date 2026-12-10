@@ -1,6 +1,8 @@
 pub mod action;
 pub mod captain;
 pub mod combat;
+mod farewell;
+pub use farewell::{Cue as ExecutionCue, Figure};
 mod fire_jar;
 pub(crate) mod gauntlet;
 pub use gauntlet::Cue as GauntletCue;
@@ -330,6 +332,7 @@ fn describe(result: &ActionResult) -> String {
             Blocker::ThiefWall => "Solid stone. Try the thief’s old prison on floor 2.",
             Blocker::VaultSidePassage => "This side passage is not open yet.",
             Blocker::MagicDoor => "The magic door is sealed.",
+            Blocker::Figure(_) => "The figure blocks the way.",
             Blocker::IronDoor => "The iron door is shut.",
             Blocker::Thief => "The thief blocks the way.",
             Blocker::OldMan => "The old man blocks the way.",

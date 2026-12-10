@@ -50,6 +50,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             39 => [10, 9],
             40 => [9, 0],
             41 => [5, 9],
+            42 => [4, 0],
             _ => return None,
         }
         .into(),
@@ -109,6 +110,30 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (42, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (42, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (42, 4, 1) => (
+            Environment,
+            33,
+            Tile::Story(StoryBeat::Execution(crate::game::ExecutionCue::Flight)),
+        ),
+        (42, 5, 1) => (
+            Enemy,
+            25,
+            Tile::Blocker(Blocker::Figure(crate::game::Figure::Captain)),
+        ),
+        (42, 5, 7) => (
+            Enemy,
+            30,
+            Tile::Blocker(Blocker::Figure(crate::game::Figure::BlackKnight)),
+        ),
+        (42, 0, 7) => (Actor, 39, Tile::Story(StoryBeat::WizardHint)),
+        (42, 3, 6) | (42, 2, 8) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        (42, 0, 5) | (42, 7, 6) => (
+            Environment,
+            1,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
+        ),
         (41, 5, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (41, 5, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (41, 5, 2..=4) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
@@ -261,7 +286,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == magic_guard::FLOOR {
         magic_guard::validate_layout(floor)?;
     }
-    if matches!(id, 19..=41) {
+    if id == 42 {
+        crate::game::farewell::validate(floor)?;
+    }
+    if matches!(id, 19..=42) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

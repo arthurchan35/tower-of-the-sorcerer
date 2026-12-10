@@ -103,6 +103,8 @@ pub enum StoryBeat {
     MovementHint,
     EarthquakeHint,
     ClockHint,
+    WizardHint,
+    Execution(super::ExecutionCue),
     Gauntlet(super::GauntletCue),
     KnightCharge,
     KnightRetreat,
@@ -123,6 +125,7 @@ impl StoryBeat {
         matches!(
             self,
             Self::Ambush
+                | Self::Execution(super::ExecutionCue::Flight)
                 | Self::VampireIntro
                 | Self::Gauntlet(super::GauntletCue::Ghosts)
                 | Self::KnightCharge
@@ -139,6 +142,10 @@ impl StoryBeat {
 
     pub fn dialogue(self) -> &'static str {
         match self {
+            Self::Execution(cue) => cue.line(),
+            Self::WizardHint => {
+                "OLD MAN\nWizards strike nearby tiles. Step between two facing Magic Guards and you lose half your health."
+            }
             Self::Gauntlet(cue) => cue.line(),
             Self::Captain(beat) => beat.dialogue(),
             Self::KnightCharge => {
@@ -219,12 +226,13 @@ You found the whole message! I can loosen this wall. The stairs are below us."
 
     pub(super) fn aftermath(self) -> &'static str {
         match self {
+            Self::Execution(_) => "The Demon King leaves.",
             Self::Gauntlet(_) => "The formation advances.",
             Self::Captain(beat) => beat.aftermath(),
             Self::KnightCharge => "The Knight Captain charges.",
             Self::KnightRetreat => "The Knight Captain leaves for floor 40.",
             Self::SwordsmanHint => "The old man leaves after his warning.",
-            Self::MovementHint | Self::EarthquakeHint | Self::ClockHint => {
+            Self::MovementHint | Self::EarthquakeHint | Self::ClockHint | Self::WizardHint => {
                 "The old man leaves after his advice."
             }
             Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
@@ -336,6 +344,8 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::Execution(_)
+            | StoryBeat::WizardHint
             | StoryBeat::Gauntlet(_)
             | StoryBeat::VampireIntro
             | StoryBeat::KnightCharge
@@ -414,10 +424,18 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if tower
+        .farewell
+        .is_some_and(|cue| beat != StoryBeat::Execution(cue))
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Execution(cue) => return super::farewell::confirm(tower, *hero, cue),
+        StoryBeat::WizardHint => super::farewell::GUIDE,
         StoryBeat::Gauntlet(cue) => return super::gauntlet::confirm(tower, *hero, cue),
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
         StoryBeat::VampireIntro | StoryBeat::VampireVictory => {
@@ -547,6 +565,7 @@ pub(super) fn confirm(
             | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
+            | StoryBeat::WizardHint
     ) {
         tower.clear(site);
         return Some(done(vec![site]));

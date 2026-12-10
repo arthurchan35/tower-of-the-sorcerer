@@ -2,7 +2,7 @@
 
 A turn-based puzzle RPG in Rust and Bevy. Each move matters: yellow, blue and red keys open matching doors, and the hero strikes first in deterministic combat. Sometimes the better move is to turn back for a potion rather than spend your last key.
 
-The Rust port currently connects floors **1–41** (through the Magic Guards’ center aisle); some encounters on those floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
+The Rust port currently connects floors **1–42** (through the Knight Captain’s farewell and the western stair); some encounters on those floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
 
 ## Run the game
 
