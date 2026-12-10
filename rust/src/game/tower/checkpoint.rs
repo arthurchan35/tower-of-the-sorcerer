@@ -18,7 +18,9 @@ use crate::game::story::{
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
-use crate::game::{captives, demon, dragon, freeze, holy_water, late_thief, wizard::high};
+use crate::game::{
+    archmage, captives, demon, dragon, freeze, holy_water, late_thief, wizard::high,
+};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -81,7 +83,8 @@ const CENTER_CACHE: &str = "tower-f01-f49-v14";
 const DEMON: &str = "tower-f01-f49-v15";
 const CAPTIVES: &str = "tower-f01-f49-v16";
 const DRAGON: &str = "tower-f01-f49-v17";
-pub(super) const CONTENT: &str = "tower-f01-f49-v18";
+const SACRED: &str = "tower-f01-f49-v18";
+pub(super) const CONTENT: &str = "tower-f01-f49-v19";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,6 +106,8 @@ pub(crate) struct Checkpoint {
     prison_blessing: Option<captives::Blessing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dragon: Option<dragon::Victory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    archmage: Option<archmage::Receipt>,
     cells: Vec<Delta>,
 }
 
@@ -217,6 +222,10 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
     let sale = i64::from(staged.red_key_purchase.is_some());
     let (mut through_shield, mut through_gauntlet, mut whole_tower) = (sale, sale, sale);
     for s in board_cells(baseline) {
+        // F25's optional door and four generated keys have explicit dates below.
+        if archmage::owns(s) {
+            continue;
+        }
         let before = baseline.floor(s.floor).get(s.at);
         let after = staged.floor(s.floor).get(s.at);
         let delta = match before {
@@ -242,14 +251,30 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
         }
         whole_tower += delta;
     }
+    use archmage::Epoch::*;
+    let f25 = staged.archmage;
+    let net = |date| f25.map_or(0, |r| r.net_until(date));
+    if let Some(r) = f25 {
+        // Add back a gate's debit only if it happened *after* this admission.
+        // Independently earned static sources may precede F25; its own drops never do.
+        let opened = |s: Location| i64::from(staged.floor(s.floor).get(s.at).is_none());
+        let at_payment = match r.paid {
+            BeforeF38 => through_shield + opened(archmage::F38_RED),
+            BeforeF40 => through_gauntlet + opened(gauntlet::DOOR),
+            BeforeF49 => whole_tower + opened(crate::game::wizard::RED_GATE),
+            AfterF49Gate => whole_tower,
+            AfterF49Prize => whole_tower + i64::from(win_red),
+        };
+        ensure!(at_payment > 0, "unfunded red key for F25 admission");
+    }
     ensure!(
         through_captain >= 0
             && through_vampire >= 0
-            && through_shield >= 0
-            && through_gauntlet >= 0
+            && through_shield + net(BeforeF38) >= 0
+            && through_gauntlet + net(BeforeF40) >= 0
             // The reward in F49 cannot retroactively pay the original F49 red gate.
-            && whole_tower >= 0
-            && i64::from(wallet) == whole_tower + i64::from(win_red),
+            && whole_tower + net(BeforeF49) >= 0
+            && i64::from(wallet) == whole_tower + i64::from(win_red) + net(AfterF49Prize),
         "unfunded red key or earlier chapter"
     );
     Ok(())
@@ -268,7 +293,7 @@ impl Checkpoint {
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
-            if demon::owns(site) || dragon::owns(site) {
+            if demon::owns(site) || dragon::owns(site) || archmage::owns(site) {
                 continue;
             }
             // The temporary summoned door overlays a permanently earned static opening.
@@ -299,6 +324,7 @@ impl Checkpoint {
             demon,
             prison_blessing: tower.prison_blessing,
             dragon: dragon::capture(tower),
+            archmage: tower.archmage,
             cells,
         };
         ensure!(
@@ -352,7 +378,12 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let freeze_era = self.content == CONTENT;
+        let archmage_era = self.content == CONTENT;
+        ensure!(
+            archmage_era || self.archmage.is_none(),
+            "F25 chamber was sealed in this revision"
+        );
+        let freeze_era = archmage_era || self.content == SACRED;
         let dragon_era = freeze_era || self.content == DRAGON;
         let captives_era = dragon_era || self.content == CAPTIVES;
         ensure!(
@@ -616,11 +647,12 @@ impl Checkpoint {
         let supports_cross = supports_market || self.content == CROSS;
         // The first visit leaves its only mark on F2. Don't skip the proof of
         // the climb just because the hero is back downstairs.
-        let highest_board = self
-            .cells
-            .iter()
-            .map(|d| d.site.floor)
-            .fold(self.hero.floor, i32::max);
+        let highest_board = self.cells.iter().map(|d| d.site.floor).fold(
+            self.hero
+                .floor
+                .max(if self.archmage.is_some() { 25 } else { 0 }),
+            i32::max,
+        );
         let visited_dragon = self.dragon.is_some()
             || highest_board >= 35
             || self.cells.iter().any(|d| d.site == late_thief::JAIL);
@@ -666,6 +698,10 @@ impl Checkpoint {
             ensure!(
                 !dragon::owns(d.site),
                 "Dragon footprint and seal come from the victory, not cell deltas"
+            );
+            ensure!(
+                !archmage::owns(d.site),
+                "F25 chamber comes from its receipt, not cell deltas"
             );
             changes.insert(d.site, d.value);
         }
@@ -1303,6 +1339,9 @@ impl Checkpoint {
         if let Some(court) = court {
             demon::restore(&mut staged, court, &self.stats)?;
         }
+        if let Some(a) = self.archmage {
+            a.restore(&mut staged, self.stats.attack)?;
+        }
         ensure!(
             staged.letter_passage_closed() || staged.all_letters_revealed(),
             "the thief opened the passage before all the wall letters were revealed"
@@ -1416,6 +1455,20 @@ impl Checkpoint {
                             .enumerate()
                             .all(|(i, (s, _))| !won.has(i) || reachable.contains(s)),
                     "unreachable Dragon approach or claimed prize"
+                );
+            }
+            if let Some(r) = self.archmage {
+                ensure!(
+                    reachable.contains(&archmage::DOOR)
+                        && (r.phase == archmage::Phase::Paid
+                            || reachable.contains(&archmage::WARNING))
+                        && (!matches!(r.phase, archmage::Phase::Defeated { .. })
+                            || reachable.contains(&archmage::BOSS))
+                        && r.claims()
+                            .iter()
+                            .zip(archmage::PRIZES)
+                            .all(|(d, s)| d.is_none() || reachable.contains(&s)),
+                    "unreachable F25 chamber or claimed Red"
                 );
             }
             let trapped = court.is_some_and(demon::Stable::is_active);

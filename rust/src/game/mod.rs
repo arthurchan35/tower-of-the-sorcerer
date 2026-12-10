@@ -1,4 +1,5 @@
 pub mod action;
+mod archmage;
 pub mod captain;
 mod captives;
 pub mod combat;
@@ -371,6 +372,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
+        ActionResult::ArchmageRewardLimit => "The Archmage reward exceeds the stat limit.".into(),
         ActionResult::SacredSwordLimit => "The full sword bonus exceeds your attack limit.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),
         ActionResult::Bumped => "Blocked.".into(),
@@ -444,10 +446,7 @@ fn describe(result: &ActionResult) -> String {
                 "This gate is sealed; no key was spent."
             }
             Blocker::SealedGate(DoorColor::Red) => "This red gate is sealed; no key was spent.",
-            Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::SorcererTrigger => {
-                "Nothing happens here yet."
-            }
-            Blocker::Archmage => "The Archmage waits inside his sealed chamber.",
+            Blocker::DormantPortal | Blocker::SorcererTrigger => "Nothing happens here yet.",
             Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::UpFlyer => "The upward flying device is out of reach.",
@@ -481,6 +480,9 @@ fn describe(result: &ActionResult) -> String {
                     }
                     Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
                     Some(GateOpening::Prison(_)) => line.push_str(" All six iron cell doors open."),
+                    Some(GateOpening::Archmage) => {
+                        line.push_str(" Four red keys lie south of the Archmage.")
+                    }
                     Some(GateOpening::Dragon) => line
                         .push_str(" The northern seal opens; the charm and potions are exposed."),
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),

@@ -118,6 +118,7 @@ pub enum StoryBeat {
     VampireIntro,
     VampireVictory,
     ArchmageHint,
+    ArchmageWarning,
     LetterHint,
     ReadinessHint,
     SwordsmanHint,
@@ -156,6 +157,7 @@ impl StoryBeat {
         matches!(
             self,
             Self::Ambush
+                | Self::ArchmageWarning
                 | Self::Execution(super::ExecutionCue::Flight)
                 | Self::VampireIntro
                 | Self::Gauntlet(super::GauntletCue::Ghosts)
@@ -221,6 +223,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::ReadinessHint => {
                 "OLD MAN\nA traveler who reaches this floor with 1500 HP, 80 attack, 98 defense, one blue key and five yellow keys is well prepared for the climb."
             }
+            Self::ArchmageWarning => "MYSTERIOUS STRANGER\nKill! The! Intruder!",
             Self::ArchmageHint => {
                 "OLD MAN\nThis tower belongs to the Archmage on floor 25. Find stronger equipment before you face him."
             }
@@ -302,6 +305,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::LetterPassage => "The thief opens the wall and leaves. The stairs are clear.",
             Self::ReadinessHint => "The old man leaves you to choose your own path.",
+            Self::ArchmageWarning => "The Archmage waits. You can still turn back.",
             Self::ArchmageHint => "The old man leaves. The path back remains open.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
@@ -424,6 +428,7 @@ impl PrisonBreak {
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
             | StoryBeat::VampireVictory
+            | StoryBeat::ArchmageWarning
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
@@ -524,6 +529,7 @@ pub(super) fn confirm(
             return super::vampire::confirm(tower, *hero, beat).map(done);
         }
         StoryBeat::ArchmageHint => super::vampire::HINT,
+        StoryBeat::ArchmageWarning => super::archmage::WARNING,
         StoryBeat::LetterHint => LETTER_GUIDE,
         StoryBeat::SwordsmanHint => SWORDSMAN_GUIDE,
         StoryBeat::MovementHint => MOVEMENT_GUIDE,
@@ -569,6 +575,13 @@ pub(super) fn confirm(
         || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == actor)
     {
         return None;
+    }
+    if beat == StoryBeat::ArchmageWarning {
+        if !super::archmage::ready(tower, super::archmage::Phase::Paid) {
+            return None;
+        }
+        super::archmage::warn(tower);
+        return Some(done(vec![site]));
     }
     if matches!(beat, StoryBeat::LetterPassage | StoryBeat::FindLetters) {
         // Recheck the live board on confirmation, not just when showing the hint.

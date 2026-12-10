@@ -145,10 +145,8 @@ pub enum Blocker {
     DormantBat,
     SealedGate(DoorColor),
     DormantPortal,
-    ArchmageTrigger,
     SorcererTrigger,
     VaultSidePassage,
-    Archmage,
     Princess,
 }
 
@@ -197,9 +195,7 @@ impl Tile {
                 | Blocker::SealedGate(_)
                 | Blocker::DormantPortal
                 | Blocker::VaultSidePassage
-                | Blocker::ArchmageTrigger
                 | Blocker::SorcererTrigger
-                | Blocker::Archmage
                 | Blocker::Princess,
             ) => false,
             Self::Wall

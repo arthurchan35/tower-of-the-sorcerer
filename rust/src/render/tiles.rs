@@ -103,14 +103,12 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     // In particular an unrevealed letter looks exactly like empty ground.
     if matches!(
         tile,
-        Tile::KnightVaultTrigger
+        Tile::Story(StoryBeat::ArchmageWarning)
+            | Tile::KnightVaultTrigger
             | Tile::ShieldPlate
             | Tile::LetterWall(LetterWall::Hidden)
             | Tile::Blocker(
-                Blocker::DormantPortal
-                    | Blocker::ArchmageTrigger
-                    | Blocker::SorcererTrigger
-                    | Blocker::DragonBody
+                Blocker::DormantPortal | Blocker::SorcererTrigger | Blocker::DragonBody
             )
     ) {
         return;
@@ -199,6 +197,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     if let Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) = tile {
         match id {
             12 => sprite.color = Color::srgb(0.70, 0.85, 0.59),
+            17 => sprite.color = Color::srgb(0.97, 0.47, 0.86),
             18 => sprite.color = Color::srgb(0.65, 0.89, 1.0),
             19 => sprite.color = Color::srgb(1.0, 0.78, 0.59),
             21 => sprite.color = Color::srgb(0.70, 0.78, 0.95),
@@ -359,7 +358,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             8 => "skeleton_captain",
             9 => "great_slime",
             10 => "great_bat",
-            11 => "high_mage",
+            11 | 17 => "high_mage",
             12 | 13 => "orc_warrior",
             15 => "giant_octopus",
             23 => "magic_dragon",
@@ -404,17 +403,14 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::srgb(0.85, 0.25, 0.25)
         }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
-        Tile::KnightVaultTrigger
+        Tile::Story(StoryBeat::ArchmageWarning)
+        | Tile::KnightVaultTrigger
         | Tile::ShieldPlate
         | Tile::LetterWall(LetterWall::Hidden)
-        | Tile::Blocker(
-            Blocker::DormantPortal
-            | Blocker::ArchmageTrigger
-            | Blocker::SorcererTrigger
-            | Blocker::DragonBody,
-        ) => Color::NONE,
+        | Tile::Blocker(Blocker::DormantPortal | Blocker::SorcererTrigger | Blocker::DragonBody) => {
+            Color::NONE
+        }
         Tile::Blocker(Blocker::Figure(_)) => Color::srgb(0.75, 0.53, 0.77),
-        Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),

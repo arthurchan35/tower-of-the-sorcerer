@@ -321,6 +321,7 @@ mod red_entry;
 mod upper_magic_door;
 mod west_bat_supplies;
 
+mod archmage_chamber;
 mod dragon_chamber;
 mod freeze_charm;
 mod healing_merchant;

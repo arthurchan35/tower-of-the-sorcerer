@@ -167,6 +167,13 @@ impl Court {
     }
 }
 
+pub(super) fn red_claimed(tower: &Tower) -> bool {
+    tower.demon.phase == Phase::Complete
+        && PRIZES
+            .iter()
+            .any(|(s, item)| *item == ItemKind::RedKey && tower.floor(49).get(s.at).is_none())
+}
+
 pub(super) fn owns(s: Location) -> bool {
     s == TRIGGER || s == BOSS || RING.contains(&s) || PRIZES.iter().any(|(p, _)| *p == s)
 }

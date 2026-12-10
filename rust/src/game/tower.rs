@@ -56,6 +56,7 @@ pub struct Tower {
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
+    pub(super) archmage: Option<super::archmage::Receipt>,
     pub(super) demon: super::demon::Court,
     pub(super) vampire: vampire::Phase,
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
@@ -162,6 +163,7 @@ impl Tower {
             guard_gates,
             captain,
             red_key_purchase: None,
+            archmage: None,
             bomb_use: None,
             prison_blessing: None,
             demon: super::demon::Court::new(
@@ -230,6 +232,12 @@ impl Tower {
         {
             return (None, None);
         }
+        if site == super::archmage::BOSS && enemy_id == super::archmage::ID {
+            return (
+                super::archmage::defeat(self).then_some(GateOpening::Archmage),
+                None,
+            );
+        }
         if site == dragon::CENTER && enemy_id == dragon::ID {
             dragon::defeat(self);
             return (Some(GateOpening::Dragon), None);
@@ -293,6 +301,10 @@ impl Tower {
         // ordinary F39 corridor scenery keeps the usual developer behavior.
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
+        // F25 has a single authentic entry. Its surrounding masonry is never a shortcut.
+        if site.floor == 25 {
+            return true;
+        }
         // Enter the lava chamber only through its paid door and genuinely cleared lava.
         if site.floor == super::freeze::FLOOR && site.at.row >= 1 {
             return true;
@@ -397,6 +409,8 @@ fn read_floor(
             ensure!(
                 (m.kind, m.id) == (ResourceKind::Actor, 1)
                     || (id != 23 && (m.kind, m.id) == (ResourceKind::Environment, 6))
+                    || ((Location { floor: id, at }) == super::archmage::BOSS
+                        && (m.kind, m.id) == (ResourceKind::Enemy, super::archmage::ID))
                     || (id == 30
                         && m.kind == ResourceKind::Enemy
                         && at.row == 6
