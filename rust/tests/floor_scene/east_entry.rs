@@ -317,8 +317,8 @@ fn both_blue_sprites_clear_on_separate_inputs_and_the_central_ward_still_hits() 
 }
 
 #[test]
-fn the_f49_guard_seal_redraws_only_with_the_second_high_and_not_with_a_knight() {
-    use KeyCode::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
+fn each_f49_guard_seal_redraws_only_on_its_own_second_victory() {
+    use KeyCode::{ArrowLeft as L, ArrowRight as R, ArrowUp as U};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(49));
@@ -402,10 +402,25 @@ fn the_f49_guard_seal_redraws_only_with_the_second_high_and_not_with_a_knight() 
     for k in [L, L] {
         press(&mut app, k);
     }
-    drawn.remove(&[4, 3].into()).unwrap();
+    for xy in [[4, 3], [5, 4]] {
+        drawn.remove(&xy.into()).unwrap();
+    }
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("A guard seal opens.")
+    );
     assert_eq!(tile_entities(app.world_mut()), drawn);
-    for k in [R, U, D] {
+    let s = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((s.health, s.gold, s.red_keys), (1222, 420, 0));
+    for k in [R, U, U] {
         press(&mut app, k);
     }
-    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 2].into()));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 4].into()));
+    assert_eq!(
+        app.world().resource::<StatusMessage>().0,
+        "Nothing happens here yet."
+    );
+    assert_eq!(tile_entities(app.world_mut()), drawn);
 }

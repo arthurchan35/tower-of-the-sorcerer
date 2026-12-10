@@ -22,6 +22,11 @@ pub(super) const F49_LOWER: Location = Location {
     at: TilePos { col: 5, row: 2 },
 };
 
+pub(super) const F49_UPPER: Location = Location {
+    floor: super::wizard::RED_ENTRY,
+    at: TilePos { col: 5, row: 4 },
+};
+
 #[derive(Deserialize)]
 pub(super) struct GuardGates {
     red_key: GuardGate,
@@ -34,6 +39,7 @@ pub(super) struct GuardGates {
     veteran_gate: GuardGate,
     knight_shield: GuardGate,
     pub(super) f49_lower: GuardGate,
+    pub(super) f49_upper: GuardGate,
 }
 
 impl GuardGates {
@@ -46,6 +52,7 @@ impl GuardGates {
             &mut self.veteran_gate,
             &mut self.knight_shield,
             &mut self.f49_lower,
+            &mut self.f49_upper,
         ]
         .into_iter()
         .chain(&mut self.silver_sword)
@@ -63,6 +70,7 @@ impl GuardGates {
             &self.veteran_gate,
             &self.knight_shield,
             &self.f49_lower,
+            &self.f49_upper,
         ]
         .into_iter()
         .chain(&self.silver_sword)
@@ -88,6 +96,7 @@ impl GuardGates {
             (&self.veteran_gate, VETERAN_SEAL, 21),
             (&self.knight_shield, super::shield_trap::SOUTH, 21),
             (&self.f49_lower, F49_LOWER, 27),
+            (&self.f49_upper, F49_UPPER, 30),
         ] {
             ensure!(
                 gate.door == seal

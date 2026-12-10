@@ -73,7 +73,8 @@ const HOLY_WATER: &str = "tower-f01-f49-v6";
 const YELLOW_TRADE: &str = "tower-f01-f49-v7";
 const HEALING_TRADE: &str = "tower-f01-f49-v8";
 const JADE_SHIELD: &str = "tower-f01-f49-v9";
-pub(super) const CONTENT: &str = "tower-f01-f49-v10";
+const BOTTOM_CACHE: &str = "tower-f01-f49-v10";
+pub(super) const CONTENT: &str = "tower-f01-f49-v11";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -324,7 +325,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let bottom_cache = self.content == CONTENT;
+        let upper_gate = self.content == CONTENT;
+        let bottom_cache = upper_gate || self.content == BOTTOM_CACHE;
         let jade_shield_era = bottom_cache || self.content == JADE_SHIELD;
         let healing_trade = jade_shield_era || self.content == HEALING_TRADE;
         let yellow_trade = healing_trade || self.content == YELLOW_TRADE;
@@ -409,6 +411,10 @@ impl Checkpoint {
                         .any(|d| pickaxe_cache::jade_contains(d.site))
                     || self.stats.weapon == Some(Weapon::JadeSword)),
             "the Jade chamber was sealed in this revision"
+        );
+        ensure!(
+            upper_gate || !claims(|s| s == crate::game::guard_gate::F49_UPPER),
+            "F49 upper seal was closed in this revision"
         );
         let old_red_entry = self.content == RED_ENTRY;
         let behind_seal = |s: Location| s.floor == crate::game::wizard::RED_ENTRY && s.at.row >= 2;
@@ -741,11 +747,13 @@ impl Checkpoint {
                 "closed red-cache entrance"
             );
         }
-        let f49_seal = staged.guard_gates.f49_lower.door();
+        let f49_lower = staged.guard_gates.f49_lower.door();
+        let f49_upper = staged.guard_gates.f49_upper.door();
         for gate in staged.guard_gates.iter_mut() {
             if (!pre_shield || gate.door() != shield_door)
                 && (supports_market || gate.door() != red_cache)
-                && (!old_red_entry || gate.door() != f49_seal)
+                && (!old_red_entry || gate.door() != f49_lower)
+                && (upper_gate || gate.door() != f49_upper)
             {
                 gate.restore(&mut staged.floors, &empty);
             }
@@ -1366,6 +1374,14 @@ impl Checkpoint {
             staged
                 .guard_gates
                 .f49_lower
+                .restore(&mut staged.floors, &empty);
+        }
+        if !upper_gate {
+            // Earlier boards kept this door shut. Only after validating that board
+            // may the actual Knight defeats prune its roster or open the door.
+            staged
+                .guard_gates
+                .f49_upper
                 .restore(&mut staged.floors, &empty);
         }
         if !supports_market {

@@ -7,7 +7,7 @@ use super::*;
 use crate::game::{CombatOutcome, guard_gate::F49_LOWER};
 use serde_json::{Value, json};
 
-fn drop_delta(v: &mut Value, site: Location) {
+pub(super) fn drop_delta(v: &mut Value, site: Location) {
     v["cells"]
         .as_array_mut()
         .unwrap()
@@ -191,81 +191,31 @@ fn a_save_cannot_open_either_gate_early_or_move_a_knight_or_hero_through_it() {
 }
 
 #[test]
-fn both_knights_have_their_own_ordinary_payout_and_never_open_the_upper_seal() {
-    for (first, second) in [(Left, Right), (Right, Left)] {
-        let mut r = strong_stair();
-        r.follow("D R3 U D R2 U L U2");
-        assert_eq!(r.hero, loc(49, 5, 3));
-        // Threshold fixture, not an alternative campaign: at A255/D251 each
-        // Knight takes three counters (537 HP), then F48 still needs 401.
-        let coin = r.stats.gold;
-        r.stats.attack = 255;
-        r.stats.health = 937;
-        let refused = save(&r);
-        assert!(matches!(
-            r.step(first),
-            ActionResult::WizardRefused { hp_needed: 1 }
-        ));
-        assert_eq!(save(&r), refused);
-        r.stats.health = 401 + 2 * 537;
-        for (step, back, count) in [(first, second, 1), (second, first, 2)] {
-            assert!(matches!(
-                r.step(step),
-                ActionResult::Fought {
-                    outcome: CombatOutcome::PlayerWins {
-                        hp_lost: 537,
-                        gold_gained: 120
-                    },
-                    opened_gate: None,
-                    dialogue: None,
-                    ..
-                }
-            ));
-            let at = r.hero;
-            assert_eq!(
-                (r.stats.health, r.stats.gold),
-                (401 + (2 - count) * 537, coin + 120 * count)
-            );
-            restore(&mut r);
-            let mut stranded = save(&r);
-            stranded["stats"]["health"] = json!(400);
-            assert!(load(stranded).is_err(), "inside {at:?}");
-            r.step(back);
-            assert_eq!(r.hero, loc(49, 5, 3));
-        }
-        assert!(matches!(
-            r.step(Up),
-            ActionResult::BlockedBy {
-                blocker: Blocker::MagicDoor
-            }
-        ));
-        r.follow("D3 L5");
-        assert_eq!((r.hero, r.stats.health), (loc(48, 0, 1), 401));
-    }
-}
-
-#[test]
-fn the_lower_descriptor_cannot_be_reassigned_to_the_other_valid_magic_gate_or_pair() {
+fn neither_f49_descriptor_can_be_reassigned_to_the_other_door_or_guards() {
     let r = Run::new();
     let base: Value =
         serde_json::from_str(include_str!("../../../../assets/data/guard_gates.json")).unwrap();
-    for i in 0..5 {
-        let mut bad = base.clone();
-        let g = &mut bad["f49_lower"];
-        match i {
-            0 => g["door"]["at"] = json!([5, 4]),
-            1 => g["guards"] = json!([{"at":[4,3],"enemy_id":30},{"at":[6,3],"enemy_id":30}]),
-            2 => {
-                g["guards"].as_array_mut().unwrap().pop();
+    for (this, other) in [("f49_lower", "f49_upper"), ("f49_upper", "f49_lower")] {
+        for i in 0..6 {
+            let mut bad = base.clone();
+            let g = &mut bad[this];
+            match i {
+                0 => g["door"] = base[other]["door"].clone(),
+                1 => g["guards"] = base[other]["guards"].clone(),
+                2 => {
+                    g["guards"].as_array_mut().unwrap().pop();
+                }
+                3 => g["guards"][1] = g["guards"][0].clone(),
+                4 => g["effect"] = json!("reveal_red_key"),
+                _ => g["guards"][0]["enemy_id"] = json!(28),
             }
-            3 => g["guards"][1] = g["guards"][0].clone(),
-            _ => g["effect"] = json!("reveal_red_key"),
+            assert!(
+                serde_json::from_value::<GuardGates>(bad)
+                    .unwrap()
+                    .validate(&r.tower.floors)
+                    .is_err(),
+                "{this} mutation {i}"
+            );
         }
-        assert!(
-            serde_json::from_value::<GuardGates>(bad)
-                .unwrap()
-                .validate(&r.tower.floors)
-                .is_err()
-        );
     }
 }

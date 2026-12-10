@@ -268,8 +268,8 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         });
     }
     if floor == RED_ENTRY {
-        // Only the lower Env4 is registered in guard_gates.json. The upper
-        // seal and the scripted center stay inert even after both Knights fall.
+        // Both static Env4 doors use their guard rosters. The later scripted
+        // center is a separate, still-inactive encounter.
         return Some(match (kind, id) {
             (Environment, 4) => Blocker::MagicDoor,
             (Environment, 35) => Blocker::SorcererTrigger,
