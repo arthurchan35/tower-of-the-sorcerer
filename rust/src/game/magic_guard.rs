@@ -30,8 +30,8 @@ pub(super) fn on_arrival(tower: &Tower, at: Location, stats: &mut PlayerStats) -
     Some(before - stats.health)
 }
 
-/// Sealed side wings cannot be entered by phasing around their blue doors
-/// or through the back of a defeated guard's alcove.
+/// West-side payments, east-side seals and the backs of the guard alcoves
+/// cannot be bypassed with no-clip.
 pub(super) fn blocks_phasing(at: Location) -> bool {
     at.floor == FLOOR && at.at.col != MIDPOINT.col
 }

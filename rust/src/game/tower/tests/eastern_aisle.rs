@@ -10,7 +10,7 @@ use crate::game::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn funded() -> Run {
+pub(super) fn funded() -> Run {
     static SLOT: OnceLock<Value> = OnceLock::new();
     let slot = SLOT.get_or_init(|| {
         let mut r = load(super::late_blue_merchant::previous()).unwrap();
