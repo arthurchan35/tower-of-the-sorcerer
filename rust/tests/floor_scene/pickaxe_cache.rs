@@ -6,8 +6,24 @@ use tower_of_the_sorcerer::{
     render::{TILE_PX, sprite_catalog::SpriteCatalog},
 };
 
-#[test]
-fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells() {
+fn step(app: &mut App, dir: Direction) {
+    app.world_mut().write_message(TurnIntent::Move(dir));
+    app.update();
+}
+
+fn press(app: &mut App, codes: &[KeyCode]) {
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.reset_all();
+    for &k in codes {
+        keys.press(k);
+    }
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+}
+
+fn armed_at(approach: TilePos) -> (App, Entity, Entity) {
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
@@ -23,22 +39,60 @@ fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells()
         },
     ));
     app.update();
-    fn step(app: &mut App, dir: Direction) {
-        app.world_mut().write_message(TurnIntent::Move(dir));
-        app.update();
-    }
     step(&mut app, Direction::Up);
     step(&mut app, Direction::Up);
     assert_eq!(
         app.world().get::<Text>(gear).unwrap().as_str(),
         "Pickaxe [P]"
     );
-    let approach = TilePos::new(0, 6);
-    let wall = TilePos::new(1, 6);
-    let bomb = TilePos::new(4, 6);
     app.insert_resource(CurrentFloor(37));
     app.world_mut().entity_mut(hero).insert(approach);
     app.update();
+    (app, hero, gear)
+}
+
+#[test]
+fn pressing_p_at_the_north_entrance_redraws_only_that_wall_then_collects_a_real_red_key() {
+    let approach = TilePos::new(6, 10);
+    let wall = TilePos::new(6, 9);
+    let (mut app, hero, gear) = armed_at(approach);
+    let mut expected = tile_entities(app.world_mut());
+    expected.remove(&wall).unwrap();
+    let mut changes = app
+        .world()
+        .resource::<Messages<TileChanged>>()
+        .get_cursor_current();
+    press(&mut app, &[KeyCode::KeyP, KeyCode::ArrowDown]);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&approach));
+    assert_eq!(
+        changes
+            .read(app.world().resource::<Messages<TileChanged>>())
+            .map(|c| (c.0.floor, c.0.at))
+            .collect::<Vec<_>>(),
+        [(37, wall)]
+    );
+    assert_eq!(tile_entities(app.world_mut()), expected);
+    assert!(app.world().get::<Text>(gear).unwrap().is_empty());
+    for _ in 0..4 {
+        step(&mut app, Direction::Down);
+    }
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().red_keys, 1);
+    for y in 6..=8 {
+        expected.remove(&TilePos::new(6, y)).unwrap();
+    }
+    assert_eq!(
+        tile_entities(app.world_mut()),
+        expected,
+        "the original NW wall and Bomb still have their original sprites"
+    );
+}
+
+#[test]
+fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells() {
+    let approach = TilePos::new(0, 6);
+    let wall = TilePos::new(1, 6);
+    let bomb = TilePos::new(4, 6);
+    let (mut app, hero, gear) = armed_at(approach);
     let pre = tile_entities(app.world_mut());
     let art = app.world().get::<Sprite>(pre[&bomb]).unwrap();
     let expected = app
@@ -58,17 +112,6 @@ fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells()
         .world()
         .resource::<Messages<TileChanged>>()
         .get_cursor_current();
-    fn press(app: &mut App, codes: &[KeyCode]) {
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.reset_all();
-        for &k in codes {
-            keys.press(k);
-        }
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
-    }
 
     app.world_mut()
         .resource_mut::<NextState<AppState>>()

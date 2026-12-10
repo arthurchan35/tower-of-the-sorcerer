@@ -237,7 +237,7 @@ fn shortcut_thresholds_follow_actual_casters_guard_and_potion_occupancy() {
 }
 
 #[test]
-fn only_v5_records_the_paid_shortcut_and_neither_gate_is_a_new_flood_fill_origin() {
+fn v5_and_later_record_the_paid_shortcut_and_neither_gate_is_a_new_flood_fill_origin() {
     let mut r = funded();
     let base = save(&r);
     for x in [4, 5, 9, 10] {
@@ -257,7 +257,13 @@ fn only_v5_records_the_paid_shortcut_and_neither_gate_is_a_new_flood_fill_origin
     }
     r.follow("D");
     let paid = save(&r);
-    assert!(load(paid.clone()).is_ok());
+    let mut previous = paid.clone();
+    previous["content"] = json!("tower-f01-f48-v5");
+    assert_eq!(
+        save(&load(previous).unwrap()),
+        paid,
+        "keep the v5 shortcut and northwest Bomb history"
+    );
     let mut extra = paid.clone();
     extra["stats"]["blue_keys"] = json!(1);
     assert!(load(extra).is_err(), "the second debit cannot be refunded");

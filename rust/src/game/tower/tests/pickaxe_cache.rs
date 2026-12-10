@@ -4,13 +4,16 @@ use super::upper_corridors::{append, load, save};
 use super::*;
 use crate::game::{
     octopus::{CENTER, SEAL},
-    pickaxe_cache::{self, APPROACH, BOMB, BREACH},
+    pickaxe_cache::{self, BOMB, NORTHEAST, NORTHWEST},
 };
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
+const APPROACH: Location = NORTHWEST.approach;
+const BREACH: Location = NORTHWEST.wall;
+
 fn use_tool(r: &mut Run) -> bool {
-    pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero)
+    pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero).is_some()
 }
 
 fn held() -> Run {
@@ -40,7 +43,7 @@ fn held() -> Run {
 }
 
 #[test]
-fn only_the_west_approach_can_spend_the_pickaxe_and_only_eight_prizes_are_accessible() {
+fn west_breach_changes_one_wall_and_yields_only_the_eight_northwest_prizes() {
     let mut r = held();
     r.follow("D");
     let wrong_wall = save(&r);
@@ -234,4 +237,195 @@ fn a_real_breach_does_not_grant_noclip_through_the_internal_dividers() {
         assert!(matches!(r.step_with(dir, tools), ActionResult::Bumped));
     }
     assert_eq!(save(&r), before);
+}
+
+fn north_entrance() -> Run {
+    let mut r = held();
+    let before = r.stats;
+    r.follow("U3 R U R5");
+    assert_eq!((r.hero, r.stats), (NORTHEAST.approach, before));
+    r
+}
+
+#[test]
+fn spending_the_tool_to_the_south_opens_the_red_key_room_instead_of_the_bomb_room() {
+    let mut r = north_entrance();
+    let mut old = save(&r);
+    old["content"] = json!("tower-f01-f48-v5");
+    r = load(old.clone()).unwrap();
+    let mut expected = old;
+    expected["content"] = json!(checkpoint::CONTENT);
+    assert_eq!(save(&r), expected);
+
+    assert!(matches!(r.step(Down), ActionResult::Bumped));
+    assert_eq!(save(&r), expected);
+    assert_eq!(
+        pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero),
+        Some(NORTHEAST.wall)
+    );
+    expected["stats"]
+        .as_object_mut()
+        .unwrap()
+        .remove("has_pickaxe");
+    append(&mut expected, NORTHEAST.wall, "empty");
+    assert_eq!(
+        save(&r),
+        expected,
+        "same hero, only the spent tool and the selected opening change"
+    );
+    r = load(expected.clone()).unwrap();
+    let before = r.stats;
+    r.follow("D4");
+    assert_eq!(
+        (r.hero, r.stats),
+        (
+            loc(37, 6, 6),
+            PlayerStats {
+                health: before.health + 400,
+                red_keys: before.red_keys + 1,
+                ..before
+            }
+        )
+    );
+    r = load(save(&r)).unwrap();
+    r.follow("R2 U");
+    assert!(
+        matches!(r.step(Up), ActionResult::Bumped),
+        "(8,8) stays masonry"
+    );
+    r.follow("L U");
+    let after = PlayerStats {
+        health: before.health + 1000,
+        red_keys: before.red_keys + 1,
+        yellow_keys: before.yellow_keys + 2,
+        ..before
+    };
+    for (x, y) in [
+        (6, 8),
+        (6, 7),
+        (7, 8),
+        (7, 7),
+        (8, 7),
+        (6, 6),
+        (7, 6),
+        (8, 6),
+    ] {
+        append(&mut expected, loc(37, x, y), "empty");
+    }
+    expected["hero"] = json!(loc(37, 7, 8));
+    expected["stats"] = json!(after);
+    assert_eq!(
+        save(&r),
+        expected,
+        "exactly the eight authored pickups, no Bomb or other breach"
+    );
+    r = load(expected).unwrap();
+    r.follow("L U2 L6");
+    assert_eq!((r.hero, r.stats), (loc(38, 1, 10), after));
+    r.follow("L R5 D4");
+    assert_eq!((r.hero, r.stats), (loc(37, 6, 6), after));
+    r.follow("U4 L5 D L D3");
+    assert_eq!(r.hero, APPROACH);
+    let before = save(&r);
+    assert!(!use_tool(&mut r));
+    assert!(matches!(r.step(Right), ActionResult::Bumped));
+    assert_eq!(save(&r), before);
+}
+
+#[test]
+fn northeast_history_requires_its_own_reachable_breach_and_cannot_backdate_a_red_key() {
+    let mut r = north_entrance();
+    let closed = save(&r);
+    assert!(use_tool(&mut r));
+    let open = save(&r);
+    let red = loc(37, 6, 6);
+    let pot = loc(37, 6, 8);
+
+    for content in ["tower-f01-f47-v3", "tower-f01-f48-v4", "tower-f01-f48-v5"] {
+        for (site, hero) in [
+            (NORTHEAST.wall, false),
+            (pot, false),
+            (red, false),
+            (pot, true),
+        ] {
+            let mut bad = closed.clone();
+            bad["content"] = json!(content);
+            if hero {
+                bad["hero"] = json!(site);
+            } else {
+                append(&mut bad, site, "empty");
+            }
+            assert_eq!(
+                load(bad).err().unwrap().to_string(),
+                "F37 northeast cache was sealed in this revision"
+            );
+        }
+    }
+    let mut bad = open.clone();
+    append(&mut bad, BREACH, "empty");
+    assert!(load(bad).is_err(), "cannot spend the tool twice");
+    for spent in [false, true] {
+        let mut bad = open.clone();
+        append(&mut bad, BOMB, "empty");
+        if spent {
+            bad["bomb_use"] = json!("f47_east_high");
+        } else {
+            bad["stats"]["has_bomb"] = json!(true);
+        }
+        assert!(
+            load(bad).is_err(),
+            "NE cannot supply a carried or spent Bomb"
+        );
+    }
+    // Keep the wallet balanced in each forged slot: the actual path still matters.
+    for (base, site, extra_red) in [
+        (&closed, pot, 0),
+        (&open, red, 1),
+        (&open, loc(37, 2, 7), 0),
+    ] {
+        let mut bad = base.clone();
+        append(&mut bad, site, "empty");
+        bad["stats"]["red_keys"] = json!(r.stats.red_keys + extra_red);
+        assert!(load(bad).is_err(), "unreachable prize at {site:?}");
+    }
+
+    r.follow("D4");
+    let with_red = save(&r);
+    for earlier in [loc(8, 9, 9), loc(14, 0, 8)] {
+        let mut bad = with_red.clone();
+        omit(&mut bad, earlier);
+        if earlier.floor == 14 {
+            append(&mut bad, earlier, "red_key"); // Revealed but unclaimed.
+        }
+        bad["stats"]["red_keys"] = json!(r.stats.red_keys - 1);
+        assert_eq!(
+            load(bad).err().unwrap().to_string(),
+            "unfunded red key or earlier chapter"
+        );
+    }
+}
+
+#[cfg(feature = "dev-tools")]
+#[test]
+fn phasing_cannot_substitute_the_unchosen_northeast_entrance_or_its_prize() {
+    let tools = TurnRules {
+        no_clip: true,
+        invulnerable: true,
+    };
+    let mut r = held();
+    assert!(use_tool(&mut r)); // Chose NW; the developer cannot also visit NE.
+    r.follow("U3 R U R5");
+    assert_eq!(r.hero, NORTHEAST.approach);
+    let before = save(&r);
+    assert!(!use_tool(&mut r));
+    assert!(matches!(r.step_with(Down, tools), ActionResult::Bumped));
+    assert_eq!(save(&r), before);
+    r.hero = loc(37, 6, 7); // Isolate the item guard even if already put inside.
+    let stats = r.stats;
+    assert!(matches!(r.step_with(Down, tools), ActionResult::Bumped));
+    assert_eq!(r.stats, stats);
+    assert_eq!(
+        r.tower.floor(37).get([6, 6].into()),
+        Some(&Tile::Item(ItemKind::RedKey))
+    );
 }

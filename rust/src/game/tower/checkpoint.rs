@@ -60,7 +60,8 @@ const EAST_ENTRY: &str = "tower-f01-f48-v1";
 const CENTRAL_GUARDS: &str = "tower-f01-f48-v2";
 const WEST_POCKET: &str = "tower-f01-f48-v3";
 const STAIR_APPROACH: &str = "tower-f01-f48-v4";
-pub(super) const CONTENT: &str = "tower-f01-f48-v5";
+const NORTH_SHORTCUT: &str = "tower-f01-f48-v5";
+pub(super) const CONTENT: &str = "tower-f01-f48-v6";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -176,7 +177,7 @@ fn net_yellow_on_board(tower: &Tower) -> i64 {
 
 /// A key acquired later can balance today's wallet without having been
 /// available to buy an earlier door. The F12 sale has two possible dates;
-/// the F34 cache is always later than F20 and neither can ever fund F10.
+/// the F34 and F37 caches can fund neither the F10 nor the F20 door.
 fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result<()> {
     let mut through_captain = 0_i64;
     let mut through_vampire =
@@ -294,9 +295,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS | EAST_ENTRY => {
-                crate::game::wizard::EAST_ENTRY
-            }
+            CONTENT | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
+            | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
                 crate::game::wizard::SOUTH_PASSAGE
             }
@@ -333,7 +333,7 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
+                CONTENT | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
             ) || !(center(self.hero) || self.cells.iter().any(|d| center(d.site))),
             "F48 central guards were sealed in this revision"
         );
@@ -343,7 +343,7 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | STAIR_APPROACH | WEST_POCKET
+                CONTENT | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET
             ) || !(west(self.hero) || self.cells.iter().any(|d| west(d.site))),
             "F48 west pocket was sealed in this revision"
         );
@@ -351,16 +351,24 @@ impl Checkpoint {
             s.floor == crate::game::wizard::EAST_ENTRY && crate::game::wizard::stair_approach(s.at)
         };
         ensure!(
-            matches!(self.content.as_str(), CONTENT | STAIR_APPROACH)
-                || !(stair_approach(self.hero)
-                    || self.cells.iter().any(|d| stair_approach(d.site))),
+            matches!(
+                self.content.as_str(),
+                CONTENT | NORTH_SHORTCUT | STAIR_APPROACH
+            ) || !(stair_approach(self.hero) || self.cells.iter().any(|d| stair_approach(d.site))),
             "F48 stair approach was sealed in this revision"
         );
         let shortcut = crate::game::wizard::NORTH_SHORTCUT;
         ensure!(
-            self.content == CONTENT
+            matches!(self.content.as_str(), CONTENT | NORTH_SHORTCUT)
                 || (self.hero != shortcut && self.cells.iter().all(|d| d.site != shortcut)),
             "F48 northwest blue door was sealed in this revision"
+        );
+        let northeast = pickaxe_cache::NORTHEAST;
+        ensure!(
+            self.content == CONTENT
+                || !(northeast.contains(self.hero)
+                    || self.cells.iter().any(|d| northeast.contains(d.site))),
+            "F37 northeast cache was sealed in this revision"
         );
         // This pocket is on F41 but postdates the first F46 release. A
         // floor cap alone cannot authenticate mutations inside its old seal.
@@ -382,6 +390,7 @@ impl Checkpoint {
             matches!(
                 self.content.as_str(),
                 CONTENT
+                    | NORTH_SHORTCUT
                     | STAIR_APPROACH
                     | WEST_POCKET
                     | CENTRAL_GUARDS
@@ -397,6 +406,7 @@ impl Checkpoint {
             matches!(
                 self.content.as_str(),
                 CONTENT
+                    | NORTH_SHORTCUT
                     | STAIR_APPROACH
                     | WEST_POCKET
                     | CENTRAL_GUARDS
@@ -414,7 +424,13 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS | EAST_ENTRY | NORTHWEST
+                CONTENT
+                    | NORTH_SHORTCUT
+                    | STAIR_APPROACH
+                    | WEST_POCKET
+                    | CENTRAL_GUARDS
+                    | EAST_ENTRY
+                    | NORTHWEST
             ) || !(northwest(self.hero) || self.cells.iter().any(|d| northwest(d.site))),
             "F47 northwest passage was sealed in this revision"
         );
@@ -496,6 +512,7 @@ impl Checkpoint {
                 | CENTRAL_GUARDS
                 | WEST_POCKET
                 | STAIR_APPROACH
+                | NORTH_SHORTCUT
                 | CONTENT
         );
         let supports_pickaxe_cache = matches!(
@@ -508,23 +525,32 @@ impl Checkpoint {
                 | CENTRAL_GUARDS
                 | WEST_POCKET
                 | STAIR_APPROACH
+                | NORTH_SHORTCUT
                 | CONTENT
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
-        let breached = changes.get(&pickaxe_cache::BREACH) == Some(&Cell::Empty);
+        let mut breaches = pickaxe_cache::CACHES
+            .into_iter()
+            .map(|cache| cache.wall)
+            .filter(|s| changes.get(s) == Some(&Cell::Empty));
+        let breach = breaches.next();
+        ensure!(
+            breaches.next().is_none(),
+            "one Pickaxe cannot open two caches"
+        );
         let bomb_taken = changes.get(&pickaxe_cache::BOMB) == Some(&Cell::Empty);
         ensure!(
             (supports_octopus || !octopus_won)
                 && changes.get(&octopus::SEAL) == octopus_won.then_some(&Cell::Empty)
-                && self.stats.has_pickaxe == (pickaxe_taken && !breached),
+                && self.stats.has_pickaxe == (pickaxe_taken && breach.is_none()),
             "Octopus, seal and carried Pickaxe do not agree"
         );
         ensure!(
-            (!breached || (supports_pickaxe_cache && pickaxe_taken))
+            (breach.is_none() || (supports_pickaxe_cache && pickaxe_taken))
                 && self.stats.has_bomb == (bomb_taken && self.bomb_use.is_none())
                 && (self.bomb_use.is_none() || bomb_taken)
-                && (!bomb_taken || breached),
+                && (!bomb_taken || breach == Some(pickaxe_cache::NORTHWEST.wall)),
             "Pickaxe breach, Bomb and inventory do not agree"
         );
         // A displaced wizard always leaves its authored anchor empty. A
@@ -552,11 +578,10 @@ impl Checkpoint {
             staged.clear(high::ANCHOR);
         }
         staged.bomb_use = self.bomb_use;
-        if breached {
-            // Project only the one ordinary wall that this revision can remove.
-            // The shared reachability pass must still prove the trip to it and
-            // each cleared pickup; the other three chambers stay sealed.
-            staged.clear(pickaxe_cache::BREACH);
+        if let Some(wall) = breach {
+            // Never seed a treasury: the ordinary reachability check must prove
+            // the trip to this exact opening and every claimed prize behind it.
+            staged.clear(wall);
         }
         if octopus_won {
             let enemy = octopus::contact(&baseline, octopus::CENTER).context("missing Octopus")?;

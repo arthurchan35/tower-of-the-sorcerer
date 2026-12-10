@@ -213,7 +213,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (37, 0, 8) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (37, 0, 5) => (ResourceKind::Item, 5, Tile::Item(ItemKind::Potion(200))),
         (37, 10, 10) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
-        (37, _, _) if at == pickaxe_cache::BREACH.at => (Environment, 6, Tile::Wall),
+        (37, _, _) if pickaxe_cache::CACHES.iter().any(|c| at == c.wall.at) => {
+            (Environment, 6, Tile::Wall)
+        }
         (37, _, _) if let Some((id, item)) = pickaxe_cache::prize(at) => {
             (ResourceKind::Item, id, Tile::Item(item))
         }
