@@ -325,7 +325,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id, stats)?;
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if matches!(id, 2 | 22..=43) || super::wizard::on_floor(id) {
+        if matches!(id, 2 | 22..=43) || super::wizard::has_authored_board(id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -349,7 +349,7 @@ fn read_floor(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
         );
-        if super::wizard::on_floor(id) {
+        if super::wizard::has_authored_board(id) {
             ensure!(
                 super::wizard::placement(id, at) == Some((m.kind, m.id)),
                 "unexpected F{id} placement at {at:?}"
@@ -491,6 +491,7 @@ fn read_floor(
                         | (Enemy, 29, 1, 2)
                         | (Enemy, 28, 4, 10)
                         | (Enemy, 31, 8, 10)
+                        | (Enemy, 26, 8, 4)
                         | (Item, 31, 8, 7)
                 ),
                 "unexpected F43 placement at {at:?}"

@@ -93,7 +93,7 @@ pub(super) fn northwest(at: TilePos) -> bool {
     matches!((at.col, at.row), (1..=6, 10) | (1 | 3 | 5, 9) | (0, 3..=9))
 }
 
-pub(super) fn on_floor(id: i32) -> bool {
+pub(super) fn has_authored_board(id: i32) -> bool {
     matches!(
         id,
         super::magic_guard::FLOOR
@@ -103,6 +103,12 @@ pub(super) fn on_floor(id: i32) -> bool {
             | EAST_ENTRY
             | RED_ENTRY
     )
+}
+
+// F43 validates its own original placements in tower::foothold. Its Apprentice
+// uses the same arrival rule; every ward there has an unwarded step back east.
+fn has_spells(id: i32) -> bool {
+    id == 43 || has_authored_board(id)
 }
 
 // Original map rows, north first. Every placement, including the unimplemented
@@ -527,7 +533,7 @@ pub(super) fn arrival(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, i32> {
-    if !on_floor(to.floor) || stats.shield == Some(Shield::SacredShield) {
+    if !has_spells(to.floor) || stats.shield == Some(Shield::SacredShield) {
         return Ok(0);
     }
     let floor = tower.floor(to.floor);
@@ -547,7 +553,7 @@ pub(super) fn arrival(
 }
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
-    !on_floor(hero.floor)
+    !has_spells(hero.floor)
         || stats.shield == Some(Shield::SacredShield)
         || stats.health >= minimum_after(tower, hero, None)
 }

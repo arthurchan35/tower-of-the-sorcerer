@@ -74,7 +74,8 @@ const YELLOW_TRADE: &str = "tower-f01-f49-v7";
 const HEALING_TRADE: &str = "tower-f01-f49-v8";
 const JADE_SHIELD: &str = "tower-f01-f49-v9";
 const BOTTOM_CACHE: &str = "tower-f01-f49-v10";
-pub(super) const CONTENT: &str = "tower-f01-f49-v11";
+const UPPER_GATE: &str = "tower-f01-f49-v11";
+pub(super) const CONTENT: &str = "tower-f01-f49-v12";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -325,7 +326,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let upper_gate = self.content == CONTENT;
+        let east_rim = self.content == CONTENT;
+        let upper_gate = east_rim || self.content == UPPER_GATE;
         let bottom_cache = upper_gate || self.content == BOTTOM_CACHE;
         let jade_shield_era = bottom_cache || self.content == JADE_SHIELD;
         let healing_trade = jade_shield_era || self.content == HEALING_TRADE;
@@ -372,6 +374,12 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        let rim_claimed = claims(foothold::f43_east_rim);
+        let lower_rim_claimed = claims(foothold::f43_lower_rim);
+        ensure!(
+            east_rim || !rim_claimed,
+            "F43 east rim was sealed in this revision"
+        );
         let wearing_jade_shield = self.stats.shield == Some(Shield::JadeShield);
         ensure!(
             jade_shield_era || !(wearing_jade_shield || claims(foothold::f43_jade_approach)),
@@ -606,6 +614,13 @@ impl Checkpoint {
             )
         };
 
+        // Refund and potion are optional pickups, never substitutes for a
+        // paid gate. The existing rooted walk and both key ledgers check the rest.
+        ensure!(
+            (!rim_claimed || empty(foothold::F43_RIM_GATE))
+                && (!lower_rim_claimed || empty(foothold::F43_LOWER_GATE)),
+            "F43 east rim reached without its paid yellow gate"
+        );
         let took_jade_shield = changes.get(&foothold::JADE_SHIELD) == Some(&Cell::Empty);
         ensure!(
             !wearing_jade_shield || took_jade_shield,
@@ -1050,7 +1065,7 @@ impl Checkpoint {
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
                         || matches!(site.floor, 31..=43)
-                        || crate::game::wizard::on_floor(site.floor)
+                        || crate::game::wizard::has_authored_board(site.floor)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
