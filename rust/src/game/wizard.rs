@@ -13,6 +13,21 @@ pub(super) const ANTECHAMBER: i32 = 45;
 pub(super) const EAST_AISLE: i32 = 46;
 pub(super) const SOUTH_PASSAGE: i32 = 47;
 
+pub(super) const NW_YELLOW: Location = Location {
+    floor: SOUTH_PASSAGE,
+    at: TilePos { col: 6, row: 10 },
+};
+pub(super) const NW_BLUE: Location = Location {
+    floor: SOUTH_PASSAGE,
+    at: TilePos { col: 2, row: 10 },
+};
+
+/// Open ground and the two paid doors in F47's northwest passage. The
+/// unlinked stair, merchant, western High Wizard and side gate stay solid.
+pub(super) fn northwest(at: TilePos) -> bool {
+    matches!((at.col, at.row), (1..=6, 10) | (1 | 3 | 5, 9) | (0, 3..=9))
+}
+
 pub(super) fn on_floor(id: i32) -> bool {
     matches!(
         id,
@@ -150,10 +165,12 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     }
     if floor == SOUTH_PASSAGE {
         return Some(match (kind, id) {
-            (Environment, 1) if !matches!((at.col, at.row), (6, 0) | (10, 4) | (7, 7)) => {
+            (Environment, 1)
+                if !matches!((at.col, at.row), (6, 0) | (10, 4) | (7, 7)) && at != NW_YELLOW.at =>
+            {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
-            (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
+            (Environment, 2) if at != NW_BLUE.at => Blocker::SealedGate(DoorColor::Blue),
             (Enemy, 26) if matches!((at.col, at.row), (4, 0) | (8, 6)) => return None,
             (Enemy, high::ID) if at == high::ANCHOR.at => return None,
             (Enemy, 28) if at == [7, 2].into() => return None,
@@ -258,9 +275,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // The eastern key pocket has only one unassisted exit: back across
         // (8,5), unless its own Apprentice has been defeated.
         (SOUTH_PASSAGE, 7, 5 | 6) => cost(8, 5),
-        // From the upper yellow gate and the NE spur the only walk back
-        // also steps onto (7,6). Neither spell belongs to the retreating High.
-        (SOUTH_PASSAGE, 7..=10, 7..=10) => cost(7, 6) + cost(8, 5),
+        // Both northern corridors still exit through the same eastern
+        // Apprentice twice; a distant empty west tile is not a safe exit.
+        (SOUTH_PASSAGE, x, y) if (x >= 7 && y >= 7) || northwest(at) => cost(7, 6) + cost(8, 5),
         // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),

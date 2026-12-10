@@ -295,6 +295,7 @@ mod west_aisle;
 mod east_approach;
 mod eastern_aisle;
 mod high_wizard;
+mod northwest;
 mod south_passage;
 mod west_supplies;
 mod wizard_antechamber;

@@ -11,6 +11,7 @@ pub(super) enum CacheRoute {
     CarryBomb,
     LeaveBomb,
     Skip,
+    SpendSpareKeys,
 }
 use CacheRoute::*;
 
@@ -18,7 +19,9 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     static FUNDED: OnceLock<Value> = OnceLock::new();
     static NO_YELLOW: OnceLock<Value> = OnceLock::new();
     static NO_BOMB: OnceLock<Value> = OnceLock::new();
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW }.get_or_init(|| {
+    static TIGHT: OnceLock<Value> = OnceLock::new();
+    let tight = route == SpendSpareKeys;
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys, clear the F40
         // treasury and visit the F34, F32 and F31 reserves.
@@ -45,19 +48,32 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         if route != Skip {
             assert!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero));
             match route {
-                CarryBomb => r.follow("R4 U2 L D L D L2"),
+                CarryBomb | SpendSpareKeys => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
                 Skip => unreachable!(),
             }
         }
         r.follow("U3 R U L");
-        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), route == CarryBomb));
+        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), matches!(route, CarryBomb | SpendSpareKeys)));
+        if tight {
+            // Spend exactly one optional blue at F38 (3,5) and retrace the cleared route.
+            r.follow("R8 D R D9 L9 U3 R U2 R L D2 L D3 R9 U9 L U L8");
+            assert_eq!((r.hero, r.stats.blue_keys), (loc(38,1,10), 2));
+        }
         r.follow("R9 L D3 R D2 L D4 R L4 U10 D4 L2 D3 L D2 R U U4 R2 D4");
         super::captain_farewell::encounter(&mut r);
-        r.follow("R U5 L3 U4 L2 D9 R9 D8 D");
-        let (hp, yellow) = if route != Skip { (1884, 3) } else { (1484, 0) };
+        r.follow("R U5 L3 U4 L2 D9");
+        if tight {
+            // F45's optional central yellow and the first SW F47 yellow.
+            r.follow("R4 D U L4");
+        }
+        r.follow("R9 D8 D");
+        if tight {
+            r.follow("L3 R3");
+        }
+        let (hp, yellow) = if tight { (1884, 1) } else if route != Skip { (1884, 3) } else { (1484, 0) };
         assert_eq!((r.hero,r.stats.health,r.stats.attack,r.stats.defense,r.stats.gold,
-            r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,151,202,769,yellow,1));
+            r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,151,202,769,yellow,u32::from(!tight)));
         let mut old = save(&r);
         old["content"] = json!("tower-f01-f47-v3");
         old

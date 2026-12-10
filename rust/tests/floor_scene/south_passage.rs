@@ -151,3 +151,56 @@ fn east_guard_sprites_clear_once_and_a_refused_key_stays_on_screen() {
             .is_some()
     );
 }
+
+#[test]
+fn northwest_payments_remove_only_the_authored_gates_and_leave_the_stair_on_screen() {
+    use Direction::{Left, Up};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(47));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(7, 6),
+        PlayerStats {
+            health: 5000,
+            attack: 151,
+            defense: 202,
+            yellow_keys: 2,
+            blue_keys: 1,
+            ..default()
+        },
+    ));
+    app.update();
+    let step = |app: &mut App, dir| {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+    };
+    for _ in 0..4 {
+        step(&mut app, Up);
+    } // Reach the pin by winning normal melee.
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[7, 10].into()));
+    let mut tiles = tile_entities(app.world_mut());
+    for (x, removes) in [
+        (6, true),
+        (5, false),
+        (4, false),
+        (3, false),
+        (2, true),
+        (1, false),
+    ] {
+        step(&mut app, Left);
+        if removes {
+            tiles.remove(&[x, 10].into()).unwrap();
+        }
+        assert_eq!(tile_entities(app.world_mut()), tiles);
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&[x, 10].into()));
+    }
+    step(&mut app, Left); // No F48 board is linked.
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 47);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[1, 10].into()));
+    assert_eq!(tile_entities(app.world_mut()), tiles);
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(
+        (stats.health, stats.yellow_keys, stats.blue_keys, stats.gold),
+        (2998, 0, 0, 90)
+    );
+}

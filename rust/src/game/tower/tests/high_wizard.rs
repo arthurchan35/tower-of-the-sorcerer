@@ -73,12 +73,7 @@ fn earned_bomb_removes_only_the_pinned_high_without_reward_and_the_spur_pays_onc
     assert!(!bomb(&mut r));
     assert_eq!(save(&r), spent);
     r.follow("U"); // Only now can the hero stand at the pin.
-    assert!(matches!(
-        r.step(Left),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert_eq!(r.hero, high::PIN);
     r.follow("R3 D2");
     assert_eq!(
         (
@@ -371,8 +366,9 @@ fn development_moves_pay_for_the_gate_and_magic_and_cannot_bomb_a_different_enem
     assert!(!bomb(&mut r));
     assert!(matches!(
         r.step_with(Left, rules),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
+        ActionResult::OpenedDoor {
+            color: DoorColor::Yellow,
+            ..
         }
     ));
 }
