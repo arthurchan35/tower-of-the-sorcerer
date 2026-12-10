@@ -59,6 +59,8 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
 pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Tile)> {
     use ResourceKind::{Actor, Enemy, Environment};
     Some(match (floor, at.col, at.row) {
+        (12, 0, 10) => (Actor, 9, Tile::Story(StoryBeat::RedKeyOffer)),
+        (12, 1, 10) => (Environment, 12, Tile::SecretDoor),
         (19, 5, 4) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (19, 5, 7) => (Environment, 12, Tile::SecretDoor),
         (20, 5, 2) => (Environment, 3, Tile::Door(DoorColor::Red)),
@@ -185,6 +187,13 @@ pub(super) fn quake_guard(at: TilePos) -> Option<u32> {
 }
 
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
+    if id == 12 {
+        ensure!(
+            floor.get(RED_KEY_MERCHANT.at) == Some(&Tile::Story(StoryBeat::RedKeyOffer))
+                && floor.get([1, 10].into()) == Some(&Tile::SecretDoor),
+            "missing red-key merchant or loose wall"
+        );
+    }
     if id == 19 {
         for at in [[4, 5], [6, 5]] {
             ensure!(
@@ -368,7 +377,7 @@ pub(super) fn reachable(
             floor: 38,
             at: [1, 10].into(),
         };
-        let outside = walkable(tower, landing, 38, false, Some(shield_trap::SOUTH));
+        let outside = walkable(tower, landing, 19..=38, false, Some(shield_trap::SOUTH));
         ensure!(
             outside.contains(&Location {
                 floor: 38,
@@ -402,13 +411,29 @@ fn reachable_from(
     max_floor: i32,
     historical: bool,
 ) -> HashSet<Location> {
-    walkable(tower, enter, max_floor, historical, None)
+    walkable(tower, enter, 19..=max_floor, historical, None)
+}
+
+/// Both stair approaches share the south corridor. A real payment requires
+/// a continuous cleared route to the merchant's only neighbor; the shop
+/// cannot itself be used as a seed after the merchant leaves.
+pub(super) fn red_merchant_reachable(tower: &Tower) -> bool {
+    let from = Location {
+        floor: 11,
+        at: [10, 0].into(),
+    };
+    tower.landing(from).is_some_and(|enter| {
+        walkable(tower, enter, 12..=12, false, Some(RED_KEY_MERCHANT)).contains(&Location {
+            at: [1, 10].into(),
+            ..RED_KEY_MERCHANT
+        })
+    })
 }
 
 fn walkable(
     tower: &Tower,
     enter: Location,
-    max_floor: i32,
+    floors: std::ops::RangeInclusive<i32>,
     historical: bool,
     blocked: Option<Location>,
 ) -> HashSet<Location> {
@@ -432,7 +457,7 @@ fn walkable(
                     next
                 }
                 Some(Tile::Stairs(_)) => match tower.landing(next) {
-                    Some(to) if (19..=max_floor).contains(&to.floor) => to,
+                    Some(to) if floors.contains(&to.floor) => to,
                     _ => continue,
                 },
                 _ => continue,

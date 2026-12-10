@@ -39,7 +39,8 @@ const MOVEMENT_ROUTES: &str = "tower-f01-f36-v1";
 const KEY_BUNDLE: &str = "tower-f01-f36-v2";
 const QUAKE_TREASURY: &str = "tower-f01-f37-v1";
 const SHIELD_TRAP: &str = "tower-f01-f38-v1";
-pub(super) const CONTENT: &str = "tower-f01-f39-v1";
+const CLOCK_CORRIDORS: &str = "tower-f01-f39-v1";
+pub(super) const CONTENT: &str = "tower-f01-f39-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +52,8 @@ pub(crate) struct Checkpoint {
     captain: StablePhase,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     vampire: Option<vampire::Phase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    red_key_purchase: Option<RedKeyPurchase>,
     cells: Vec<Delta>,
 }
 
@@ -78,6 +81,7 @@ enum Cell {
     BlueGem,
     YellowKey,
     RedKey,
+    RedKeyTip,
     MerchantTip,
     KeyBundleTip,
     JailedAgain,
@@ -105,6 +109,7 @@ impl Cell {
             Some(Tile::Item(ItemKind::RedKey)) => Self::RedKey,
             Some(Tile::Story(StoryBeat::JailedAgain)) => Self::JailedAgain,
             Some(Tile::Story(StoryBeat::DragonFarewell)) => Self::DragonFarewell,
+            Some(Tile::Story(StoryBeat::RedKeyTip)) => Self::RedKeyTip,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
@@ -143,6 +148,41 @@ fn net_yellow_on_board(tower: &Tower) -> i64 {
         .sum()
 }
 
+/// A key acquired later can balance today's wallet without having been
+/// available to buy an earlier door. The F12 sale has two possible dates;
+/// the F34 cache is always later than F20 and neither can ever fund F10.
+fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result<()> {
+    let mut through_captain = 0_i64;
+    let mut through_vampire =
+        i64::from(staged.red_key_purchase == Some(RedKeyPurchase::BeforeVampireDoor));
+    let mut whole_tower = i64::from(staged.red_key_purchase.is_some());
+    for s in board_cells(baseline) {
+        let before = baseline.floor(s.floor).get(s.at);
+        let after = staged.floor(s.floor).get(s.at);
+        let delta = match before {
+            Some(Tile::Item(ItemKind::RedKey) | Tile::Blocker(Blocker::ConcealedRedKey))
+                if after.is_none() =>
+            {
+                1
+            }
+            Some(Tile::Door(DoorColor::Red)) if before != after => -1,
+            _ => 0,
+        };
+        if s.floor <= 10 {
+            through_captain += delta;
+        }
+        if s.floor <= vampire::DOOR.floor {
+            through_vampire += delta;
+        }
+        whole_tower += delta;
+    }
+    ensure!(
+        through_captain >= 0 && through_vampire >= 0 && i64::from(wallet) == whole_tower,
+        "unfunded red key or earlier chapter"
+    );
+    Ok(())
+}
+
 #[cfg(any(test, not(feature = "dev-tools")))]
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
@@ -171,6 +211,7 @@ impl Checkpoint {
                 .stable_phase()
                 .context("finish the captain dialogue first")?,
             vampire: (!tower.vampire.dormant()).then_some(tower.vampire),
+            red_key_purchase: tower.red_key_purchase,
             cells,
         };
         ensure!(
@@ -218,7 +259,7 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 39,
+            CONTENT | CLOCK_CORRIDORS => 39,
             SHIELD_TRAP => 38,
             QUAKE_TREASURY => 37,
             KEY_BUNDLE | MOVEMENT_ROUTES => 36,
@@ -362,11 +403,20 @@ impl Checkpoint {
         // on an early visit, before a trip to F34 or the blue prison entrance.
         let supports_bundle = matches!(
             self.content.as_str(),
-            KEY_BUNDLE | QUAKE_TREASURY | SHIELD_TRAP | CONTENT
+            KEY_BUNDLE | QUAKE_TREASURY | SHIELD_TRAP | CLOCK_CORRIDORS | CONTENT
         );
         let bundle_era = supports_bundle && highest_floor >= 31;
+        let red_sold = changes.contains_key(&RED_KEY_MERCHANT);
+        ensure!(
+            red_sold == self.red_key_purchase.is_some()
+                && (!red_sold || self.content == CONTENT)
+                && (self.red_key_purchase != Some(RedKeyPurchase::AfterVampireDoor)
+                    || !phase.dormant()),
+            "invalid red-key sale history"
+        );
+        staged.red_key_purchase = self.red_key_purchase;
         let initial_yellow =
-            (highest_floor >= 34 || bundle_era).then(|| net_yellow_on_board(&staged));
+            (highest_floor >= 34 || bundle_era || red_sold).then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
         let Some(&Tile::Item(ItemKind::Weapon {
             attack_bonus: knight_bonus,
@@ -414,6 +464,14 @@ impl Checkpoint {
                     "incorrect Vampire chapter cell at {site:?}"
                 );
                 staged.clear(site);
+                continue;
+            }
+            if site == RED_KEY_MERCHANT {
+                match changes.get(&site) {
+                    Some(Cell::RedKeyTip) => staged.set(site, Tile::Story(StoryBeat::RedKeyTip)),
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid red-key merchant stage"),
+                }
                 continue;
             }
             if site == BUNDLE_MERCHANT {
@@ -579,46 +637,29 @@ impl Checkpoint {
             self.stats.has_cross == staged.floor(19).get([5, 8].into()).is_none(),
             "Cross possession and its pickup disagree"
         );
-        if highest_floor >= 19 {
-            if !phase.dormant() {
-                // Prove that paying the new door did not mint or duplicate a red
-                // key. Count actual acquired keys and paid doors, not a presumed
-                // route or a permanently hard-coded zero-key inventory.
-                let mut through_vampire = 0_i64;
-                let mut whole_tower = 0_i64;
-                for s in board_cells(&baseline) {
-                    let before = baseline.floor(s.floor).get(s.at);
-                    let after = staged.floor(s.floor).get(s.at);
-                    let delta = match before {
-                        Some(
-                            Tile::Item(ItemKind::RedKey) | Tile::Blocker(Blocker::ConcealedRedKey),
-                        ) if after.is_none() => 1,
-                        Some(Tile::Door(DoorColor::Red)) if before != after => -1,
-                        _ => 0,
-                    };
-                    if s.floor <= vampire::DOOR.floor {
-                        through_vampire += delta;
+        if red_sold {
+            ensure!(
+                foothold::red_merchant_reachable(&staged),
+                "unreachable red-key merchant"
+            );
+        }
+        if !phase.dormant() || (self.content == CONTENT && highest_floor >= RED_KEY_MERCHANT.floor)
+        {
+            validate_red_balance(&baseline, &staged, self.stats.red_keys)?;
+        }
+        if let Some(initial) = initial_yellow {
+            ensure!(
+                initial - net_yellow_on_board(&staged)
+                    + if changes.contains_key(&BUNDLE_MERCHANT) {
+                        i64::from(BUNDLE_YELLOWS)
+                    } else {
+                        0
                     }
-                    whole_tower += delta;
-                }
-                // The F34 key may fund F38's red door but cannot retroactively pay F20.
-                ensure!(
-                    through_vampire >= 0 && i64::from(self.stats.red_keys) == whole_tower,
-                    "unfunded red key or Vampire chapter"
-                );
-            }
-            if let Some(initial) = initial_yellow {
-                ensure!(
-                    initial - net_yellow_on_board(&staged)
-                        + if changes.contains_key(&BUNDLE_MERCHANT) {
-                            i64::from(BUNDLE_YELLOWS)
-                        } else {
-                            0
-                        }
-                        == i64::from(self.stats.yellow_keys),
-                    "yellow-key pickups and paid doors do not balance"
-                );
-            }
+                    == i64::from(self.stats.yellow_keys),
+                "yellow-key pickups and paid doors do not balance"
+            );
+        }
+        if highest_floor >= 19 {
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
             ensure!(
                 !visited_dragon || reachable.contains(&late_thief::ENTRY),
@@ -675,7 +716,7 @@ impl Checkpoint {
                 "save contains an unreachable foothold cell"
             );
         }
-        if bundle_era || empty(late_thief::BLUE) {
+        if bundle_era || red_sold || empty(late_thief::BLUE) {
             // F2 was already checked whenever its blue door was open. Both
             // one-time merchants provide a single blue key, even after departure.
             let blue_balance: i64 =

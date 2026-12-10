@@ -12,7 +12,7 @@ use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
 use super::story::{
     BLUE_KEY_MERCHANT, BUNDLE_MERCHANT, BUNDLE_YELLOWS, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak,
-    STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
+    RED_KEY_MERCHANT, RedKeyPurchase, STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use super::{GateOpening, guard_cache, knight_captain, knight_vault, shield_trap, vampire};
@@ -53,6 +53,7 @@ pub struct Tower {
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
     pub(super) vampire: vampire::Phase,
+    pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
     floors: HashMap<i32, Floor>,
@@ -148,6 +149,7 @@ impl Tower {
             passage,
             guard_gates,
             captain,
+            red_key_purchase: None,
             vampire: vampire::Phase::Dormant,
             knight_captain: knight_captain::Encounter::new(
                 *stats

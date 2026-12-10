@@ -238,7 +238,12 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Story(StoryBeat::MovementHint | StoryBeat::EarthquakeHint | StoryBeat::ClockHint) => {
             "movement_guide"
         }
-        Tile::Story(StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip)
+        Tile::Story(
+            StoryBeat::RedKeyOffer
+            | StoryBeat::RedKeyTip
+            | StoryBeat::KeyBundleOffer
+            | StoryBeat::KeyBundleTip,
+        )
         | Tile::Blocker(Blocker::KeyMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Blocker(_) | Tile::Story(_) => return None,
@@ -354,7 +359,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(
-            StoryBeat::BlueKeyOffer
+            StoryBeat::RedKeyOffer
+            | StoryBeat::RedKeyTip
+            | StoryBeat::BlueKeyOffer
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip,

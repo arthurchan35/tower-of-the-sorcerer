@@ -342,12 +342,19 @@ fn only_the_exact_f12_secret_wall_and_merchant_may_share_a_cell_in_either_order(
         );
         assert_eq!(
             board.get([0, 10].into()),
-            Some(&Tile::Blocker(Blocker::Merchant))
+            Some(&Tile::Story(StoryBeat::RedKeyOffer))
         );
         assert_eq!(
             board.get([5, 2].into()),
             Some(&Tile::Story(StoryBeat::FireJarOffer))
         );
+    }
+    // The standalone northwest counter and the loose wall beside it are not
+    // the concealed northeast pair; neither row may disappear or migrate.
+    for at in [[0, 10], [1, 10]] {
+        let mut missing = rows.clone();
+        missing.retain(|m| TilePos::from_origin_centered(m.point.x, m.point.y) != at.into());
+        assert!(load(&missing).is_err());
     }
     let merchant = *rows
         .iter()

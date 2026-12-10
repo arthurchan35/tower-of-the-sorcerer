@@ -16,7 +16,9 @@ Use the red key on floor 10 to reach the Skeleton Captain. Enter the center of t
 
 ## Floors 11–20: the Silver equipment, Cross and Vampire
 
-If you arrive with no keys, collect the captain’s spoils and the red gem in floor 10’s right wing. The southeast stair on floor 11 leads to floor 12. Beyond one yellow door and an Orc is a blue key for the shield route back on floor 11. The concealed merchant stays behind a solid wall. The Fire Jar is a separate encounter.
+If you arrive with no keys, collect the captain’s spoils and the red gem in floor 10’s right wing. The southeast stair on floor 11 leads to floor 12. Beyond one yellow door and an Orc is a blue key for the shield route back on floor 11. The concealed merchant in the **northeast** stays behind a solid wall. The Fire Jar and the northwest merchant are separate encounters.
+
+The [northwest merchant](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel12Actor1.cs) sells **one red key for 800 gold**. From the southeast stairs, head north through the eastern rooms (either the yellow door or the blue door), then west through the central and western yellow doors. Turn north past the Great Bat and bump the loose wall to the merchant’s right; bump again to step through. **Esc** declines without spending anything. After a purchase, speak to him again for a hint about unusual walls on floors 5, 9, 14, 16 and 18. He leaves after that conversation; the key is not awarded again.
 
 The [Fire Jar](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel12Actor3.cs) in the south of floor 12 is open. Bump it and press **Enter** to spend 50 gold, or **Esc** to leave for free. Each purchase grants one random gift: 31% chance of 100–399 HP, 30% of 4–19 attack, 30% of 4–19 defense, or 9% of 40–199 gold. The gold prize is before the fee, so a roll can lose up to 10 gold net. Bump the jar again for another offer; the price stays the same. Your normal save keeps the resulting stats and gold.
 
