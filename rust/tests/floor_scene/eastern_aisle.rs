@@ -72,6 +72,8 @@ fn three_doors_disappear_once_while_the_visible_caster_only_pulses_on_arrival() 
             .0
             .contains("+726 HP")
     );
+    // This focused scene was placed on F46 without defeating the Vampire.
+    // Upper stairs require that victory; earned round trips are tested in south_passage.
     step(&mut app, Direction::Down);
     step(&mut app, Direction::Down);
     assert!(

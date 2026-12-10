@@ -50,7 +50,7 @@ const WIZARD_CHAMBER: &str = "tower-f01-f45-v1";
 const LATE_BLUE_TRADE: &str = "tower-f01-f45-v2";
 const EAST_AISLE: &str = "tower-f01-f46-v1";
 const WEST_SUPPLIES: &str = "tower-f01-f46-v2";
-pub(super) const CONTENT: &str = WEST_SUPPLIES;
+pub(super) const CONTENT: &str = "tower-f01-f47-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -278,7 +278,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | EAST_AISLE => crate::game::wizard::EAST_AISLE,
+            CONTENT => crate::game::wizard::SOUTH_PASSAGE,
+            WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
             LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
             FAREWELL => 42,
