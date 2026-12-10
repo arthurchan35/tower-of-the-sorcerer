@@ -63,7 +63,8 @@ const STAIR_APPROACH: &str = "tower-f01-f48-v4";
 const NORTH_SHORTCUT: &str = "tower-f01-f48-v5";
 const NORTHEAST_CACHE: &str = "tower-f01-f48-v6";
 const RED_ENTRY: &str = "tower-f01-f49-v1";
-pub(super) const CONTENT: &str = "tower-f01-f49-v2";
+const LOWER_GATE: &str = "tower-f01-f49-v2";
+pub(super) const CONTENT: &str = "tower-f01-f49-v3";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -297,7 +298,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | RED_ENTRY => crate::game::wizard::RED_ENTRY,
+            CONTENT | LOWER_GATE | RED_ENTRY => crate::game::wizard::RED_ENTRY,
             NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
             | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
@@ -329,6 +330,17 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
+        let supports_jade = self.content == CONTENT;
+        ensure!(
+            supports_jade
+                || !(pickaxe_cache::jade_contains(self.hero)
+                    || self
+                        .cells
+                        .iter()
+                        .any(|d| pickaxe_cache::jade_contains(d.site))
+                    || self.stats.weapon == Some(Weapon::JadeSword)),
+            "the Jade chamber was sealed in this revision"
+        );
         let old_red_entry = self.content == RED_ENTRY;
         let behind_seal = |s: Location| s.floor == crate::game::wizard::RED_ENTRY && s.at.row >= 2;
         ensure!(
@@ -380,11 +392,13 @@ impl Checkpoint {
                 || (self.hero != shortcut && self.cells.iter().all(|d| d.site != shortcut)),
             "F48 northwest blue door was sealed in this revision"
         );
-        let northeast = pickaxe_cache::NORTHEAST;
         ensure!(
             matches!(through_f48, NORTHEAST_CACHE)
-                || !(northeast.contains(self.hero)
-                    || self.cells.iter().any(|d| northeast.contains(d.site))),
+                || !(pickaxe_cache::northeast_contains(self.hero)
+                    || self
+                        .cells
+                        .iter()
+                        .any(|d| pickaxe_cache::northeast_contains(d.site))),
             "F37 northeast cache was sealed in this revision"
         );
         // This pocket is on F41 but postdates the first F46 release. A
@@ -547,14 +561,19 @@ impl Checkpoint {
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
-        let mut breaches = pickaxe_cache::CACHES
+        let mut breaches = pickaxe_cache::BREACHES
             .into_iter()
-            .map(|cache| cache.wall)
-            .filter(|s| changes.get(s) == Some(&Cell::Empty));
+            .filter(|b| changes.get(&b.wall) == Some(&Cell::Empty));
         let breach = breaches.next();
         ensure!(
             breaches.next().is_none(),
-            "one Pickaxe cannot open two caches"
+            "one Pickaxe cannot open two walls"
+        );
+        let jade_taken = changes.get(&pickaxe_cache::SWORD) == Some(&Cell::Empty);
+        ensure!(
+            (!jade_taken || breach == Some(pickaxe_cache::JADE))
+                && (self.stats.weapon != Some(Weapon::JadeSword) || jade_taken),
+            "Jade Sword, its chamber and equipped weapon do not agree"
         );
         let bomb_taken = changes.get(&pickaxe_cache::BOMB) == Some(&Cell::Empty);
         ensure!(
@@ -567,7 +586,7 @@ impl Checkpoint {
             (breach.is_none() || (supports_pickaxe_cache && pickaxe_taken))
                 && self.stats.has_bomb == (bomb_taken && self.bomb_use.is_none())
                 && (self.bomb_use.is_none() || bomb_taken)
-                && (!bomb_taken || breach == Some(pickaxe_cache::NORTHWEST.wall)),
+                && (!bomb_taken || breach == Some(pickaxe_cache::NORTHWEST)),
             "Pickaxe breach, Bomb and inventory do not agree"
         );
         // A displaced wizard always leaves its authored anchor empty. A
@@ -595,10 +614,10 @@ impl Checkpoint {
             staged.clear(high::ANCHOR);
         }
         staged.bomb_use = self.bomb_use;
-        if let Some(wall) = breach {
+        if let Some(b) = breach {
             // Never seed a treasury: the ordinary reachability check must prove
             // the trip to this exact opening and every claimed prize behind it.
-            staged.clear(wall);
+            staged.clear(b.wall);
         }
         if octopus_won {
             let enemy = octopus::contact(&baseline, octopus::CENTER).context("missing Octopus")?;
@@ -749,6 +768,7 @@ impl Checkpoint {
         });
         let mut shield_collected = false;
         let mut sword_collected = false;
+        let mut iron_collected = false;
         for site in board_cells(&baseline) {
             let expected = staged.floor(site.floor).get(site.at);
             let matches = match changes.get(&site) {
@@ -877,6 +897,10 @@ impl Checkpoint {
                         let attack =
                             if knight_collected && knight_vault::GUARDS.contains(&(site, e.id)) {
                                 self.stats.attack - knight_bonus
+                            } else if jade_taken && site == high::ANCHOR {
+                                // This High is on the only way to F48. The Bomb
+                                // and Jade need the same single-use Pickaxe.
+                                self.stats.attack - pickaxe_cache::JADE_BONUS
                             } else {
                                 self.stats.attack
                             };
@@ -898,6 +922,22 @@ impl Checkpoint {
                 })) => {
                     shield_collected = true;
                     shield_reachable
+                }
+                Some(Tile::Item(ItemKind::Weapon {
+                    kind: Weapon::IronSword,
+                    ..
+                })) => {
+                    iron_collected = true;
+                    true
+                }
+                Some(Tile::Item(ItemKind::Weapon {
+                    kind: Weapon::JadeSword,
+                    attack_bonus,
+                })) => {
+                    site == pickaxe_cache::SWORD
+                        && jade_taken
+                        && self.stats.weapon.is_some()
+                        && self.stats.attack >= *attack_bonus
                 }
                 Some(Tile::Item(ItemKind::Weapon {
                     kind: Weapon::SilverSword,
@@ -963,6 +1003,14 @@ impl Checkpoint {
             "equipped silver shield has not been collected"
         );
         ensure!(
+            !jade_taken || self.stats.weapon != Some(Weapon::IronSword) || iron_collected,
+            "equipped iron sword has not been collected"
+        );
+        ensure!(
+            !supports_jade || !pickaxe_taken || foothold::pickaxe_reachable(&staged),
+            "Pickaxe could not have been collected through the F14–15 approach"
+        );
+        ensure!(
             self.stats.weapon != Some(Weapon::SilverSword) || sword_collected,
             "equipped silver sword has not been collected"
         );
@@ -1003,6 +1051,7 @@ impl Checkpoint {
             );
             ensure!(
                 (self.hero.floor < 19 || reachable.contains(&self.hero))
+                    && breach.is_none_or(|b| reachable.contains(&b.approach))
                     && changes
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)

@@ -23,12 +23,12 @@ fn press(app: &mut App, codes: &[KeyCode]) {
         .reset_all();
 }
 
-fn armed_at(approach: TilePos) -> (App, Entity, Entity) {
+fn armed_at(floor: i32, approach: TilePos) -> (App, Entity, Entity) {
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
     // An actual Octopus victory and center pickup supply the tool. Only skip
-    // the travel here: the rule test replays both full F37/F15 journeys.
+    // the travel here: the rule tests replay the full F37 and F48 journeys.
     app.insert_resource(CurrentFloor(15));
     app.world_mut().entity_mut(hero).insert((
         TilePos::new(5, 4),
@@ -45,7 +45,7 @@ fn armed_at(approach: TilePos) -> (App, Entity, Entity) {
         app.world().get::<Text>(gear).unwrap().as_str(),
         "Pickaxe [P]"
     );
-    app.insert_resource(CurrentFloor(37));
+    app.insert_resource(CurrentFloor(floor));
     app.world_mut().entity_mut(hero).insert(approach);
     app.update();
     (app, hero, gear)
@@ -55,7 +55,7 @@ fn armed_at(approach: TilePos) -> (App, Entity, Entity) {
 fn pressing_p_at_the_north_entrance_redraws_only_that_wall_then_collects_a_real_red_key() {
     let approach = TilePos::new(6, 10);
     let wall = TilePos::new(6, 9);
-    let (mut app, hero, gear) = armed_at(approach);
+    let (mut app, hero, gear) = armed_at(37, approach);
     let mut expected = tile_entities(app.world_mut());
     expected.remove(&wall).unwrap();
     let mut changes = app
@@ -92,7 +92,7 @@ fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells()
     let approach = TilePos::new(0, 6);
     let wall = TilePos::new(1, 6);
     let bomb = TilePos::new(4, 6);
-    let (mut app, hero, gear) = armed_at(approach);
+    let (mut app, hero, gear) = armed_at(37, approach);
     let pre = tile_entities(app.world_mut());
     let art = app.world().get::<Sprite>(pre[&bomb]).unwrap();
     let expected = app
@@ -233,5 +233,73 @@ fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells()
             .read(app.world().resource::<Messages<TileChanged>>())
             .count(),
         0
+    );
+}
+
+#[test]
+fn the_jade_wall_and_pickup_send_two_distinct_updates_to_the_scene_and_hud() {
+    let approach = TilePos::new(10, 1);
+    let wall = TilePos::new(9, 1);
+    let sword = TilePos::new(7, 1);
+    let (mut app, hero, gear) = armed_at(48, approach);
+    let mut tiles = tile_entities(app.world_mut());
+    let drawn = app.world().get::<Sprite>(tiles[&sword]).unwrap();
+    let atlas = app
+        .world()
+        .resource::<SpriteCatalog>()
+        .make_sprite("iron_sword", TILE_PX)
+        .unwrap();
+    assert_eq!(
+        (&drawn.image, &drawn.texture_atlas, drawn.color),
+        (
+            &atlas.image,
+            &atlas.texture_atlas,
+            Color::srgb(0.40, 0.88, 0.62)
+        )
+    );
+    let mut cursor = app
+        .world()
+        .resource::<Messages<TileChanged>>()
+        .get_cursor_current();
+    let mut changes = |app: &App| {
+        cursor
+            .read(app.world().resource::<Messages<TileChanged>>())
+            .map(|c| (c.0.floor, c.0.at))
+            .collect::<Vec<_>>()
+    };
+    let stats = *app.world().get::<PlayerStats>(hero).unwrap();
+    press(&mut app, &[KeyCode::KeyP, KeyCode::ArrowLeft]);
+    assert_eq!(changes(&app), [(48, wall)]);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&approach));
+    assert_eq!(
+        *app.world().get::<PlayerStats>(hero).unwrap(),
+        PlayerStats {
+            has_pickaxe: false,
+            ..stats
+        }
+    );
+    tiles.remove(&wall).unwrap();
+    assert_eq!(tile_entities(app.world_mut()), tiles);
+    assert!(app.world().get::<Text>(gear).unwrap().is_empty());
+
+    press(&mut app, &[KeyCode::KeyP]);
+    assert!(changes(&app).is_empty());
+    for _ in 0..2 {
+        step(&mut app, Direction::Left);
+    }
+    assert!(changes(&app).is_empty());
+    step(&mut app, Direction::Left);
+    assert_eq!(changes(&app), [(48, sword)]);
+    tiles.remove(&sword).unwrap();
+    assert_eq!(tile_entities(app.world_mut()), tiles);
+    assert_eq!(
+        app.world().get::<PlayerStats>(hero).unwrap().attack,
+        stats.attack + 50
+    );
+    assert!(
+        app.world()
+            .get::<Text>(gear)
+            .unwrap()
+            .contains("Jade Sword")
     );
 }
