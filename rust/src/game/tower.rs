@@ -240,7 +240,11 @@ impl Tower {
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
     pub(super) fn blocks_story_phasing(&self, from: Location, site: Location) -> bool {
-        shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        // Only the NW clock enclosure and its separate southern controller stay sealed;
+        // ordinary F39 corridor scenery keeps the usual developer behavior.
+        let dormant_clock = site.floor == 39
+            && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
+        dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -286,7 +290,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=38).contains(&id) {
+        if id == 2 || (22..=39).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -407,6 +411,19 @@ fn read_floor(
                         | (Item, 1 | 5 | 6 | 8)
                 ) || (m.kind, m.id, at) == (Item, 29, shield_trap::SHIELD.at),
                 "unexpected shield-floor placement at {at:?}"
+            );
+        }
+        if id == 39 {
+            use ResourceKind::{Actor, Enemy, Environment, Item};
+            ensure!(
+                matches!(
+                    (m.kind, m.id),
+                    (Actor, 1)
+                        | (Environment, 6)
+                        | (Enemy, 18..=20 | 22 | 24)
+                        | (Item, 1 | 5 | 7 | 8)
+                ),
+                "unexpected clock-floor placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {

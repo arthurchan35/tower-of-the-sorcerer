@@ -83,7 +83,7 @@ fn all_forty_three_strokes_solidify_in_place_and_survive_reloads() {
     assert!(matches!(
         r.step(Up),
         ActionResult::BlockedBy {
-            blocker: Blocker::SealedRedGate
+            blocker: Blocker::SealedGate(DoorColor::Red)
         }
     ));
     assert_eq!(r.hero, loc(24, 5, 2));
@@ -125,7 +125,7 @@ fn neither_the_letters_nor_the_old_man_is_a_toll_for_the_stairs() {
     assert_eq!((r.hero, r.stats), (loc(24, 5, 2), before));
     assert_eq!(
         r.tower.floor(24).get([5, 3].into()),
-        Some(&Tile::Blocker(Blocker::SealedRedGate))
+        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Red)))
     );
 }
 
@@ -272,6 +272,15 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
         (35, [5, 5]),
         (35, [5, 0]),
         (35, [10, 10]),
+        (39, [10, 10]),
+        (39, [10, 0]),
+        (39, [0, 0]),
+        (39, [8, 9]),
+        (39, [5, 1]),
+        (39, [1, 3]),
+        (39, [5, 7]),
+        (39, [7, 8]),
+        (39, [9, 7]),
         (38, [0, 10]),
         (38, [10, 10]),
         (38, [1, 5]),
@@ -328,7 +337,7 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
     let i = rows.iter().position(|r| at(r) == [1, 9].into()).unwrap();
     rows[i].point.x += 1.0;
     assert!(read(23, &rows).is_err());
-    for floor in 22..=38 {
+    for floor in 22..=39 {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == floor).collect();
         let i = rows
             .iter()
@@ -362,7 +371,7 @@ fn no_clip_does_not_complete_letters_charge_the_red_gate_or_activate_an_exit() {
     assert!(matches!(
         r.step_with(Up, tools),
         ActionResult::BlockedBy {
-            blocker: Blocker::SealedRedGate
+            blocker: Blocker::SealedGate(DoorColor::Red)
         }
     ));
     r.follow("D2 R5 U10 L4");

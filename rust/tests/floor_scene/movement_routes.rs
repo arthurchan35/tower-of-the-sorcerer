@@ -171,3 +171,64 @@ fn f38_gilded_shield_and_pressure_wall_update_without_rebuilding_the_floor() {
     turn(&mut app, Up);
     assert_eq!(app.world().get::<TilePos>(hero), Some(&pos(1, 5)));
 }
+
+#[test]
+fn clock_guide_leaves_without_replacing_the_clock_or_merchant_art() {
+    use tower_of_the_sorcerer::{
+        game::story::StoryBeat::ClockHint, render::sprite_catalog::SpriteCatalog,
+    };
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(39));
+    app.world_mut().entity_mut(hero).insert(TilePos::new(1, 0));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    assert_eq!(before.len(), 57); // 58 unique rows including the landing
+    let guide = TilePos::new(0, 0);
+    for (at, key) in [
+        (guide, "movement_guide"),
+        ([8, 9].into(), "key_merchant"),
+        ([5, 1].into(), "wall"),
+        ([1, 3].into(), "door_blue"),
+        ([3, 7].into(), "door_yellow"),
+        ([9, 3].into(), "door_yellow"),
+    ] {
+        let sprite = app.world().get::<Sprite>(before[&at]).unwrap();
+        let expected = app
+            .world()
+            .resource::<SpriteCatalog>()
+            .make_sprite(key, 64.)
+            .unwrap();
+        assert_eq!(sprite.image, expected.image, "{at:?}");
+    }
+    let send = |app: &mut App, intent| {
+        app.world_mut().write_message(intent);
+        app.update();
+        app.update();
+    };
+    send(&mut app, TurnIntent::Move(Direction::Left));
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Dialogue(ClockHint)
+    );
+    let label = singleton::<With<DialogueLabel>>(app.world_mut());
+    assert!(
+        app.world()
+            .get::<Text>(label)
+            .unwrap()
+            .0
+            .contains("three o’clock")
+    );
+    send(&mut app, TurnIntent::Confirm);
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Playing
+    );
+    let mut expected = before;
+    expected.remove(&guide);
+    assert_eq!(
+        tile_entities(app.world_mut()),
+        expected,
+        "only the guide disappears"
+    );
+}

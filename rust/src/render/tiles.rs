@@ -213,9 +213,15 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             | Blocker::ConcealedRedKey
             | Blocker::ConcealedHolyWater,
         ) => "wall",
-        Tile::Door(DoorColor::Yellow) => "door_yellow",
-        Tile::Door(DoorColor::Blue) => "door_blue",
-        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedRedGate) => "door_red",
+        Tile::Door(DoorColor::Yellow) | Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)) => {
+            "door_yellow"
+        }
+        Tile::Door(DoorColor::Blue) | Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)) => {
+            "door_blue"
+        }
+        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedGate(DoorColor::Red)) => {
+            "door_red"
+        }
         Tile::Stairs(_) => "stairs_up",
         Tile::Lava
         | Tile::KnightVaultTrigger
@@ -229,8 +235,11 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
         Tile::Blocker(Blocker::Dragon) => "magic_dragon",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
-        Tile::Story(StoryBeat::MovementHint | StoryBeat::EarthquakeHint) => "movement_guide",
-        Tile::Story(StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip) => "key_merchant",
+        Tile::Story(StoryBeat::MovementHint | StoryBeat::EarthquakeHint | StoryBeat::ClockHint) => {
+            "movement_guide"
+        }
+        Tile::Story(StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip)
+        | Tile::Blocker(Blocker::KeyMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Blocker(_) | Tile::Story(_) => return None,
         Tile::Item(kind) => match kind {
@@ -288,9 +297,13 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | Blocker::ConcealedRedKey
             | Blocker::ConcealedHolyWater,
         ) => Color::srgb(0.45, 0.40, 0.42),
-        Tile::Door(DoorColor::Yellow) => Color::srgb(0.95, 0.80, 0.20),
-        Tile::Door(DoorColor::Blue) => Color::srgb(0.30, 0.45, 0.95),
-        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedRedGate) => {
+        Tile::Door(DoorColor::Yellow) | Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)) => {
+            Color::srgb(0.95, 0.80, 0.20)
+        }
+        Tile::Door(DoorColor::Blue) | Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)) => {
+            Color::srgb(0.30, 0.45, 0.95)
+        }
+        Tile::Door(DoorColor::Red) | Tile::Blocker(Blocker::SealedGate(DoorColor::Red)) => {
             Color::srgb(0.85, 0.25, 0.25)
         }
         Tile::Stairs(_) => Color::srgb(0.85, 0.85, 0.88),
@@ -334,7 +347,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::ReadinessHint
             | StoryBeat::SwordsmanHint
             | StoryBeat::MovementHint
-            | StoryBeat::EarthquakeHint,
+            | StoryBeat::EarthquakeHint
+            | StoryBeat::ClockHint,
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
         Tile::Blocker(Blocker::Bomb) => Color::srgb(0.36, 0.47, 0.56),
@@ -345,7 +359,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip,
         )
-        | Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
+        | Tile::Blocker(Blocker::Merchant | Blocker::KeyMerchant | Blocker::Shop) => {
+            Color::srgb(0.37, 0.65, 0.60)
+        }
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
 
         Tile::Enemy(e) if e.id == 25 => Color::srgb(0.77, 0.63, 0.30),

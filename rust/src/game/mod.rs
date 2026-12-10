@@ -290,12 +290,15 @@ fn describe(result: &ActionResult) -> String {
             Blocker::IronDoor => "The iron door is shut.",
             Blocker::Thief => "The thief blocks the way.",
             Blocker::OldMan => "The old man blocks the way.",
-            Blocker::Merchant => "The merchant blocks the way.",
+            Blocker::Merchant | Blocker::KeyMerchant => "The merchant blocks the way.",
             Blocker::Shop => "The shop is not open yet.",
             Blocker::ConcealedMerchant | Blocker::ConcealedRedKey | Blocker::ConcealedHolyWater => {
                 "The wall is solid."
             }
-            Blocker::SealedRedGate => "This red gate is sealed; no key was spent.",
+            Blocker::SealedGate(DoorColor::Yellow | DoorColor::Blue) => {
+                "This gate is sealed; no key was spent."
+            }
+            Blocker::SealedGate(DoorColor::Red) => "This red gate is sealed; no key was spent.",
             Blocker::DormantPortal | Blocker::ArchmageTrigger => "Nothing happens here yet.",
             Blocker::Archmage => "The Archmage waits inside his sealed chamber.",
             Blocker::Princess => "The Princess remains beyond the lava.",
