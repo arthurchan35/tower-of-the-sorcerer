@@ -16,6 +16,7 @@ pub(super) enum CacheRoute {
     FundStairApproach,
     FundNorthShortcut,
     FundF49Red,
+    FundF49Highs,
 }
 use CacheRoute::*;
 
@@ -28,12 +29,14 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     static STAIR: OnceLock<Value> = OnceLock::new();
     static SHORTCUT: OnceLock<Value> = OnceLock::new();
     static RED: OnceLock<Value> = OnceLock::new();
-    let red = route == FundF49Red;
+    static HIGHS: OnceLock<Value> = OnceLock::new();
+    let highs = route == FundF49Highs;
+    let red = route == FundF49Red || highs;
     let shortcut = route == FundNorthShortcut || red;
     let strong = route == FundStairApproach || shortcut;
     let tight = route == SpendSpareKeys;
     let spare = route == SaveBlueForF48 || strong;
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT, FundF49Red => &RED }.get_or_init(|| {
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT, FundF49Red => &RED, FundF49Highs => &HIGHS }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys and visit the F34,
         // F32 and F31 reserves. The optional F40 treasury costs one blue.
@@ -91,9 +94,11 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         r.follow("D2 R D7 L6 U2 R2 D3 R3 U R5 D2");
         if red {
             r.follow("L4 U");
-            // Replay the three normally paid gifts observed in the native run;
-            // deterministic categories here, no rerolls or bonus items.
-            for (category, amount) in [(61, 10), (0, 310), (61, 17)] {
+            // These are observed sequential purchases, not free stats. The red
+            // door route stopped after three; the High Wizard route bought ten more.
+            let gifts = [(61,10), (0,310), (61,17), (0,229), (0,119), (0,185), (0,144),
+                (0,112), (31,7), (0,155), (61,10), (31,13), (31,15)];
+            for &(category, amount) in &gifts[..if highs { 13 } else { 3 }] {
                 assert!(matches!(r.step(Up), ActionResult::Dialogue(StoryBeat::FireJarOffer)));
                 crate::game::fire_jar::replay(&mut r.stats, category, amount);
             }
@@ -102,7 +107,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("L9");
         }
         r.follow("R9 L2 U2 L3 D3 U9");
-        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if red { 6539 } else if shortcut { 5129 } else if strong { 5333 } else if spare { 4133 } else { 3633 }, true));
+        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if highs { 7483 } else if red { 6539 } else if shortcut { 5129 } else if strong { 5333 } else if spare { 4133 } else { 3633 }, true));
         // Same trip with or without the optional F37 treasury. Its three
         // yellow keys are the only difference in the final key budget.
         r.follow("D9 U R U2 L U7 R L U L4 D6 R5 D3 U9 D9 U4 D4 R5 U5 R5 U L U R9 L9");
@@ -122,7 +127,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             match route {
                 CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
-                Skip | FundF49Red => unreachable!(),
+                Skip | FundF49Red | FundF49Highs => unreachable!(),
             }
         }
         if !red { r.follow("U3 R U L"); }
@@ -149,6 +154,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("L3 R3");
         }
         let (hp, attack, defense, gold, yellow, blue) = match route {
+            FundF49Highs => (3893, 192, 248, 203, 1, 3),
             FundF49Red => (3381, 157, 238, 703, 1, 3),
             FundNorthShortcut => (2456, 157, 208, 825, 2, 3),
             FundStairApproach => (2558, 157, 208, 879, 1, 2),

@@ -4,30 +4,37 @@ use super::checkpoints::restore;
 use super::east_approach::{CacheRoute, entrance};
 use super::upper_corridors::{append, load, save};
 use super::*;
-use crate::game::{CombatOutcome, Figure, wizard};
+use crate::game::{CombatOutcome, guard_gate::F49_LOWER, wizard};
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::BinaryHeap, sync::OnceLock};
 
 fn funded_stair() -> Run {
-    static SLOT: OnceLock<Value> = OnceLock::new();
-    let v6 = SLOT.get_or_init(|| {
-        let mut r = entrance(CacheRoute::FundF49Red);
+    stair(false)
+}
+
+pub(super) fn strong_stair() -> Run {
+    stair(true)
+}
+
+fn stair(strong: bool) -> Run {
+    static RED: OnceLock<Value> = OnceLock::new();
+    static HIGHS: OnceLock<Value> = OnceLock::new();
+    let v6 = (if strong { &HIGHS } else { &RED }).get_or_init(|| {
+        let route = if strong {
+            CacheRoute::FundF49Highs
+        } else {
+            CacheRoute::FundF49Red
+        };
+        let mut r = entrance(route);
         r.follow("L2 U3 R3 U2 L3 U4");
         assert!(!r.stats.has_bomb);
-        assert!(matches!(
-            r.step(Up),
-            ActionResult::Fought {
-                outcome: CombatOutcome::PlayerWins {
-                    hp_lost: 994,
-                    gold_gained: 90
-                },
-                ..
-            }
-        ));
+        assert!(matches!(r.step(Up), ActionResult::Fought {
+            outcome: CombatOutcome::PlayerWins { hp_lost, gold_gained: 90 }, ..
+        } if hp_lost == if strong { 396 } else { 994 }));
         r.follow("R3 D2 U2 L10 U9 L6 D4 L4 D5");
+        assert_eq!(r.hero, loc(48, 0, 1));
         assert_eq!(
             (
-                r.hero,
                 r.stats.health,
                 r.stats.attack,
                 r.stats.defense,
@@ -36,7 +43,11 @@ fn funded_stair() -> Run {
                 r.stats.blue_keys,
                 r.stats.red_keys
             ),
-            (loc(48, 0, 1), 787, 157, 241, 1053, 1, 0, 1)
+            if strong {
+                (2536, 192, 251, 553, 1, 0, 1)
+            } else {
+                (787, 157, 241, 1053, 1, 0, 1)
+            }
         );
         let mut slot = save(&r);
         slot["content"] = json!("tower-f01-f48-v6");
@@ -190,10 +201,10 @@ fn a_melee_kill_changes_only_its_own_spell_and_cannot_start_the_later_event() {
                         hp_lost: 973,
                         gold_gained: 90
                     },
-                    opened_gate: None,
+                    opened_gate,
                     dialogue: None,
                     ..
-                }
+                } if opened_gate == (x == other).then_some(GateOpening::One(F49_LOWER))
             ));
             gold += 90;
             assert_eq!(
@@ -204,13 +215,15 @@ fn a_melee_kill_changes_only_its_own_spell_and_cannot_start_the_later_event() {
         }
         r.step(if other == 4 { Right } else { Left });
         assert_eq!((r.hero, r.stats.health), (loc(49, 5, 1), 401));
+        r.follow("U2"); // The released lower seal, then the two Knights' vestibule.
+        assert_eq!(r.hero, loc(49, 5, 3));
         assert!(matches!(
             r.step(Up),
             ActionResult::BlockedBy {
                 blocker: Blocker::MagicDoor
             }
         ));
-        r.follow("D L5");
+        r.follow("D3 L5");
         assert_eq!((r.hero, r.stats.health), (loc(48, 0, 1), 401));
         restore(&mut r);
     }
@@ -326,17 +339,14 @@ fn both_stairs_and_all_48_source_rows_are_literal_and_the_center_is_not_the_entr
         );
     }
     for x in [4, 6] {
-        assert_eq!(
-            floor.get([x, 3].into()),
-            Some(&Tile::Blocker(Blocker::Figure(Figure::BlackKnight)))
-        );
+        assert!(matches!(floor.get([x,3].into()),Some(Tile::Enemy(e)) if e.id==30));
         assert!(matches!(floor.get([x,1].into()),Some(Tile::Enemy(e)) if e.id==27));
     }
     assert_eq!(
         floor.get([5, 5].into()),
         Some(&Tile::Blocker(Blocker::SorcererTrigger))
     );
-    for p in [[2, 0], [4, 1], [6, 1]] {
+    for p in [[2, 0], [4, 1], [6, 1], [5, 2]] {
         floor.remove(p.into());
     }
     let mut seen = HashSet::new();
@@ -350,6 +360,7 @@ fn both_stairs_and_all_48_source_rows_are_literal_and_the_center_is_not_the_entr
     let expected = (1..=10)
         .map(|x| TilePos::new(x, 0))
         .chain((4..=6).map(|x| TilePos::new(x, 1)))
+        .chain([[5, 2].into(), [5, 3].into()])
         .collect();
     assert_eq!(seen, expected);
     let t = &funded_stair().tower;

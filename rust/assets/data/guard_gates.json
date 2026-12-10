@@ -40,6 +40,10 @@
     "door": { "floor": 38, "at": [1, 2] },
     "guards": [{ "at": [0, 1], "enemy_id": 21 }, { "at": [2, 1], "enemy_id": 21 }]
   },
+  "f49_lower": {
+    "door": { "floor": 49, "at": [5, 2] },
+    "guards": [{ "at": [4, 1], "enemy_id": 27 }, { "at": [6, 1], "enemy_id": 27 }]
+  },
   "slime_gate": {
     "door": { "floor": 30, "at": [5, 7] },
     "guards": [
