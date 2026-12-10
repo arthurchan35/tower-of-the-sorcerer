@@ -441,7 +441,7 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
     assert!(build(&bad).is_err());
     let r = stair(false);
     assert_eq!(r.tower.landing(loc(48, 10, 0)), Some(loc(47, 0, 9)));
-    assert_eq!(r.tower.landing(loc(48, 0, 0)), None);
+    assert_eq!(r.tower.landing(loc(48, 0, 0)), Some(loc(49, 1, 0)));
 }
 
 #[cfg(feature = "dev-tools")]

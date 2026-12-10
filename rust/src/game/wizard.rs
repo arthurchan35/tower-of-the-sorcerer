@@ -13,6 +13,11 @@ pub(super) const ANTECHAMBER: i32 = 45;
 pub(super) const EAST_AISLE: i32 = 46;
 pub(super) const SOUTH_PASSAGE: i32 = 47;
 pub(super) const EAST_ENTRY: i32 = 48;
+pub(super) const RED_ENTRY: i32 = 49;
+pub(super) const RED_GATE: Location = Location {
+    floor: RED_ENTRY,
+    at: TilePos { col: 2, row: 0 },
+};
 pub(super) const POTION_GATE: Location = Location {
     floor: EAST_ENTRY,
     at: TilePos { col: 10, row: 9 },
@@ -78,7 +83,12 @@ pub(super) fn northwest(at: TilePos) -> bool {
 pub(super) fn on_floor(id: i32) -> bool {
     matches!(
         id,
-        super::magic_guard::FLOOR | ANTECHAMBER | EAST_AISLE | SOUTH_PASSAGE | EAST_ENTRY
+        super::magic_guard::FLOOR
+            | ANTECHAMBER
+            | EAST_AISLE
+            | SOUTH_PASSAGE
+            | EAST_ENTRY
+            | RED_ENTRY
     )
 }
 
@@ -154,6 +164,20 @@ const EAST_ENTRY_BOARD: [&[u8; 11]; 11] = [
     b"^#d.p#...#v",
 ];
 
+const RED_ENTRY_BOARD: [&[u8; 11]; 11] = [
+    b"###.....###",
+    b"##.......##",
+    b"#.........#",
+    b"...........",
+    b".#.......#.",
+    b".#...!...#.",
+    b".#.##m##.#.",
+    b".#.#K.K#.#.",
+    b"...##m##...",
+    b"####W.W####",
+    b"v@r........",
+];
+
 pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> {
     use ResourceKind::{Actor, Enemy, Environment as Env, Item};
     let board = match floor {
@@ -162,6 +186,7 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
         EAST_AISLE => &EAST_AISLE_BOARD,
         SOUTH_PASSAGE => &SOUTH_PASSAGE_BOARD,
         EAST_ENTRY => &EAST_ENTRY_BOARD,
+        RED_ENTRY => &RED_ENTRY_BOARD,
         _ => return None,
     };
     Some(
@@ -196,6 +221,7 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
             b'E' => (Actor, 44),
             b'F' => (Actor, 45),
             b'm' => (Env, 4),
+            b'!' => (Env, 35),
             b'j' => (Item, 30),
             b'l' => (Enemy, 2),
             b'S' => (Enemy, 5),
@@ -225,6 +251,16 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
                 Blocker::DormantEnemy(id)
             }
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
+            _ => return None,
+        });
+    }
+    if floor == RED_ENTRY {
+        // The two pinned Highs are ordinary fights. Their deaths do not run
+        // the scripted center encounter or open its gates in this release.
+        return Some(match (kind, id) {
+            (Environment, 4) => Blocker::MagicDoor,
+            (Environment, 35) => Blocker::SorcererTrigger,
+            (Enemy, 30) => Blocker::Figure(super::Figure::BlackKnight),
             _ => return None,
         });
     }
@@ -346,6 +382,10 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             let corner_blocked = at == [0, 6].into() && occupied(0, 5);
             i32::from(lower_blocked) * cost(2, 5) + i32::from(corner_blocked) * cost(1, 6)
         }
+        // On F49 even the cleared alcoves must return to the bottom row.
+        // Only wards still ahead on the westward walk count, not this cell.
+        (RED_ENTRY, 7..=10, 0) => cost(6, 0) + cost(4, 0),
+        (RED_ENTRY, 5..=6, 0..=1) => cost(4, 0),
         // Walking home from north of the F48 Apprentice recrosses (10,4).
         // Starting on that square or in its cleared gallery incurs no extra hit.
         (EAST_ENTRY, _, _) if north_of_east_spell(at) => cost(10, 4),
@@ -398,6 +438,17 @@ fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
 /// HP needed *after* arriving. `removed` is the tile this turn will clear
 /// (paid door, defeated enemy or consumed item), not a second credit.
 fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
+    if to.floor == RED_ENTRY {
+        // F48's paid shortcuts, remaining potions and halving guards make its
+        // required HP nonlinear. Compute it *at the real return landing*,
+        // then add the F49 hits before reaching it.
+        let return_pad = Location {
+            floor: EAST_ENTRY,
+            at: [0, 1].into(),
+        };
+        return local_retreat_cost(RED_ENTRY, tower.floor(RED_ENTRY), to.at, removed)
+            + minimum_after(tower, return_pad, None);
+    }
     let min = retreat_cost(tower, to, removed) + 1;
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;

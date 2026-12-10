@@ -70,10 +70,17 @@ fn two_earned_blues_bypass_the_half_to_the_real_stair_guard_and_home() {
     ));
     r.follow("D");
     let before = save(&r);
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(49,1,0)));
+    let at_red = save(&r);
     assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        r.step(Right),
+        ActionResult::LockedDoor {
+            color: DoorColor::Red
+        }
     ));
+    assert_eq!(save(&r), at_red);
+    restore(&mut r);
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(48,0,1)));
     assert_eq!(save(&r), before);
     assert_eq!(
         (r.hero, r.stats.health, r.stats.gold, r.stats.yellow_keys),
@@ -209,6 +216,11 @@ fn shortcut_thresholds_follow_actual_casters_guard_and_potion_occupancy() {
             };
             let middle = if east { (min - 200 * n).max(1) } else { min };
             for (at, required, incoming) in [
+                // F49 must compose the earlier-floor minimum: potions before
+                // versus after the half matter even from another floor.
+                (loc(49, 1, 0), west, 0),
+                (loc(49, 4, 0), west, 200),
+                (loc(49, 7, 0), west + 400, 0),
                 (loc(48, 0, 3), west, 100),
                 (loc(48, 4, 8), west, 0),
                 (loc(48, 4, 10), top, 0),

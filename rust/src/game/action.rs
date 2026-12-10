@@ -271,6 +271,7 @@ pub fn step_player(
                 super::wizard::POTION_GATE,
                 super::wizard::NORTH_SHORTCUT,
                 super::wizard::WEST_YELLOW,
+                super::wizard::RED_GATE,
             ]
             .contains(&site)
             .then(|| super::wizard::arrival(tower, site, stats, 0, Some(to)));
@@ -305,8 +306,8 @@ pub fn step_player(
             Some(to) => {
                 if site.floor == super::wizard::EAST_ENTRY || to.floor == super::wizard::EAST_ENTRY
                 {
-                    // Both F48 stair landings are unwarded, but the ordinary
-                    // path home still passes any surviving F47/F46 casters.
+                    // These landings have no incoming spell. Check the real
+                    // destination against the whole walk home before moving.
                     match super::wizard::arrival(tower, to, stats, 0, None) {
                         Ok(pulse) => stats.health -= pulse,
                         Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },

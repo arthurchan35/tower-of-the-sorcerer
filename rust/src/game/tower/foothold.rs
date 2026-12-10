@@ -56,6 +56,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             crate::game::wizard::EAST_AISLE => [10, 9],
             crate::game::wizard::SOUTH_PASSAGE => [9, 0],
             crate::game::wizard::EAST_ENTRY => [10, 1],
+            crate::game::wizard::RED_ENTRY => [1, 0],
             _ => return None,
         }
         .into(),

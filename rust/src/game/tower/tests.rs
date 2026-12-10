@@ -307,3 +307,4 @@ mod wizard_antechamber;
 
 mod octopus_pickaxe;
 mod pickaxe_cache;
+mod red_entry;

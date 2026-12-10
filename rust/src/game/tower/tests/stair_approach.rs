@@ -118,7 +118,7 @@ fn drinking_a_second_potion_too_early_leaves_a_winnable_bat_unsafe() {
 }
 
 #[test]
-fn exact_apprentice_win_unwards_the_return_but_never_links_floor_49() {
+fn exact_apprentice_win_unwards_the_return_after_visiting_floor_49() {
     let mut r = ledge();
     r.follow("D2");
     let gold = r.stats.gold;
@@ -153,10 +153,8 @@ fn exact_apprentice_win_unwards_the_return_but_never_links_floor_49() {
     assert_eq!(r.hero, loc(48, 0, 1));
     restore(&mut r);
     let before = save(&r);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(49,1,0)));
+    assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(48,0,1)));
     assert_eq!(save(&r), before);
     r.follow("U2 D U");
     assert_eq!(
@@ -258,7 +256,7 @@ fn v4_is_the_first_revision_that_can_record_the_reached_stair_approach() {
         wrong["hero"] = json!(loc(48, 0, y));
         assert!(
             load(wrong).is_err(),
-            "unlinked stair/behind live Apprentice: {y}"
+            "standing on a stair/behind a live Apprentice: {y}"
         );
     }
     let mut wrong = ward.clone();
@@ -266,7 +264,7 @@ fn v4_is_the_first_revision_that_can_record_the_reached_stair_approach() {
     assert!(load(wrong).is_err(), "must still survive the midpoint");
     let mut wrong = ward.clone();
     append(&mut wrong, loc(48, 0, 0), "empty");
-    assert!(load(wrong).is_err(), "unlinked stair cannot be erased");
+    assert!(load(wrong).is_err(), "stair cannot be erased");
     let mut wrong = ward;
     wrong["hero"] = json!(loc(47, 0, 9));
     wrong["content"] = json!("tower-f01-f48-v3");
@@ -278,7 +276,7 @@ fn v4_is_the_first_revision_that_can_record_the_reached_stair_approach() {
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn no_clip_cannot_walk_through_the_new_ward_or_create_a_stair_link() {
+fn no_clip_cannot_bypass_masonry_or_the_ward_on_the_way_to_floor_49() {
     let mut r = ledge();
     let dev = TurnRules {
         invulnerable: true,
@@ -311,9 +309,15 @@ fn no_clip_cannot_walk_through_the_new_ward_or_create_a_stair_link() {
     ));
     r.step_with(Down, dev);
     let before = save(&r);
+    assert!(
+        matches!(r.step_with(Down, dev), ActionResult::ChangedFloor { to } if to == loc(49,1,0))
+    );
     assert!(matches!(
-        r.step_with(Down, dev),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
+        r.step_with(Right, dev),
+        ActionResult::LockedDoor {
+            color: DoorColor::Red
+        }
     ));
+    r.step_with(Left, dev);
     assert_eq!(save(&r), before);
 }
