@@ -161,3 +161,63 @@ fn northern_knight_and_ground_red_leave_the_rendered_board_on_separate_turns() {
     let stats = app.world().get::<PlayerStats>(hero).unwrap();
     assert_eq!((stats.health, stats.gold, stats.red_keys), (936, 507, 1));
 }
+
+#[test]
+fn west_supply_tiles_disappear_individually_but_the_lower_bat_keeps_its_sprite() {
+    use Direction::{Down, Left, Right};
+    use tower_of_the_sorcerer::render::sprite_catalog::SpriteCatalog;
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(42));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(0, 6),
+        PlayerStats {
+            health: 936,
+            attack: 242,
+            defense: 251,
+            gold: 507,
+            yellow_keys: 2,
+            ..default()
+        },
+    ));
+    app.update();
+    let mut visible = tile_entities(app.world_mut());
+    for at in [[2, 3], [0, 1]].map(TilePos::from) {
+        let entity = visible[&at];
+        let catalog = app.world().resource::<SpriteCatalog>();
+        let expected = catalog.make_sprite("great_bat", 64.).unwrap();
+        let sprite = app.world().get::<Sprite>(entity).unwrap();
+        assert_eq!(sprite.image, expected.image);
+        assert_eq!(
+            sprite.texture_atlas.as_ref().unwrap().index,
+            expected.texture_atlas.unwrap().index
+        );
+        assert!(app.world().get::<SpriteAnimation>(entity).is_some());
+    }
+    // No fight or pickup despawns its neighbor. Hitting the still-dormant Bat
+    // does not remove or replace any entity.
+    for (dir, removed) in [
+        (Down, Some([0, 5])),
+        (Down, None),
+        (Right, None),
+        (Right, None),
+        (Down, Some([2, 3])),
+        (Down, Some([2, 2])),
+        (Left, Some([1, 2])),
+        (Left, Some([0, 2])),
+        (Down, None),
+    ] {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+        if let Some(xy) = removed {
+            assert!(visible.remove(&xy.into()).is_some());
+        }
+        assert_eq!(tile_entities(app.world_mut()), visible);
+    }
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(
+        (stats.health, stats.gold, stats.yellow_keys),
+        (1297, 557, 3)
+    );
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[0, 2].into()));
+}

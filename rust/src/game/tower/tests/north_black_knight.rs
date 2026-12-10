@@ -12,7 +12,7 @@ use crate::game::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn approach() -> Run {
+pub(super) fn approach() -> Run {
     static V3: OnceLock<Value> = OnceLock::new();
     load(
         V3.get_or_init(|| {
@@ -180,7 +180,7 @@ fn older_boards_preserve_real_custody_but_cannot_claim_any_north_cell() {
     let jade = save(&approach());
     assert_eq!(
         (jade["schema"].as_u64(), jade["content"].as_str()),
-        (Some(1), Some("tower-f01-f49-v4"))
+        (Some(1), Some(checkpoint::CONTENT))
     );
     let mut previous = jade.clone();
     previous["content"] = json!("tower-f01-f49-v3");

@@ -168,7 +168,7 @@ fn revision_tool_identity_and_actual_journey_are_independent_proofs() {
     r.follow("L3");
     let owned = save(&r);
     assert_eq!(owned["schema"], 1);
-    assert_eq!(owned["content"], "tower-f01-f49-v4");
+    assert_eq!(owned["content"], checkpoint::CONTENT);
     let deny = |slot| assert!(load(slot).is_err());
     for source in [&opened, &owned] {
         for forbidden in [NORTHWEST.wall, NORTHEAST.wall, loc(48, 9, 2), loc(48, 7, 3)] {

@@ -52,7 +52,7 @@ fn genuine_purchases_fund_both_orders_and_a_cold_walk_out_of_the_new_vestibule()
             (loc(49, 5, 1), if east_first { 1162 } else { 1362 }, 733, 0)
         );
         let canonical = save(&r);
-        for revision in ["tower-f01-f49-v2", "tower-f01-f49-v3"] {
+        for revision in ["tower-f01-f49-v2", "tower-f01-f49-v3", "tower-f01-f49-v4"] {
             let mut prior = canonical.clone();
             prior["content"] = json!(revision);
             assert_eq!(
@@ -118,6 +118,7 @@ fn a_save_cannot_open_either_gate_early_or_move_a_knight_or_hero_through_it() {
         "tower-f01-f49-v1",
         "tower-f01-f49-v2",
         "tower-f01-f49-v3",
+        "tower-f01-f49-v4",
         checkpoint::CONTENT,
     ] {
         for at in [

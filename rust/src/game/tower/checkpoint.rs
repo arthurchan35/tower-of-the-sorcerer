@@ -65,7 +65,8 @@ const NORTHEAST_CACHE: &str = "tower-f01-f48-v6";
 const RED_ENTRY: &str = "tower-f01-f49-v1";
 const LOWER_GATE: &str = "tower-f01-f49-v2";
 const JADE: &str = "tower-f01-f49-v3";
-pub(super) const CONTENT: &str = "tower-f01-f49-v4";
+const NORTH_RED: &str = "tower-f01-f49-v4";
+pub(super) const CONTENT: &str = "tower-f01-f49-v5";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -310,7 +311,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | JADE | LOWER_GATE | RED_ENTRY => crate::game::wizard::RED_ENTRY,
+            CONTENT | NORTH_RED | JADE | LOWER_GATE | RED_ENTRY => crate::game::wizard::RED_ENTRY,
             NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
             | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
@@ -342,13 +343,21 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
-        let north_claimed = foothold::f42_north(self.hero)
-            || self.cells.iter().any(|d| foothold::f42_north(d.site));
+        let claims = |inside: fn(Location) -> bool| {
+            inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
+        };
+        let west_claimed = claims(foothold::f42_west);
+        let west_prizes = claims(|s| foothold::f42_west(s) && s.at.row == 2);
         ensure!(
-            !north_claimed || self.content == CONTENT,
+            !west_claimed || self.content == CONTENT,
+            "F42 west supplies were sealed in this revision"
+        );
+        let north_claimed = claims(foothold::f42_north);
+        ensure!(
+            !north_claimed || matches!(self.content.as_str(), CONTENT | NORTH_RED),
             "F42 north room was sealed in this revision"
         );
-        let supports_jade = matches!(self.content.as_str(), CONTENT | JADE);
+        let supports_jade = matches!(self.content.as_str(), CONTENT | NORTH_RED | JADE);
         ensure!(
             supports_jade
                 || !(pickaxe_cache::jade_contains(self.hero)
@@ -762,6 +771,14 @@ impl Checkpoint {
         ensure!(
             !north_claimed || (won_gauntlet && farewell && empty(foothold::NORTH_KNIGHT)),
             "F42 north room requires the F40 stair, the farewell and the defeated Black Knight"
+        );
+        ensure!(
+            !west_claimed || (won_gauntlet && farewell && empty(foothold::WEST_DOOR)),
+            "F42 west supplies require the F40 stair, the farewell and the paid yellow door"
+        );
+        ensure!(
+            !west_prizes || empty(foothold::WEST_BAT),
+            "F42 west supplies are behind the living Vampire Bat"
         );
         if farewell {
             crate::game::farewell::complete(&mut staged);

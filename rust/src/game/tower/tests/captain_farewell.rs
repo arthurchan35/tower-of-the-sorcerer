@@ -11,7 +11,7 @@ use crate::game::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn previous(extra_key: bool) -> Run {
+pub(super) fn previous(extra_key: bool) -> Run {
     static POOR: OnceLock<Value> = OnceLock::new();
     static PREPARED: OnceLock<Value> = OnceLock::new();
     let slot = (if extra_key { &PREPARED } else { &POOR }).get_or_init(|| {
@@ -203,17 +203,14 @@ fn developer_cannot_skip_scene_or_pay_for_closed_side_wings() {
         r.confirm(Execution(cue)).unwrap();
     }
     r.stats.yellow_keys = 3;
-    for (site, dir) in [(loc(42, 6, 6), Right), (loc(42, 0, 6), Down)] {
-        r.hero = site;
-        assert!(matches!(
-            r.step_with(dir, dev),
-            ActionResult::BlockedBy {
-                blocker: Blocker::SealedGate(DoorColor::Yellow)
-            }
-        ));
-        assert_eq!(r.stats.yellow_keys, 3);
-        assert_eq!(r.hero, site);
-    }
+    r.hero = loc(42, 6, 6);
+    assert!(matches!(
+        r.step_with(Right, dev),
+        ActionResult::BlockedBy {
+            blocker: Blocker::SealedGate(DoorColor::Yellow)
+        }
+    ));
+    assert_eq!((r.stats.yellow_keys, r.hero), (3, loc(42, 6, 6)));
     r.hero = loc(42, 5, 6);
     let before = r.stats;
     assert!(matches!(
