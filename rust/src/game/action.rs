@@ -57,6 +57,12 @@ pub enum ActionResult {
     GuardPulse {
         hp_lost: i32,
     },
+    WizardPulse {
+        hp_lost: i32,
+    },
+    WizardRefused {
+        hp_needed: i32,
+    },
     ShieldTrapSprung,
     ShieldTrapNeedsKeys(u32),
     ShieldTrapUnsafeFight,
@@ -163,8 +169,17 @@ pub fn step_player(
     let previous = *player;
     let result = match tile.copied() {
         None => {
+            let pulse = match super::wizard::arrival(tower, site, stats, 0, None) {
+                Ok(pulse) => pulse,
+                Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+            };
             player.at = to;
-            ActionResult::Moved { to }
+            stats.health -= pulse;
+            if pulse > 0 {
+                ActionResult::WizardPulse { hp_lost: pulse }
+            } else {
+                ActionResult::Moved { to }
+            }
         }
         Some(Tile::Story(StoryBeat::Gauntlet(_))) if site == gauntlet::PLATE => {
             gauntlet::enter(tower, stats, player)
@@ -272,7 +287,7 @@ pub fn step_player(
                 }
                 Some(CaptainContact::Fight) | None => {}
             }
-            let outcome = resolve_combat(stats, &enemy, rules);
+            let mut outcome = resolve_combat(stats, &enemy, rules);
             let (opened_gate, dialogue) = if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
@@ -281,6 +296,15 @@ pub fn step_player(
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
                     return ActionResult::ShieldTrapNeedsShield;
                 }
+                let pulse = match super::wizard::arrival(tower, site, stats, hp_lost, Some(to)) {
+                    Ok(pulse) => pulse,
+                    Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+                };
+                let hp_lost = hp_lost + pulse;
+                outcome = CombatOutcome::PlayerWins {
+                    gold_gained,
+                    hp_lost,
+                };
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
                 player.at = to;

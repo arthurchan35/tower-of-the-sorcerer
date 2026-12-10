@@ -290,3 +290,5 @@ mod magic_guards;
 
 mod captain_farewell;
 mod west_aisle;
+
+mod wizard_antechamber;

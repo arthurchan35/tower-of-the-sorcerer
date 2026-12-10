@@ -19,6 +19,7 @@ pub mod stats;
 pub mod story;
 pub mod tower;
 mod vampire;
+mod wizard;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
@@ -289,6 +290,10 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::GuardPulse { hp_lost } => {
             format!("The two Magic Guards halve your HP: -{hp_lost} HP.")
         }
+        ActionResult::WizardPulse { hp_lost } => format!("Wizard magic: -{hp_lost} HP."),
+        ActionResult::WizardRefused { hp_needed } => {
+            format!("Need {hp_needed} more HP to survive the magic and get back.")
+        }
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
@@ -349,6 +354,7 @@ fn describe(result: &ActionResult) -> String {
             Blocker::Archmage => "The Archmage waits inside his sealed chamber.",
             Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",
+            Blocker::UpFlyer => "The upward flying device is out of reach.",
             Blocker::Bomb => "The Bomb cannot be used yet.",
             Blocker::JadeShield => "The Jade Shield is out of reach.",
             Blocker::DormantEnemy(27) => "The High Wizard bars this passage.",
