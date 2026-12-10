@@ -324,11 +324,12 @@ pub fn step_player(
         {
             ActionResult::Bumped
         }
-        Some(Tile::Story(StoryBeat::EarlyYellowKeyOffer | StoryBeat::EarlyYellowKeyTip))
-            if !tower.can_shop_f7(*player, rules) =>
-        {
-            ActionResult::Bumped
-        }
+        Some(Tile::Story(
+            StoryBeat::EarlyBlueKeyOffer
+            | StoryBeat::EarlyBlueKeyTip
+            | StoryBeat::EarlyYellowKeyOffer
+            | StoryBeat::EarlyYellowKeyTip,
+        )) if !tower.can_shop_early(site, *player, rules) => ActionResult::Bumped,
         Some(Tile::Story(StoryBeat::EarthquakeOffer | StoryBeat::EarthquakeTip))
             if !super::earthquake::can_shop(tower, *player, rules) =>
         {

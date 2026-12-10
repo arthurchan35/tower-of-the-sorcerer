@@ -14,7 +14,7 @@ use crate::game::{
 };
 use serde_json::json;
 
-fn at_counter(blue: bool) -> Run {
+pub(super) fn at_counter(blue: bool) -> Run {
     let mut r = super::red_key::after_red_key();
     r.follow("D6 L3 U4 L U2 L U L4");
     assert_eq!(r.hero, loc(7, 0, 9));

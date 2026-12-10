@@ -329,6 +329,7 @@ mod west_bat_supplies;
 
 mod archmage_chamber;
 mod dragon_chamber;
+mod early_blue_merchant;
 mod early_yellow_merchant;
 mod earthquake_scroll;
 mod finale;

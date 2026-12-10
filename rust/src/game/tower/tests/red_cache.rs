@@ -162,6 +162,15 @@ fn legacy_inert_cache_validates_then_reveals_or_resumes_remaining_roster() {
     let gate = loc(14, 1, 7);
     let cache = loc(14, 0, 8);
     let guards = [loc(14, 1, 9), loc(14, 0, 10), loc(14, 2, 10)];
+    // The F15 blue-key seller was inactive. Walk the old route, take the real
+    // southwest blue key, then spend it on the guard room's own blue door.
+    let mut paid = super::silver_shield::after_silver_shield();
+    paid.follow("D8 L D R3 U2 R7 D2 L9 R4 U D R5");
+    assert_eq!(paid.hero, loc(14, 10, 1));
+    paid.follow("L2 U2 L3 D3 L R U2 L3 U2 L2 U D6");
+    assert_eq!((paid.hero, paid.stats.blue_keys), (loc(14, 0, 0), 1));
+    paid.follow("U6 R U");
+    assert_eq!((paid.hero, paid.stats.blue_keys), (gate, 0));
     for old_content in [
         "tower-f01-f15-v1",
         "tower-f01-f17-v1",
@@ -169,10 +178,8 @@ fn legacy_inert_cache_validates_then_reveals_or_resumes_remaining_roster() {
         "tower-f01-f20-v1",
         "tower-f01-f20-v2",
     ] {
-        // Use a corresponding authentic prior run, not a new run with late story loot.
-        let mut base = slot(&super::thief_bypass::at_thief());
+        let mut base = slot(&paid);
         base["content"] = old_content.into();
-        delta(&mut base, gate, Some("empty"));
         base["hero"] = json!(loc(14, 1, 10));
         for (count, guard) in guards.iter().enumerate() {
             delta(&mut base, *guard, Some("empty"));
