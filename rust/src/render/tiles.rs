@@ -162,7 +162,14 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     }
     // Use distinct, animated silhouettes from the bundled sheets while the
     // upper-floor-specific artwork is unavailable.
-    if matches!(tile, Tile::Blocker(Blocker::JadeShield)) {
+    if matches!(
+        tile,
+        Tile::Blocker(Blocker::JadeShield)
+            | Tile::Item(ItemKind::Weapon {
+                kind: Weapon::JadeSword,
+                ..
+            })
+    ) {
         sprite.color = Color::srgb(0.40, 0.88, 0.62);
     }
     if let Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) = tile {

@@ -52,6 +52,14 @@ fn genuine_purchases_fund_both_orders_and_a_cold_walk_out_of_the_new_vestibule()
             (loc(49, 5, 1), if east_first { 1162 } else { 1362 }, 733, 0)
         );
         let canonical = save(&r);
+        let mut v2 = canonical.clone();
+        v2["content"] = json!("tower-f01-f49-v2");
+        assert_eq!(
+            save(&load(v2).unwrap()),
+            canonical,
+            "v2 retains the earned lower seal"
+        );
+
         let mut old = old_slot(&r);
         let old_hero = old["hero"].clone();
         let old_stats = old["stats"].clone();
@@ -104,7 +112,7 @@ fn a_save_cannot_open_either_gate_early_or_move_a_knight_or_hero_through_it() {
     assert_eq!(save(&load(old_slot(&r)).unwrap()), save(&r));
     finish_high(&mut r, false);
     let one = save(&r);
-    for revision in ["tower-f01-f49-v1", "tower-f01-f49-v2"] {
+    for revision in ["tower-f01-f49-v1", "tower-f01-f49-v2", checkpoint::CONTENT] {
         for at in [
             F49_LOWER,
             loc(49, 4, 3),

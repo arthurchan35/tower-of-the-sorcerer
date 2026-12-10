@@ -305,6 +305,7 @@ mod west_pocket;
 mod west_supplies;
 mod wizard_antechamber;
 
+mod jade_sword;
 mod lower_magic_door;
 mod octopus_pickaxe;
 mod pickaxe_cache;

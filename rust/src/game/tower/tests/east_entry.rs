@@ -161,6 +161,10 @@ fn all_three_casters_contribute_only_their_actual_hits_to_arrival_and_retreat() 
                             base + if y > 4 { local } else { 0 },
                         )
                     })
+                    // The southern Jade chamber and its single opening have
+                    // no local spell. The two earlier floors still charge.
+                    .chain((6..=8).flat_map(|x| (0..=2).map(move |y| (loc(48, x, y), 0, base))))
+                    .chain([(loc(48, 9, 1), 0, base)])
                     .chain((4..=9).map(|x| (loc(48, x, 10), 0, base + local)))
                     .chain(
                         (6..=9)

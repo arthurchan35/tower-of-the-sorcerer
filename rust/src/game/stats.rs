@@ -10,6 +10,7 @@ pub enum Weapon {
     IronSword,
     SilverSword,
     KnightSword,
+    JadeSword,
 }
 
 impl Weapon {
@@ -18,6 +19,7 @@ impl Weapon {
             Self::IronSword => "Iron Sword",
             Self::SilverSword => "Silver Sword",
             Self::KnightSword => "Knight Sword",
+            Self::JadeSword => "Jade Sword",
         }
     }
 }
