@@ -233,31 +233,67 @@ fn fire_jar_only_charges_on_a_fresh_confirmation_and_reports_each_paid_gift() {
 
 #[test]
 fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
+    check_key_counter(false);
+}
+
+#[test]
+fn red_key_keyboard_decline_double_confirm_and_modal_save_boundaries() {
+    check_key_counter(true);
+}
+
+fn check_key_counter(red: bool) {
     use std::fs;
     use tower_of_the_sorcerer::{
         app_state::AppState,
         game::{
             PlayerStats, StatusMessage,
             save_slot::SaveSlot,
-            story::StoryBeat::{KeyBundleOffer, KeyBundleTip},
+            story::StoryBeat::{KeyBundleOffer, KeyBundleTip, RedKeyOffer, RedKeyTip},
         },
         render::hud::DialogueLabel,
     };
-    let slot = manual::Slot::new("key-bundle");
+    let (floor, start, store, dir, offer, tip, price, hint) = if red {
+        (
+            12,
+            TilePos::new(1, 10),
+            TilePos::new(0, 10),
+            KeyCode::ArrowLeft,
+            RedKeyOffer,
+            RedKeyTip,
+            800,
+            "5, 9, 14, 16, and 18",
+        )
+    } else {
+        (
+            31,
+            TilePos::new(0, 1),
+            TilePos::new(0, 0),
+            KeyCode::ArrowDown,
+            KeyBundleOffer,
+            KeyBundleTip,
+            1000,
+            "50 floors",
+        )
+    };
+    let slot = manual::Slot::new(if red { "red-key" } else { "key-bundle" });
     fs::write(&slot.0, manual::V1).unwrap();
     let mut app = game();
     app.insert_resource(SaveSlot::at(slot.0.clone()));
     let hero = singleton::<With<Player>>(app.world_mut());
     let label = singleton::<With<DialogueLabel>>(app.world_mut());
-    let start = TilePos::new(0, 1);
-    let store = TilePos::new(0, 0);
     let initial = PlayerStats {
-        gold: 999,
+        gold: price - 1,
         ..default()
     };
-    app.insert_resource(CurrentFloor(31));
-    app.world_mut().entity_mut(hero).insert((start, initial));
+    app.insert_resource(CurrentFloor(floor));
+    let setup = if red { TilePos::new(2, 10) } else { start };
+    app.world_mut().entity_mut(hero).insert((setup, initial));
     app.update();
+    if red {
+        press(&mut app, dir); // reveal the loose wall without entering it
+        press(&mut app, dir);
+    }
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
     let before = tile_entities(app.world_mut());
     assert!(app.world().get::<SpriteAnimation>(before[&store]).is_some());
     let portrait = app
@@ -266,18 +302,22 @@ fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
         .unwrap()
         .image
         .clone();
-    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, dir);
     assert_eq!(
         **app.world().resource::<State<AppState>>(),
-        AppState::Dialogue(KeyBundleOffer)
+        AppState::Dialogue(offer)
     );
     let text = app.world().get::<Text>(label).unwrap();
-    assert!(
-        text.contains("Four yellow keys")
-            && text.contains("one blue key")
-            && text.contains("1000 gold")
-            && text.contains("[Esc] Decline")
-    );
+    if red {
+        assert!(text.contains("One red key") && text.contains("800 gold"));
+    } else {
+        assert!(
+            text.contains("Four yellow keys")
+                && text.contains("one blue key")
+                && text.contains("1000 gold")
+        );
+    }
+    assert!(text.contains("[Esc] Decline"));
     let check_slot = |app: &mut App, dialogue| {
         for key in [KeyCode::F5, KeyCode::F9] {
             press(app, key);
@@ -294,31 +334,32 @@ fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
             assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
         }
     };
-    check_slot(&mut app, KeyBundleOffer);
+    check_slot(&mut app, offer);
     press(&mut app, KeyCode::Escape);
     assert_eq!(tile_entities(app.world_mut()), before);
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
 
-    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, dir);
     press(&mut app, KeyCode::Enter);
     assert!(
         app.world()
             .resource::<StatusMessage>()
             .0
-            .contains("need 1000")
+            .contains(&format!("need {price}"))
     );
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
     assert_eq!(tile_entities(app.world_mut()), before);
-    app.world_mut().get_mut::<PlayerStats>(hero).unwrap().gold = 1000;
-    press(&mut app, KeyCode::ArrowDown);
+    app.world_mut().get_mut::<PlayerStats>(hero).unwrap().gold = price;
+    press(&mut app, dir);
     app.world_mut().write_message(TurnIntent::Confirm);
     app.world_mut().write_message(TurnIntent::Confirm);
     app.update();
     app.update();
     let paid = PlayerStats {
         gold: 0,
-        yellow_keys: 4,
-        blue_keys: 1,
+        yellow_keys: if red { 0 } else { 4 },
+        blue_keys: u32::from(!red),
+        red_keys: u32::from(red),
         ..initial
     };
     assert_eq!(
@@ -338,15 +379,10 @@ fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
             .all(|(pos, id)| *pos == store || before.get(pos) == Some(id))
     );
     press(&mut app, KeyCode::Enter); // a stray confirm cannot start the next conversation
-    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, dir);
     press(&mut app, KeyCode::Escape); // the hint is not another purchase
-    assert!(
-        app.world()
-            .get::<Text>(label)
-            .unwrap()
-            .contains("50 floors")
-    );
-    check_slot(&mut app, KeyBundleTip);
+    assert!(app.world().get::<Text>(label).unwrap().contains(hint));
+    check_slot(&mut app, tip);
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&paid));

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::captain::CaptainBeat;
 use super::{Blocker, Floor, Location, PlayerStats, Tile, TilePos, Tower};
@@ -12,6 +12,20 @@ pub(super) const STONE_MAN_GUIDE: Location = Location {
     floor: 18,
     at: TilePos { col: 2, row: 9 },
 };
+
+pub(super) const RED_KEY_MERCHANT: Location = Location {
+    floor: 12,
+    at: TilePos { col: 0, row: 10 },
+};
+
+// Once the merchant leaves, the board no longer records whether this key was
+// available to open F20. Remember that fact at the moment of payment.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum RedKeyPurchase {
+    BeforeVampireDoor,
+    AfterVampireDoor,
+}
 
 pub(super) const BLUE_KEY_MERCHANT: Location = Location {
     floor: 15,
@@ -66,6 +80,7 @@ pub(super) const LETTER_EXIT: Location = Location {
     at: TilePos { col: 5, row: 0 },
 };
 
+const RED_KEY_PRICE: i32 = 800;
 const BLUE_KEY_PRICE: i32 = 200;
 const BUNDLE_PRICE: i32 = 1000;
 pub(super) const BUNDLE_YELLOWS: u32 = 4;
@@ -93,6 +108,8 @@ pub enum StoryBeat {
     FindLetters,
     LetterPassage,
     FireJarOffer,
+    RedKeyOffer,
+    RedKeyTip,
     BlueKeyOffer,
     BlueKeyTip,
     KeyBundleOffer,
@@ -114,7 +131,7 @@ impl StoryBeat {
     pub fn is_offer(self) -> bool {
         matches!(
             self,
-            Self::BlueKeyOffer | Self::KeyBundleOffer | Self::FireJarOffer
+            Self::RedKeyOffer | Self::BlueKeyOffer | Self::KeyBundleOffer | Self::FireJarOffer
         )
     }
 
@@ -170,6 +187,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::KeyBundleTip => {
                 "KEY MERCHANT\nThere are 50 floors in the tower. You can’t reach the top directly."
             }
+            Self::RedKeyOffer => "MERCHANT\nOne red key for 800 gold. Want to buy it?",
+            Self::RedKeyTip => "MERCHANT\nLook for unusual walls on floors 5, 9, 14, 16, and 18.",
             Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
             Self::BlueKeyTip => {
                 "MERCHANT\nThere’s a Cross hidden higher in the tower. Against Orcs and the Vampire, it doubles the damage you deal."
@@ -221,9 +240,12 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::UpperPassage => "The thief opens the passage to the stairs.",
             Self::StoneManHint => "The old man leaves you to prepare.",
             Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
+            Self::RedKeyOffer => "Bought one red key for 800 gold.",
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
             Self::KeyBundleOffer => "Bought four yellow keys and one blue key for 1000 gold.",
-            Self::BlueKeyTip | Self::KeyBundleTip => "The merchant takes his leave.",
+            Self::RedKeyTip | Self::BlueKeyTip | Self::KeyBundleTip => {
+                "The merchant takes his leave."
+            }
         }
     }
 }
@@ -328,6 +350,8 @@ impl PrisonBreak {
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
             | StoryBeat::FireJarOffer
+            | StoryBeat::RedKeyOffer
+            | StoryBeat::RedKeyTip
             | StoryBeat::BlueKeyOffer
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
@@ -399,6 +423,7 @@ pub(super) fn confirm(
         StoryBeat::ReadinessHint => READINESS_GUIDE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
+        StoryBeat::RedKeyOffer | StoryBeat::RedKeyTip => RED_KEY_MERCHANT,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::JailedAgain => super::late_thief::JAIL,
         StoryBeat::DragonFarewell => super::late_thief::FRIEND,
@@ -449,13 +474,18 @@ pub(super) fn confirm(
         });
     }
     // Each key merchant sells once, then stays for a separate, optional tip.
-    // The live tile (already checked above) is the entire sale journal.
+    // The live tile (already checked above) prevents a second purchase.
     let sale = match beat {
-        StoryBeat::BlueKeyOffer => Some((BLUE_KEY_PRICE, 0, StoryBeat::BlueKeyTip)),
-        StoryBeat::KeyBundleOffer => Some((BUNDLE_PRICE, BUNDLE_YELLOWS, StoryBeat::KeyBundleTip)),
+        StoryBeat::RedKeyOffer => Some((RED_KEY_PRICE, [0, 0, 1], StoryBeat::RedKeyTip)),
+        StoryBeat::BlueKeyOffer => Some((BLUE_KEY_PRICE, [0, 1, 0], StoryBeat::BlueKeyTip)),
+        StoryBeat::KeyBundleOffer => Some((
+            BUNDLE_PRICE,
+            [BUNDLE_YELLOWS, 1, 0],
+            StoryBeat::KeyBundleTip,
+        )),
         _ => None,
     };
-    if let Some((price, yellows, tip)) = sale {
+    if let Some((price, [yellows, blues, reds], tip)) = sale {
         use super::stats::MAX_SAVED_STAT;
         if tower.floor(hero.floor).get(hero.at).is_some() {
             return None;
@@ -463,7 +493,10 @@ pub(super) fn confirm(
         let cap = MAX_SAVED_STAT as u32;
         let refusal = if stats.gold < price {
             Some(format!("You need {price} gold for these keys."))
-        } else if stats.yellow_keys > cap - yellows || stats.blue_keys >= cap {
+        } else if stats.yellow_keys > cap - yellows
+            || stats.blue_keys > cap - blues
+            || stats.red_keys > cap - reds
+        {
             Some("The keys exceed your inventory limit. No gold spent.".into())
         } else {
             None
@@ -477,13 +510,22 @@ pub(super) fn confirm(
         }
         stats.gold -= price;
         stats.yellow_keys += yellows;
-        stats.blue_keys += 1;
+        stats.blue_keys += blues;
+        stats.red_keys += reds;
+        if beat == StoryBeat::RedKeyOffer {
+            tower.red_key_purchase = Some(if tower.vampire.dormant() {
+                RedKeyPurchase::BeforeVampireDoor
+            } else {
+                RedKeyPurchase::AfterVampireDoor
+            });
+        }
         tower.set(site, Tile::Story(tip));
         return Some(done(vec![site]));
     }
     if matches!(
         beat,
         StoryBeat::StoneManHint
+            | StoryBeat::RedKeyTip
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleTip
             | StoryBeat::ArchmageHint

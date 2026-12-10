@@ -252,6 +252,7 @@ mod dev_tools;
 mod captain;
 mod prison;
 mod red_key;
+mod red_merchant;
 mod shield;
 mod silver_shield;
 mod sword;

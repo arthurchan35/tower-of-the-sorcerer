@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use std::sync::OnceLock;
 
 const OLD: &str = "tower-f01-f38-v1";
-const OUT: &str = "D L D2 R D2 L D3 L D R U R";
-const BACK: &str = "L U3 R U2 L U2 R U2";
+pub(super) const OUT: &str = "D L D2 R D2 L D3 L D R U R";
+pub(super) const BACK: &str = "L U3 R U2 L U2 R U2";
 
 fn ledger(r: &Run) -> (i32, i32, i32, i32, u32, u32, u32) {
     let s = r.stats;
@@ -29,7 +29,7 @@ fn ledger(r: &Run) -> (i32, i32, i32, i32, u32, u32, u32) {
     )
 }
 
-fn ready() -> Value {
+pub(super) fn ready() -> Value {
     static SLOT: OnceLock<Value> = OnceLock::new();
     SLOT.get_or_init(|| {
         let mut r = at_stair(true);
