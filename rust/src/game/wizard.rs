@@ -1,5 +1,7 @@
 //! Wizard rooms share one cardinal arrival spell, including when a pickup opens a retreat.
 //! Their boards, activated gates and safe return paths are different.
+pub(super) mod high;
+
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
     TilePos, Tower,
@@ -148,18 +150,20 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     }
     if floor == SOUTH_PASSAGE {
         return Some(match (kind, id) {
-            (Environment, 1) if !matches!((at.col, at.row), (6, 0) | (10, 4)) => {
+            (Environment, 1) if !matches!((at.col, at.row), (6, 0) | (10, 4) | (7, 7)) => {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
             (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
             (Enemy, 26) if matches!((at.col, at.row), (4, 0) | (8, 6)) => return None,
+            (Enemy, high::ID) if at == high::ANCHOR.at => return None,
             (Enemy, 28) if at == [7, 2].into() => return None,
             (Enemy, 29) if at == [10, 5].into() => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Actor, 44) => Blocker::ScrollMerchant,
             (Item, 7) if at == [5, 1].into() => return None,
             (Item, 5) if at == [3, 1].into() => return None,
-            (Item, 1) if at == [7, 5].into() => return None,
+            (Item, 8) if at == [10, 9].into() => return None,
+            (Item, 1) if matches!((at.col, at.row), (7, 5) | (10, 8 | 10)) => return None,
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });
@@ -206,9 +210,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     Ok(())
 }
 
-/// Master3/4 react to cardinal, successful player arrivals. Master4 tries to
-/// move *itself* away; its far square is masonry for every released approach,
-/// so neither a hero displacement nor a second saved wizard position exists.
+/// Count live Master3/4 spells on a successful arrival, before any caster retreats.
 fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     use Direction::{Down, Left, Right, Up};
     [Left, Right, Up, Down]
@@ -256,6 +258,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // The eastern key pocket has only one unassisted exit: back across
         // (8,5), unless its own Apprentice has been defeated.
         (SOUTH_PASSAGE, 7, 5 | 6) => cost(8, 5),
+        // From the upper yellow gate and the NE spur the only walk back
+        // also steps onto (7,6). Neither spell belongs to the retreating High.
+        (SOUTH_PASSAGE, 7..=10, 7..=10) => cost(7, 6) + cost(8, 5),
         // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),

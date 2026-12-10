@@ -7,7 +7,7 @@ use tower_of_the_sorcerer::{
 };
 
 #[test]
-fn p_is_modal_exclusive_and_refreshes_only_the_wall_before_the_separate_bomb_pickup() {
+fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells() {
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
@@ -109,9 +109,86 @@ fn p_is_modal_exclusive_and_refreshes_only_the_wall_before_the_separate_bomb_pic
     }
     assert_eq!(*app.world().get::<TilePos>(hero).unwrap(), bomb);
     assert!(!tile_entities(app.world_mut()).contains_key(&bomb));
-    assert_eq!(app.world().get::<Text>(gear).unwrap().as_str(), "Bomb");
+    assert_eq!(app.world().get::<Text>(gear).unwrap().as_str(), "Bomb [B]");
     let earned = *app.world().get::<PlayerStats>(hero).unwrap();
     press(&mut app, &[KeyCode::KeyB, KeyCode::KeyP]);
     assert_eq!(*app.world().get::<PlayerStats>(hero).unwrap(), earned);
-    assert_eq!(app.world().get::<Text>(gear).unwrap().as_str(), "Bomb");
+    assert_eq!(app.world().get::<Text>(gear).unwrap().as_str(), "Bomb [B]");
+    // Only travel is shortened: both item acquisition and use pass through
+    // the real keyboard/Game/Render schedules. The donor Wizard must replace
+    // only its own old sprite, then disappear once without paying melee gold.
+    app.insert_resource(CurrentFloor(47));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(7, 6),
+        PlayerStats {
+            health: 1004,
+            yellow_keys: 3,
+            ..earned
+        },
+    ));
+    app.update();
+    step(&mut app, Direction::Up); // pay the gate
+    let mut before = tile_entities(app.world_mut());
+    let anchor = TilePos::new(7, 9);
+    let pin = TilePos::new(7, 10);
+    let old = before.remove(&anchor).unwrap();
+    let mut shifted = app
+        .world()
+        .resource::<Messages<TileChanged>>()
+        .get_cursor_current();
+    step(&mut app, Direction::Up);
+    let redraws: Vec<_> = shifted
+        .read(app.world().resource::<Messages<TileChanged>>())
+        .map(|e| e.0.at)
+        .collect();
+    assert_eq!(redraws, [anchor, pin]);
+    let mut after = tile_entities(app.world_mut());
+    let moved = after.remove(&pin).unwrap();
+    assert_ne!(moved, old);
+    assert_eq!(before, after);
+    assert!(app.world().get::<SpriteAnimation>(moved).is_some());
+    step(&mut app, Direction::Up);
+    let pinned = *app.world().get::<PlayerStats>(hero).unwrap();
+
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Dialogue(StoryBeat::WizardHint));
+    app.update();
+    app.world_mut().write_message(TurnIntent::UseBomb);
+    press(&mut app, &[KeyCode::KeyB]);
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&pinned));
+    assert_eq!(tile_entities(app.world_mut()).get(&pin), Some(&moved));
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Playing);
+    app.update();
+    let mut spent = app
+        .world()
+        .resource::<Messages<TileChanged>>()
+        .get_cursor_current();
+    press(&mut app, &[KeyCode::KeyB, KeyCode::ArrowUp]);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&anchor));
+    assert_eq!(
+        *app.world().get::<PlayerStats>(hero).unwrap(),
+        PlayerStats {
+            has_bomb: false,
+            ..pinned
+        }
+    );
+    assert!(app.world().get::<Text>(gear).unwrap().is_empty());
+    assert_eq!(tile_entities(app.world_mut()), before);
+    assert_eq!(
+        spent
+            .read(app.world().resource::<Messages<TileChanged>>())
+            .map(|e| e.0.at)
+            .collect::<Vec<_>>(),
+        [pin]
+    );
+    press(&mut app, &[KeyCode::KeyB]);
+    assert_eq!(
+        spent
+            .read(app.world().resource::<Messages<TileChanged>>())
+            .count(),
+        0
+    );
 }

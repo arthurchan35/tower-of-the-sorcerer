@@ -11,12 +11,12 @@ use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::game::late_thief;
 use crate::game::stats::MAX_SAVED_STAT;
 use crate::game::story::{LATE_BLUE_KEYS, LATE_BLUE_MERCHANT};
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
+use crate::game::{late_thief, wizard::high};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -53,7 +53,8 @@ const WEST_SUPPLIES: &str = "tower-f01-f46-v2";
 const SOUTH_PASSAGE: &str = "tower-f01-f47-v1";
 const OCTOPUS: &str = "tower-f01-f47-v2";
 const PICKAXE_CACHE: &str = "tower-f01-f47-v3";
-pub(super) const CONTENT: &str = "tower-f01-f47-v4";
+const EAST_APPROACH: &str = "tower-f01-f47-v4";
+pub(super) const CONTENT: &str = "tower-f01-f47-v5";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +68,8 @@ pub(crate) struct Checkpoint {
     vampire: Option<vampire::Phase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     red_key_purchase: Option<RedKeyPurchase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bomb_use: Option<high::BombUse>,
     cells: Vec<Delta>,
 }
 
@@ -231,6 +234,7 @@ impl Checkpoint {
                 .context("finish the captain dialogue first")?,
             vampire: (!tower.vampire.dormant()).then_some(tower.vampire),
             red_key_purchase: tower.red_key_purchase,
+            bomb_use: tower.bomb_use,
             cells,
         };
         ensure!(
@@ -284,7 +288,9 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => crate::game::wizard::SOUTH_PASSAGE,
+            CONTENT | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
+                crate::game::wizard::SOUTH_PASSAGE
+            }
             WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
             LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
@@ -328,9 +334,17 @@ impl Checkpoint {
             s.floor == crate::game::wizard::SOUTH_PASSAGE && s.at.col >= 7 && s.at.row >= 2
         };
         ensure!(
-            self.content == CONTENT
+            matches!(self.content.as_str(), CONTENT | EAST_APPROACH)
                 || !(east_approach(self.hero) || self.cells.iter().any(|d| east_approach(d.site))),
             "F47 east approach was sealed in this revision"
+        );
+        let north = |s: Location| east_approach(s) && s.at.row >= high::GATE.at.row;
+        ensure!(
+            self.content == CONTENT
+                || (self.bomb_use.is_none()
+                    && !north(self.hero)
+                    && !self.cells.iter().any(|d| north(d.site))),
+            "F47 High Wizard passage was sealed in this revision"
         );
         let supports_late_blue_trade =
             max_floor >= crate::game::wizard::EAST_AISLE || self.content == LATE_BLUE_TRADE;
@@ -399,8 +413,14 @@ impl Checkpoint {
         };
 
         let mut staged = Tower::bundled()?;
-        let supports_octopus = matches!(self.content.as_str(), OCTOPUS | PICKAXE_CACHE | CONTENT);
-        let supports_pickaxe_cache = matches!(self.content.as_str(), PICKAXE_CACHE | CONTENT);
+        let supports_octopus = matches!(
+            self.content.as_str(),
+            OCTOPUS | PICKAXE_CACHE | EAST_APPROACH | CONTENT
+        );
+        let supports_pickaxe_cache = matches!(
+            self.content.as_str(),
+            PICKAXE_CACHE | EAST_APPROACH | CONTENT
+        );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
         let breached = changes.get(&pickaxe_cache::BREACH) == Some(&Cell::Empty);
@@ -413,10 +433,30 @@ impl Checkpoint {
         );
         ensure!(
             (!breached || (supports_pickaxe_cache && pickaxe_taken))
-                && self.stats.has_bomb == bomb_taken
+                && self.stats.has_bomb == (bomb_taken && self.bomb_use.is_none())
+                && (self.bomb_use.is_none() || bomb_taken)
                 && (!bomb_taken || breached),
             "Pickaxe breach, Bomb and inventory do not agree"
         );
+        // A displaced wizard always leaves its authored anchor empty. A
+        // defeated one leaves the same anchor and no live destination. Never
+        // hydrate an arbitrary enemy ID or accept a second copy of the caster.
+        let high_departed = empty(high::ANCHOR);
+        let high_pinned = changes.get(&high::PIN) == Some(&Cell::Enemy(high::ID));
+        ensure!(
+            (!high_departed || empty(high::GATE))
+                && (!high_pinned || high_departed)
+                && (self.bomb_use.is_none() || (high_departed && !high_pinned))
+                && (self.hero != high::APPROACH || high_departed),
+            "inconsistent High Wizard, yellow gate or Bomb history"
+        );
+        if high_pinned {
+            ensure!(high::shift(&mut staged), "invalid High Wizard retreat");
+        } else if self.bomb_use.is_some() {
+            // Unlike a melee win, the original Bomb ignores the target's armor.
+            staged.clear(high::ANCHOR);
+        }
+        staged.bomb_use = self.bomb_use;
         if breached {
             // Project only the one ordinary wall that this revision can remove.
             // The shared reachability pass must still prove the trip to it and
@@ -828,7 +868,10 @@ impl Checkpoint {
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if *s == late_thief::FRIEND && jail.friend_present() {
+                            if *s == high::PIN && high_pinned {
+                                // The caster is solid, not a new flood-fill origin.
+                                reachable.contains(&high::APPROACH)
+                            } else if *s == late_thief::FRIEND && jail.friend_present() {
                                 // An actor occupies this cell; the entry next door was proven above.
                                 true
                             } else if won_gauntlet
