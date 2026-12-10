@@ -280,15 +280,14 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         return None; // All 28 original placements are active.
     }
     if floor == super::magic_guard::FLOOR {
-        // Only the west blue door and one yellow beyond it change from the
-        // center-aisle release. No generated room, gate phase or flyer.
+        // Enable only the original west supply room and the two High approaches.
         let xy = (at.col, at.row);
         return Some(match (kind, id) {
-            (Environment, 1) if !matches!(xy, (5, 2..=4) | (3, 3)) => {
+            (Environment, 1) if !matches!(xy, (5, 2..=4) | (3, 3) | (2, 7) | (10, 7..=9)) => {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
-            (Environment, 2) if xy != (4, 5) => Blocker::SealedGate(DoorColor::Blue),
-            (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2, 6) | (0, 5) | (1 | 2, 4)) => {
+            (Environment, 2) if !matches!(xy, (4 | 6, 5)) => Blocker::SealedGate(DoorColor::Blue),
+            (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2 | 8, 6) | (1, 9) | (0, 5) | (1 | 2, 4)) => {
                 Blocker::DormantEnemy(id)
             }
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
@@ -404,7 +403,7 @@ fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
             }
             match floor.get(next) {
                 Some(Tile::Enemy(e)) if e.id == 26 => 100,
-                Some(Tile::Enemy(e)) if e.id == 27 => 200,
+                Some(Tile::Enemy(e) | Tile::ConcealedEnemy(e)) if e.id == 27 => 200,
                 _ => 0,
             }
         })
@@ -426,6 +425,12 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             let lower_blocked = occupied(1, 4) || occupied(2, 4);
             let corner_blocked = at == [0, 6].into() && occupied(0, 5);
             i32::from(lower_blocked) * cost(2, 5) + i32::from(corner_blocked) * cost(1, 6)
+        }
+        (super::magic_guard::FLOOR, 2, 10) | (super::magic_guard::FLOOR, 3, 9) => cost(2, 9),
+        (super::magic_guard::FLOOR, 8, 4) | (super::magic_guard::FLOOR, 9, 5..=6) => cost(8, 5),
+        (super::magic_guard::FLOOR, 8, 8 | 10) => cost(8, 9) + cost(9, 6) + cost(8, 5),
+        (super::magic_guard::FLOOR, 10, 6..=9) | (super::magic_guard::FLOOR, 7..=9, 9) => {
+            cost(9, 6) + cost(8, 5)
         }
         // On F49 even the cleared alcoves must return to the bottom row.
         // Only wards still ahead on the westward walk count, not this cell.

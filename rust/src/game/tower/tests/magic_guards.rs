@@ -47,8 +47,8 @@ fn ordinary_return_trip_pays_three_keys_and_takes_each_pulse_once() {
     r.follow("D2");
     assert!(matches!(
         r.step(Right),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
+        ActionResult::LockedDoor {
+            color: DoorColor::Blue
         }
     ));
     r.follow("D4");
@@ -204,10 +204,7 @@ fn dev_controls_cannot_cut_into_deferred_wings_or_cancel_the_environmental_pulse
     r.step_with(Right, rules);
     r.follow("D2");
     r.stats.blue_keys = 1;
-    assert!(matches!(
-        r.step_with(Right, rules),
-        ActionResult::BlockedBy { .. }
-    ));
+    assert!(matches!(r.step_with(Right, rules), ActionResult::Bumped));
     assert_eq!(r.stats.blue_keys, 1);
     assert!(matches!(
         r.step_with(Left, rules),

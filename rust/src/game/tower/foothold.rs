@@ -693,6 +693,27 @@ pub(super) fn reachable(
         );
         reachable.extend(pocket);
     }
+    if tower.visited_f42 {
+        use crate::game::down_flyer::{F42, NORTH, Phase, SOUTH};
+        ensure!(
+            reachable.contains(&NORTH),
+            "unreachable F41 entry for the F42 visit"
+        );
+        if tower.down_flyer.is_some_and(Phase::split) {
+            // A certified north PageUp and the ordinary stair back land in the south.
+            // Model precisely that edge. Do not seed an arbitrary upper room or the hero.
+            ensure!(
+                crate::game::down_flyer::page(tower, NORTH, Stair::Up) == Some(F42)
+                    && tower.landing(Location {
+                        floor: 42,
+                        at: [5, 0].into()
+                    }) == Some(SOUTH),
+                "missing return from F42"
+            );
+            reachable.extend(reachable_from(tower, F42, max_floor, true));
+        }
+        ensure!(reachable.contains(&F42), "unreachable visited F42 stair");
+    }
     if let Some(flyer) = tower.flyer {
         use crate::game::flyer::{ENTRY, FLOOR, Flyer, ITEM, RETURN};
         // First prove the pickup and F43 return from the ordinary stair graph.

@@ -69,6 +69,16 @@ pub enum ActionResult {
         hp_lost: i32,
         changes: [Location; 2],
     },
+    WardedDoor {
+        at: TilePos,
+        hp_lost: i32,
+        shift: Option<[Location; 2]>,
+    },
+    WardedFlyer {
+        at: TilePos,
+        hp_lost: i32,
+    },
+    FlyerReturnNeeded,
     WizardRefused {
         hp_needed: i32,
     },
@@ -244,6 +254,13 @@ pub fn step_player(
                     hp_lost: pulse,
                     changes: [high::ANCHOR, high::PIN],
                 }
+            } else if pulse > 0
+                && let Some(changes) = super::down_flyer::flee(tower, site)
+            {
+                ActionResult::WizardRetreated {
+                    hp_lost: pulse,
+                    changes,
+                }
             } else if pulse > 0 {
                 ActionResult::WizardPulse { hp_lost: pulse }
             } else {
@@ -332,6 +349,14 @@ pub fn step_player(
             ActionResult::RevealedWall { at: to }
         }
         Some(Tile::Lava) => ActionResult::Lava,
+        Some(Tile::ConcealedEnemy(_) | Tile::SecretDoor) if site == super::down_flyer::EAST => {
+            if super::down_flyer::reveal(tower, *player, rules) {
+                ActionResult::RevealedPassage { at: to }
+            } else {
+                ActionResult::Bumped
+            }
+        }
+        Some(Tile::ConcealedEnemy(_)) => ActionResult::Bumped,
         Some(Tile::SecretDoor) => {
             tower.clear(site);
             ActionResult::RevealedPassage { at: to }
@@ -344,6 +369,10 @@ pub fn step_player(
             if (site == super::clock::BLUE || super::clock::owns(site))
                 && !super::clock::may_touch(tower, *player, site, rules)
             {
+                return ActionResult::Bumped;
+            }
+            let flyer_door = super::down_flyer::door(site);
+            if flyer_door && !super::down_flyer::may_touch(tower, *player, rules) {
                 return ActionResult::Bumped;
             }
             if !super::puppet::may_pay(tower, *player, site) {
@@ -366,18 +395,19 @@ pub fn step_player(
             }
             // Paying a northern gate commits to its whole return route.
             // Preflight before changing either the board or the key balance.
-            let guarded = [
-                super::flyer::YELLOW,
-                super::flyer::RED,
-                high::GATE,
-                super::wizard::NW_YELLOW,
-                super::wizard::NW_BLUE,
-                super::wizard::POTION_GATE,
-                super::wizard::NORTH_SHORTCUT,
-                super::wizard::WEST_YELLOW,
-                super::wizard::RED_GATE,
-            ]
-            .contains(&site)
+            let guarded = flyer_door
+                || [
+                    super::flyer::YELLOW,
+                    super::flyer::RED,
+                    high::GATE,
+                    super::wizard::NW_YELLOW,
+                    super::wizard::NW_BLUE,
+                    super::wizard::POTION_GATE,
+                    super::wizard::NORTH_SHORTCUT,
+                    super::wizard::WEST_YELLOW,
+                    super::wizard::RED_GATE,
+                ]
+                .contains(&site)
                 || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(to));
             let retreat = guarded.then(|| super::wizard::arrival(tower, site, stats, 0, Some(to)));
             let key = match color {
@@ -404,7 +434,18 @@ pub fn step_player(
                 if site != super::wizard::WEST_YELLOW {
                     player.at = to;
                 }
-                if super::clock::record_payment(tower, site) {
+                if flyer_door
+                    && let Some(Ok(pulse)) = retreat
+                    && pulse > 0
+                {
+                    stats.health -= pulse;
+                    let shift = super::down_flyer::flee(tower, site);
+                    ActionResult::WardedDoor {
+                        at: to,
+                        hp_lost: pulse,
+                        shift,
+                    }
+                } else if super::clock::record_payment(tower, site) {
                     ActionResult::ClockSolved
                 } else {
                     ActionResult::OpenedDoor { at: to, color }
@@ -490,6 +531,16 @@ pub fn step_player(
             if kind == ItemKind::Mirror && !super::clock::collect(tower, *player, site, rules) {
                 return ActionResult::Bumped;
             }
+            if kind == ItemKind::DownFlyer {
+                if after.health < super::down_flyer::pickup_min(tower, &after) {
+                    return ActionResult::WizardRefused { hp_needed: 1 };
+                }
+                if site != super::down_flyer::DROP
+                    || !super::down_flyer::collect(tower, *player, rules)
+                {
+                    return ActionResult::Bumped;
+                }
+            }
             if kind == ItemKind::UpFlyer {
                 if site != super::flyer::ITEM
                     || tower.flyer.is_some()
@@ -508,6 +559,12 @@ pub fn step_player(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            let flyer_high = enemy.id == 27 && super::down_flyer::fights(tower, target);
+            if (flyer_high || site.floor == 41 && site.at == [8, 6].into())
+                && !super::down_flyer::may_touch(tower, *player, rules)
+            {
+                return ActionResult::Bumped;
+            }
             if target == super::finale::ACTOR
                 && (enemy != tower.finale.boss || !super::finale::may_fight(tower, *player))
             {
@@ -551,7 +608,10 @@ pub fn step_player(
             } = outcome
             {
                 if stats.gold > super::stats::MAX_SAVED_STAT - gold_gained {
-                    if super::flyer::GUARDS.contains(&target) {
+                    if flyer_high
+                        || super::flyer::GUARDS.contains(&target)
+                        || site.floor == 41 && site.at == [8, 6].into()
+                    {
                         return ActionResult::SacredRoomLimit;
                     }
                     if target == super::finale::ACTOR {
@@ -572,6 +632,12 @@ pub fn step_player(
                     Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
                 };
                 let hp_lost = hp_lost + pulse;
+                if flyer_high
+                    && target != super::down_flyer::WEST
+                    && !super::down_flyer::can_split(tower, *player, stats, hp_lost, target)
+                {
+                    return ActionResult::FlyerReturnNeeded;
+                }
                 outcome = CombatOutcome::PlayerWins {
                     gold_gained,
                     hp_lost,
@@ -595,6 +661,13 @@ pub fn step_player(
     if *player != previous
         && let Some(hp_lost) = super::magic_guard::on_arrival(tower, *player, stats)
     {
+        if let ActionResult::PickedUp {
+            at,
+            item: ItemKind::DownFlyer,
+        } = result
+        {
+            return ActionResult::WardedFlyer { at, hp_lost };
+        }
         return ActionResult::GuardPulse { hp_lost };
     }
     result
@@ -628,7 +701,7 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
                 stats.shield = Some(kind);
             }
         }
-        ItemKind::Mirror | ItemKind::UpFlyer | ItemKind::PharaohScepter => {}
+        ItemKind::Mirror | ItemKind::UpFlyer | ItemKind::DownFlyer | ItemKind::PharaohScepter => {}
     }
 }
 

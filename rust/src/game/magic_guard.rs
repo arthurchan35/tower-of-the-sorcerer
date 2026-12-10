@@ -25,16 +25,20 @@ pub(super) fn central_pair(floor: &Floor, removed: Option<TilePos>) -> bool {
 
 pub(super) const CENTRAL_MIDPOINT: TilePos = TilePos { col: 6, row: 7 };
 
+pub(super) fn f41_pair(floor: &Floor) -> bool {
+    [4, 6]
+        .into_iter()
+        .all(|x| has_guard(floor, TilePos::new(x, MIDPOINT.row)))
+}
+
 /// Called at the turn boundary only after a successful arrival, never on a
-/// render tick or load. Neither midpoint shares a pickup, fight or flat spell.
+/// render tick or load. The F41 Flyer can share its arrival with the paired strike.
 pub(super) fn on_arrival(tower: &Tower, at: Location, stats: &mut PlayerStats) -> Option<i32> {
     if stats.shield == Some(Shield::SacredShield) {
         return None;
     }
     let live = match at.floor {
-        FLOOR if at.at == MIDPOINT => [4, 6]
-            .into_iter()
-            .all(|x| has_guard(tower.floor(FLOOR), TilePos::new(x, MIDPOINT.row))),
+        FLOOR if at.at == MIDPOINT => f41_pair(tower.floor(FLOOR)),
         super::wizard::EAST_ENTRY if at.at == CENTRAL_MIDPOINT => {
             central_pair(tower.floor(at.floor), None)
         }

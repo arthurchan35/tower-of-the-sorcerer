@@ -67,6 +67,9 @@ pub struct Tower {
     pub(super) earthquake: Option<super::earthquake::Scroll>,
     pub(super) clock: Option<super::clock::Face>,
     pub(super) flyer: Option<super::flyer::Flyer>,
+    pub(super) down_flyer: Option<super::down_flyer::Phase>,
+    pub(super) down_high: EnemyTile,
+    pub(super) visited_f42: bool,
     pub(super) stair_visits: Option<super::scepter::Visits>,
     // Immutable provenance, not every tile currently drawn as a wall.
     pub(super) earthquake_masonry: std::collections::BTreeSet<TilePos>,
@@ -118,6 +121,27 @@ impl Tower {
             .then(|| self.landing(source))
             .flatten()
         })
+    }
+
+    pub(crate) fn has_down_flyer(&self) -> bool {
+        self.down_flyer == Some(super::down_flyer::Phase::Held)
+    }
+
+    pub(super) fn rooted_ground(&self, start: Location, hero: Location) -> bool {
+        foothold::rooted_ground(self, start, hero)
+    }
+
+    pub(super) fn f41_south_return(&self, hero: Location) -> bool {
+        hero.floor == 41
+            && self.floor(41).get(hero.at).is_none()
+            && foothold::walkable(
+                self,
+                super::down_flyer::SOUTH,
+                41..=41,
+                false,
+                Some(super::down_flyer::CUT),
+            )
+            .contains(&hero)
     }
 
     pub(crate) fn has_flyer(&self) -> bool {
@@ -230,6 +254,12 @@ impl Tower {
             earthquake: None,
             flyer: None,
             stair_visits: None,
+            down_flyer: None,
+            visited_f42: false,
+            down_high: EnemyTile {
+                id: 27,
+                stats: *stats.get(&27).context("missing High Wizard")?,
+            },
             clock: None,
             earthquake_masonry,
             pickaxe_breach: None,
@@ -313,6 +343,9 @@ impl Tower {
         if !matches!(self.floor(site.floor).get(site.at), Some(Tile::Enemy(e)) if e.id == enemy_id)
         {
             return (None, None);
+        }
+        if enemy_id == 27 && super::down_flyer::fights(self, site) {
+            return (Some(super::down_flyer::victory(self, site)), None);
         }
         if site == super::archmage::BOSS && enemy_id == super::archmage::ID {
             return (
@@ -399,7 +432,7 @@ impl Tower {
             return true;
         }
         // Keep the unopened upper-floor side wings sealed even in dev mode.
-        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE | super::wizard::EAST_ENTRY | super::wizard::RED_ENTRY) || octopus::blocks_phasing(self, site) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || clock_enclosure || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE | super::wizard::EAST_ENTRY | super::wizard::RED_ENTRY) || octopus::blocks_phasing(self, site) || magic_guard::blocks_phasing(site) || (self.down_flyer.is_some_and(super::down_flyer::Phase::split) && site == super::down_flyer::CUT) || gauntlet::blocks_phasing(self, site) || clock_enclosure || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())

@@ -44,6 +44,7 @@ fn funded() -> Run {
                 (clock::ENTRY, 3092, 601, 535, 421, 8, 2, 1)
             );
             let mut v = save(&r);
+            v.as_object_mut().unwrap().remove("visited_f42"); // Not recorded by this historical release.
             v["content"] = "tower-f01-f50-v3".into();
             v
         })
@@ -52,7 +53,7 @@ fn funded() -> Run {
     .unwrap()
 }
 
-fn entrance() -> Run {
+pub(super) fn entrance() -> Run {
     let mut r = funded();
     let before = r.stats;
     r.follow(ROUTE);

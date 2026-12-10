@@ -45,6 +45,7 @@ pub(super) fn funded() -> Run {
         );
         let mut slot = save(&r);
         slot["content"] = json!("tower-f01-f45-v2");
+        slot.as_object_mut().unwrap().remove("visited_f42");
         slot
     });
     load(slot.clone()).unwrap()

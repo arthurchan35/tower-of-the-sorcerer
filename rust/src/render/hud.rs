@@ -115,6 +115,7 @@ pub fn sync_stats(
             tower.has_mirror().then_some("Mirror [M]"),
             tower.has_earthquake().then_some("Earthquake [E]"),
             tower.has_flyer().then_some("Up Flyer [U]"),
+            tower.has_down_flyer().then_some("Down Flyer"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
             p.has_bomb.then_some("Bomb [B]"),
             p.has_holy_water.then_some("Holy Water [H]"),

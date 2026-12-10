@@ -58,6 +58,7 @@ fn reserve_run(extra_yellows: bool, take_potion: bool) -> Run {
             assert_eq!((r.stats.health, r.stats.attack, r.stats.defense, r.stats.gold), (406,145,193,2439));
         }
         let mut old = save(&r);
+        old.as_object_mut().unwrap().remove("visited_f42"); // Not recorded by this historical release.
         old["content"] = json!("tower-f01-f42-v1");
         old
     });

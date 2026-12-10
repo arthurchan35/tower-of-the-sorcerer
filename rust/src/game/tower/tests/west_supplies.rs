@@ -327,7 +327,7 @@ fn each_defeated_west_enemy_removes_only_the_retreat_cost_it_actually_opens() {
 }
 
 #[test]
-fn the_92_source_rows_open_only_the_existing_center_and_western_footprint() {
+fn the_92_source_rows_open_only_the_center_supplies_and_two_high_approaches() {
     let rows: Vec<_> = data::load_map(include_str!("../../../../assets/data/map.json"))
         .unwrap()
         .into_iter()
@@ -369,6 +369,10 @@ fn the_92_source_rows_open_only_the_existing_center_and_western_footprint() {
         .chain((0..=2).flat_map(|x| (4..=6).map(move |y| TilePos::new(x, y))))
         .chain((0..=2).map(|y| TilePos::new(2, y)))
         .chain((0..=5).map(|y| TilePos::new(3, y)))
+        .chain((7..=10).map(|y| TilePos::new(2, y)))
+        .chain((6..=9).map(|x| TilePos::new(x, 5)))
+        .chain((7..=9).map(|y| TilePos::new(10, y)))
+        .chain([[1, 9], [3, 9], [8, 4], [8, 6], [9, 6], [10, 6]].map(Into::into))
         .collect();
     assert_eq!(seen, expected);
     for xy in [[4, 5], [3, 3], [2, 6], [1, 10], [4, 4], [2, 2], [3, 0]] {
@@ -397,12 +401,7 @@ fn no_clip_cannot_skip_a_matching_key_or_reach_other_pockets() {
         invulnerable: true,
     };
     let origin = r.stats;
-    assert!(matches!(
-        r.step_with(Right, rules),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
-        }
-    ));
+    assert!(matches!(r.step_with(Right, rules), ActionResult::Bumped));
     assert_eq!(r.stats, origin);
     r.stats.blue_keys = 0;
     assert!(matches!(
@@ -432,12 +431,7 @@ fn no_clip_cannot_skip_a_matching_key_or_reach_other_pockets() {
         ActionResult::WizardPulse { hp_lost: 100 }
     ));
     r.step_with(Up, rules); // Ordinary dev fight defeats the west Apprentice.
-    assert!(matches!(
-        r.step_with(Up, rules),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Up, rules), ActionResult::Bumped));
     assert_eq!(
         (
             r.hero,
