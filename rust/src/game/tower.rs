@@ -56,6 +56,8 @@ pub struct Tower {
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
+    pub(super) plot18: Option<super::puppet::Plot18>,
+    pub(super) puppet_cue: Option<super::PuppetCue>,
     pub(super) archmage: Option<super::archmage::Receipt>,
     pub(super) demon: super::demon::Court,
     pub(super) vampire: vampire::Phase,
@@ -164,6 +166,8 @@ impl Tower {
             captain,
             red_key_purchase: None,
             archmage: None,
+            plot18: None,
+            puppet_cue: None,
             bomb_use: None,
             prison_blessing: None,
             demon: super::demon::Court::new(
@@ -306,7 +310,7 @@ impl Tower {
             return true;
         }
         // Enter the lava chamber only through its paid door and genuinely cleared lava.
-        if site.floor == super::freeze::FLOOR && site.at.row >= 1 {
+        if super::freeze::supports(site.floor) && site.at.row >= 1 {
             return true;
         }
         // Keep the unopened upper-floor side wings sealed even in dev mode.

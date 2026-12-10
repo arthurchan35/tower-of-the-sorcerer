@@ -303,6 +303,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantItem(7)) => "red_gem",
         Tile::Blocker(Blocker::DormantItem(8)) => "blue_gem",
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
+        Tile::Story(StoryBeat::Puppet(_)) => "princess_doll",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
@@ -411,7 +412,9 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             Color::NONE
         }
         Tile::Blocker(Blocker::Figure(_)) => Color::srgb(0.75, 0.53, 0.77),
-        Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
+        Tile::Blocker(Blocker::Princess) | Tile::Story(StoryBeat::Puppet(_)) => {
+            Color::srgb(0.90, 0.69, 0.75)
+        }
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),

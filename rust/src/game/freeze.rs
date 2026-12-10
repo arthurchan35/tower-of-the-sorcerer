@@ -1,5 +1,5 @@
 //! The charm removes whole cardinal batches of lava without moving or spending
-//! the item. Only F13 admits this action; the F26 moat belongs to another event.
+//! the item. The F13 lake and F26 moat both use the same rooted proof.
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
@@ -19,7 +19,11 @@ pub(super) const ITEM: ItemKind = ItemKind::Weapon {
     attack_bonus: BONUS,
 };
 
-fn neighbors(pos: TilePos) -> impl Iterator<Item = TilePos> + Clone {
+pub(super) fn supports(id: i32) -> bool {
+    matches!(id, FLOOR | super::puppet::FLOOR)
+}
+
+pub(super) fn neighbors(pos: TilePos) -> impl Iterator<Item = TilePos> + Clone {
     [
         Direction::Up,
         Direction::Down,
@@ -54,12 +58,12 @@ fn reachable(original: &Floor, board: &Floor) -> HashSet<TilePos> {
 }
 
 pub(super) fn can_use(tower: &Tower, stats: &PlayerStats, hero: Location) -> bool {
-    if hero.floor != FLOOR || !hero.at.in_bounds() || !stats.has_freeze_charm {
+    if !supports(hero.floor) || !hero.at.in_bounds() || !stats.has_freeze_charm {
         return false;
     }
     // Having won the Dragon fight does not collect its separate center item.
     let dragon_board = tower.floor(dragon::CENTER.floor);
-    let floor = tower.floor(FLOOR);
+    let floor = tower.floor(hero.floor);
     dragon_board.get(dragon::SEAL.at).is_none()
         && dragon_board.get(dragon::CENTER.at).is_none()
         && floor.get(hero.at).is_none()
@@ -71,8 +75,8 @@ pub(super) fn use_charm(tower: &mut Tower, stats: &PlayerStats, hero: Location) 
         return vec![];
     }
     let targets: Vec<_> = neighbors(hero.at)
-        .filter(|&p| tower.floor(FLOOR).get(p) == Some(&Tile::Lava))
-        .map(|at| Location { floor: FLOOR, at })
+        .filter(|&p| tower.floor(hero.floor).get(p) == Some(&Tile::Lava))
+        .map(|at| Location { at, ..hero })
         .collect();
     for &s in &targets {
         tower.clear(s);
@@ -81,28 +85,27 @@ pub(super) fn use_charm(tower: &mut Tower, stats: &PlayerStats, hero: Location) 
 }
 
 pub(super) fn validate(
+    floor_id: i32,
     original: &Floor,
     board: &Floor,
     hero: Location,
     admitted: bool,
-) -> Result<()> {
+) -> Result<HashSet<TilePos>> {
     let removed: Vec<_> = original
         .iter()
         .filter_map(|(p, t)| (t == &Tile::Lava && board.get(p).is_none()).then_some(p))
         .collect();
-    let taken = board.get(SWORD.at).is_none();
+    let taken = floor_id == FLOOR && board.get(SWORD.at).is_none();
     ensure!(
         admitted || (removed.is_empty() && !taken),
-        "F13 lava or sword before the Freeze Charm"
+        "F{floor_id} lava or sword before the Freeze Charm"
     );
-    if !removed.is_empty() || taken || hero.floor == FLOOR {
-        let seen = reachable(original, board);
-        ensure!(
-            removed.iter().all(|p| seen.contains(p))
-                && (!taken || seen.contains(&SWORD.at))
-                && (hero.floor != FLOOR || seen.contains(&hero.at)),
-            "unreachable F13 thaw, sword or hero"
-        );
-    }
-    Ok(())
+    let seen = reachable(original, board);
+    ensure!(
+        removed.iter().all(|p| seen.contains(p))
+            && (!taken || seen.contains(&SWORD.at))
+            && (hero.floor != floor_id || seen.contains(&hero.at)),
+        "unreachable F{floor_id} thaw, sword or hero"
+    );
+    Ok(seen)
 }

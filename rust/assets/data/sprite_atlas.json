@@ -1,6 +1,7 @@
 {
   "tile_size": 32,
   "sheets": {
+    "F26-Puppet.png": { "columns": 1, "rows": 1 },
     "F15-Octopus.png": { "columns": 3, "rows": 1 },
     "F37-Bomb.png": { "columns": 1, "rows": 1 },
     "F31-KeyMerchant.png": { "columns": 2, "rows": 1 },
@@ -227,6 +228,7 @@
       "frames": [[3, 0]],
       "fps": 0.0
     },
+    "princess_doll": { "sheet": "F26-Puppet.png", "frames": [[0, 0]], "fps": 0.0 },
     "red_key": {
       "sheet": "Item01-01.png",
       "frames": [[2, 0]],
