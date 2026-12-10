@@ -239,3 +239,80 @@ fn ordinary_bat_and_apprentice_sprites_clear_only_on_victory_and_stair_stays_vis
         assert_eq!(app.world().resource::<CurrentFloor>().0, 48);
     }
 }
+
+#[test]
+fn both_blue_sprites_clear_on_separate_inputs_and_the_central_ward_still_hits() {
+    use KeyCode::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(48));
+    // Headless input/scene fixture; the rules replay earns these stats from F1.
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(10, 1),
+        PlayerStats {
+            health: 1288,
+            attack: 157,
+            defense: 211,
+            blue_keys: 2,
+            ..default()
+        },
+    ));
+    app.update();
+    let mut drawn = tile_entities(app.world_mut());
+    let east = TilePos::new(10, 9);
+    let shortcut = TilePos::new(4, 9);
+    for _ in 0..8 {
+        press(&mut app, U);
+    }
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(
+        (
+            app.world().get::<TilePos>(hero),
+            stats.health,
+            stats.blue_keys
+        ),
+        (Some(&east), 1188, 1)
+    );
+    drawn.remove(&east).unwrap();
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    press(&mut app, U);
+    for _ in 0..6 {
+        press(&mut app, L);
+    }
+    for x in 6..=8 {
+        drawn.remove(&[x, 10].into()).unwrap();
+    }
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+
+    press(&mut app, D);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("Opened Blue door")
+    );
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(
+        (
+            app.world().get::<TilePos>(hero),
+            stats.health,
+            stats.blue_keys
+        ),
+        (Some(&shortcut), 1788, 0)
+    );
+    drawn.remove(&shortcut).unwrap();
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    // This once-paid bypass remains open, but does not turn off the ward.
+    for key in [D, U, D, D, R, R] {
+        press(&mut app, key);
+    }
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[6, 7].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 894);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("-894 HP")
+    );
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+}

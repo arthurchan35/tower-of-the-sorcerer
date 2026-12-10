@@ -76,12 +76,12 @@ fn paid_cache_and_partial_loot_survive_the_real_stair_trip_without_free_keys() {
         assert_eq!(r.stats.health, hp);
         restore(&mut r);
     }
-    r.follow("L2"); // The western blue stays sealed and cannot be purchased.
+    r.follow("L2"); // The optional shortcut needs a second blue.
     let before = save(&r);
     assert!(matches!(
         r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
+        ActionResult::LockedDoor {
+            color: DoorColor::Blue
         }
     ));
     assert_eq!(save(&r), before);
@@ -199,6 +199,11 @@ fn all_three_casters_contribute_only_their_actual_hits_to_arrival_and_retreat() 
 fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing() {
     let mut r = stair(true);
     r.follow("L U7");
+    // Boundary fixture: with no potions left to credit, the real gate
+    // still requires enough HP for all the living casters on the way home.
+    for x in 6..=8 {
+        r.tower.clear(loc(48, x, 10));
+    }
     r.stats.health = 400;
     let before = (r.hero, r.stats);
     assert!(matches!(
@@ -211,7 +216,17 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
         Some(&Tile::Door(DoorColor::Blue))
     );
     r.stats.health = 401;
-    r.follow("U2 L3"); // Only the third potion is still available.
+    r.follow("U");
+    assert_eq!(r.hero, wizard::POTION_GATE);
+    let mut r = stair(true);
+    r.follow("L U7");
+    r.stats.health = 1; // Buying this gate makes the full cache available now.
+    r.follow("U");
+    assert_eq!(
+        (r.hero, r.stats.health, r.stats.blue_keys),
+        (wizard::POTION_GATE, 1, 0)
+    );
+    r.follow("U L3"); // Only the third potion is still available.
     r.stats.health = 200;
     assert!(matches!(
         r.step(Left),
@@ -365,8 +380,9 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
         assert!(matches!(floor.get([0, y].into()), Some(Tile::Enemy(e)) if e.id == id));
     }
     assert!(floor.get([9, 7].into()).is_none() && floor.get([10, 7].into()).is_none());
+    assert_eq!(floor.get([4, 9].into()), Some(&Tile::Door(DoorColor::Blue)));
     assert_eq!(
-        floor.get([4, 9].into()),
+        floor.get([1, 7].into()),
         Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)))
     );
     let mut seen = HashSet::new();
@@ -392,7 +408,19 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
         .chain((4..10).map(|x| [x, 10].into()))
         .chain((6..10).map(|x| [x, 4].into()))
         .chain((4..10).map(|x| [x, 7].into()))
-        .chain([[3, 6], [4, 6], [4, 8], [6, 6], [6, 8], [8, 6], [8, 8]].map(Into::into))
+        .chain(
+            [
+                [3, 6],
+                [4, 6],
+                [4, 8],
+                [4, 9],
+                [6, 6],
+                [6, 8],
+                [8, 6],
+                [8, 8],
+            ]
+            .map(Into::into),
+        )
         .chain([[0, 6], [1, 6], [2, 6], [0, 5], [3, 5]].map(Into::into))
         .chain((1..=4).map(|y| [0, y].into()))
         .chain((2..=4).flat_map(|x| (3..=4).map(move |y| [x, y].into())))

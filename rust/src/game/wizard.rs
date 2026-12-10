@@ -18,6 +18,11 @@ pub(super) const POTION_GATE: Location = Location {
     at: TilePos { col: 10, row: 9 },
 };
 
+pub(super) const NORTH_SHORTCUT: Location = Location {
+    floor: EAST_ENTRY,
+    at: TilePos { col: 4, row: 9 },
+};
+
 /// Only these cells were unavailable before the central guard crossing.
 pub(super) fn central_footprint(at: TilePos) -> bool {
     matches!((at.col, at.row), (4..=9, 7) | (4 | 6 | 8, 6 | 8) | (3, 6))
@@ -29,7 +34,7 @@ pub(super) const WEST_YELLOW: Location = Location {
 };
 
 /// The Slime ledge, paid mouth, and the first Apprentice gallery on F48.
-/// All are west of the guard midpoint on the only released return route.
+/// All are on the west side of the central guard midpoint.
 pub(super) fn west_footprint(at: TilePos) -> bool {
     matches!((at.col, at.row), (0..=2, 6) | (0 | 3, 5) | (2..=4, 3..=4))
 }
@@ -49,6 +54,7 @@ fn west_of_midpoint(at: TilePos) -> bool {
 
 fn north_of_east_spell(at: TilePos) -> bool {
     matches!((at.col, at.row), (10, 5..=10) | (4..=9, 10))
+        || at == NORTH_SHORTCUT.at
         || central_footprint(at)
         || west_footprint(at)
         || stair_approach(at)
@@ -225,7 +231,9 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     if floor == EAST_ENTRY {
         return Some(match (kind, id) {
             (Environment, 1) if at != WEST_YELLOW.at => Blocker::SealedGate(DoorColor::Yellow),
-            (Environment, 2) if at != POTION_GATE.at => Blocker::SealedGate(DoorColor::Blue),
+            (Environment, 2) if at != POTION_GATE.at && at != NORTH_SHORTCUT.at => {
+                Blocker::SealedGate(DoorColor::Blue)
+            }
             (Environment, 4) => Blocker::MagicDoor,
             (Actor, 45) => Blocker::OldMan,
             (Enemy, 26) if matches!((at.col, at.row), (3 | 9, 4) | (0, 2)) => return None,
@@ -387,39 +395,54 @@ fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
     local + retreat_cost(tower, return_pad, None)
 }
 
-/// HP needed *after* arriving. On the north side a paid F48 blue door gives
-/// an unwarded path through every remaining cache potion before the trip
-/// home. Keep at least one HP at each half; never credit a hypothetical key,
-/// a fight, or a potion already included in the prospective player stats.
+/// HP needed *after* arriving. `removed` is the tile this turn will clear
+/// (paid door, defeated enemy or consumed item), not a second credit.
 fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
     let min = retreat_cost(tower, to, removed) + 1;
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;
     }
     let floor = tower.floor(EAST_ENTRY);
-    let available = if floor.get(POTION_GATE.at).is_none() {
-        (6..=8)
+    let open = |at| removed == Some(at) || floor.get(at).is_none();
+    let east = open(POTION_GATE.at);
+    let shortcut = open(NORTH_SHORTCUT.at);
+    let west = west_of_midpoint(to.at);
+    let top_or_bridge = to.at.row == 10 || to.at == NORTH_SHORTCUT.at;
+    let half = if super::magic_guard::central_pair(floor, removed) {
+        2
+    } else {
+        1
+    };
+    let available = || {
+        200 * (6..=8)
             .map(|x| TilePos::new(x, 10))
             .filter(|&at| {
                 Some(at) != removed && floor.get(at) == Some(&Tile::Item(ItemKind::Potion(200)))
             })
             .count() as i32
-            * 200
-    } else {
-        0
     };
-    let east_min = (min - available).max(1);
-    // On the midpoint itself departure to the east is free. All
-    // western cells require entering it again on the way back.
-    if west_of_midpoint(to.at) && super::magic_guard::central_pair(floor, removed) {
-        2 * east_min
+    if east {
+        // With only the east gate paid a western hero must take the half
+        // BEFORE the potions. Both gates paid give a completely unwarded loop.
+        let east_min = (min - available()).max(1);
+        if west && !shortcut {
+            half * east_min
+        } else {
+            east_min
+        }
+    } else if shortcut && (west || top_or_bridge) {
+        // With only the west gate paid a hero can drink BEFORE the obligatory
+        // outbound half. There is no such guaranteed potion south of east's gate.
+        (half * min - available()).max(1)
+    } else if west {
+        half * min
     } else {
-        east_min
+        min
     }
 }
 
 /// The ordinary turn must leave the hero alive with a walkable retreat.
-/// 'removed' is a destination enemy or pickup cleared by that successful turn.
+/// 'removed' is the destination cleared by that successful turn.
 pub(super) fn arrival(
     tower: &Tower,
     to: Location,
