@@ -307,6 +307,7 @@ mod wizard_antechamber;
 
 mod jade_sword;
 mod lower_magic_door;
+mod north_black_knight;
 mod octopus_pickaxe;
 mod pickaxe_cache;
 mod red_entry;

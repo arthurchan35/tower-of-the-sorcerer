@@ -11,7 +11,7 @@ use crate::game::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn landing() -> Run {
+pub(super) fn landing() -> Run {
     static SLOT: OnceLock<Value> = OnceLock::new();
     load(
         SLOT.get_or_init(|| {
@@ -127,6 +127,7 @@ fn a_real_northeast_spend_can_visit_but_never_open_the_jade_wall() {
         "tower-f01-f48-v6",
         "tower-f01-f49-v1",
         "tower-f01-f49-v2",
+        "tower-f01-f49-v3",
         checkpoint::CONTENT,
     ] {
         let mut old = before.clone();
@@ -167,7 +168,7 @@ fn revision_tool_identity_and_actual_journey_are_independent_proofs() {
     r.follow("L3");
     let owned = save(&r);
     assert_eq!(owned["schema"], 1);
-    assert_eq!(owned["content"], "tower-f01-f49-v3");
+    assert_eq!(owned["content"], "tower-f01-f49-v4");
     let deny = |slot| assert!(load(slot).is_err());
     for source in [&opened, &owned] {
         for forbidden in [NORTHWEST.wall, NORTHEAST.wall, loc(48, 9, 2), loc(48, 7, 3)] {

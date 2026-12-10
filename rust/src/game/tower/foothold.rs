@@ -160,11 +160,6 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             25,
             Tile::Blocker(Blocker::Figure(crate::game::Figure::Captain)),
         ),
-        (42, 5, 7) => (
-            Enemy,
-            30,
-            Tile::Blocker(Blocker::Figure(crate::game::Figure::BlackKnight)),
-        ),
         (42, 0, 7) => (Actor, 39, Tile::Story(StoryBeat::WizardHint)),
         (42, 3, 6) | (42, 2, 8) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (42, 0, 5) | (42, 7, 6) => (
@@ -269,6 +264,21 @@ pub(super) fn quake_guard(at: TilePos) -> Option<u32> {
     })
 }
 
+// One ordinary enemy is the only entrance to the original north room. Its
+// ground key is neither a combat drop nor part of the Captain's farewell.
+pub(super) const NORTH_KNIGHT: Location = Location {
+    floor: 42,
+    at: TilePos { col: 5, row: 7 },
+};
+pub(super) const NORTH_RED: Location = Location {
+    floor: 42,
+    at: TilePos { col: 6, row: 10 },
+};
+pub(super) fn f42_north(s: Location) -> bool {
+    s == NORTH_KNIGHT
+        || (s.floor == 42 && (4..=6).contains(&s.at.col) && (8..=10).contains(&s.at.row))
+}
+
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 12 {
         ensure!(
@@ -333,6 +343,24 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 42 {
         crate::game::farewell::validate(floor)?;
+        ensure!(
+            matches!(floor.get(NORTH_KNIGHT.at), Some(Tile::Enemy(e)) if e.id == 30),
+            "missing F42 north Black Knight"
+        );
+        for row in 8..=10 {
+            for col in 3..=7 {
+                let at = TilePos::new(col, row);
+                let expected = match col {
+                    3 | 7 => Some(Tile::Wall),
+                    _ if at == NORTH_RED.at => Some(Tile::Item(ItemKind::RedKey)),
+                    _ => None,
+                };
+                ensure!(
+                    floor.get(at) == expected.as_ref(),
+                    "invalid F42 north room at {at:?}"
+                );
+            }
+        }
     }
     if crate::game::wizard::on_floor(id) {
         crate::game::wizard::validate_layout(id, floor)?;

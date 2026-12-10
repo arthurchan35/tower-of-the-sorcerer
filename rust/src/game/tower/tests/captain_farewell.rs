@@ -215,8 +215,13 @@ fn developer_cannot_skip_scene_or_pay_for_closed_side_wings() {
         assert_eq!(r.hero, site);
     }
     r.hero = loc(42, 5, 6);
+    let before = r.stats;
     assert!(matches!(
         r.step_with(Up, dev),
-        ActionResult::BlockedBy { .. }
+        ActionResult::Fought {
+            outcome: crate::game::CombatOutcome::Impossible,
+            ..
+        }
     ));
+    assert_eq!((r.hero, r.stats), (loc(42, 5, 6), before));
 }

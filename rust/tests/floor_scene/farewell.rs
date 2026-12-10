@@ -102,3 +102,62 @@ fn six_confirmations_project_actors_only_while_their_cues_are_live() {
         assert!(!visible.contains_key(&at.into()));
     }
 }
+
+#[test]
+fn northern_knight_and_ground_red_leave_the_rendered_board_on_separate_turns() {
+    use tower_of_the_sorcerer::render::sprite_catalog::SpriteCatalog;
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(42));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(5, 6),
+        PlayerStats {
+            health: 1831,
+            attack: 242,
+            defense: 251,
+            gold: 387,
+            ..default()
+        },
+    ));
+    app.update();
+    let mut visible = tile_entities(app.world_mut());
+    let guard = TilePos::new(5, 7);
+    let key = TilePos::new(6, 10);
+    for (at, asset) in [(guard, "skeleton_captain"), (key, "red_key")] {
+        let sprite = app.world().get::<Sprite>(visible[&at]).unwrap();
+        let expected = app
+            .world()
+            .resource::<SpriteCatalog>()
+            .make_sprite(asset, 64.)
+            .unwrap();
+        assert_eq!(sprite.image, expected.image);
+        assert_eq!(
+            sprite.texture_atlas.as_ref().unwrap().index,
+            expected.texture_atlas.unwrap().index
+        );
+        assert_eq!(
+            app.world().get::<SpriteAnimation>(visible[&at]).is_some(),
+            at == guard
+        );
+        if at == guard {
+            assert_eq!(sprite.color, Color::srgb(0.48, 0.44, 0.56));
+        }
+    }
+    let step = |app: &mut App, dir| {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+    };
+    step(&mut app, Direction::Up);
+    assert!(visible.remove(&guard).is_some());
+    assert_eq!(tile_entities(app.world_mut()), visible);
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((stats.health, stats.gold, stats.red_keys), (936, 507, 0));
+    for _ in 0..3 {
+        step(&mut app, Direction::Up);
+    }
+    step(&mut app, Direction::Right);
+    assert!(visible.remove(&key).is_some());
+    assert_eq!(tile_entities(app.world_mut()), visible);
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((stats.health, stats.gold, stats.red_keys), (936, 507, 1));
+}
