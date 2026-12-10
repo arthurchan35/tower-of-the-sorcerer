@@ -94,6 +94,7 @@ pub enum ActionResult {
     Lava,
     CaptainProtected,
     DragonRewardLimit,
+    SacredSwordLimit,
     AwaitingThief,
     Fought {
         at: TilePos,
@@ -381,6 +382,14 @@ pub fn step_player(
         }
         Some(Tile::Blocker(blocker)) => ActionResult::BlockedBy { blocker },
         Some(Tile::Item(kind)) => {
+            if site == super::freeze::SWORD {
+                if !super::freeze::can_use(tower, stats, *player) {
+                    return ActionResult::Bumped;
+                }
+                if stats.attack > super::stats::MAX_SAVED_STAT - super::freeze::BONUS {
+                    return ActionResult::SacredSwordLimit;
+                }
+            }
             // A potion can make its own arrival survivable; a gem cannot.
             // Check the prospective result, then take the pickup exactly once.
             let mut after = *stats;

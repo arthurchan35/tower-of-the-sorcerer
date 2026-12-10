@@ -18,7 +18,7 @@ use crate::game::story::{
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
-use crate::game::{captives, demon, dragon, holy_water, late_thief, wizard::high};
+use crate::game::{captives, demon, dragon, freeze, holy_water, late_thief, wizard::high};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -80,7 +80,8 @@ const SOUTH_CACHE: &str = "tower-f01-f49-v13";
 const CENTER_CACHE: &str = "tower-f01-f49-v14";
 const DEMON: &str = "tower-f01-f49-v15";
 const CAPTIVES: &str = "tower-f01-f49-v16";
-pub(super) const CONTENT: &str = "tower-f01-f49-v17";
+const DRAGON: &str = "tower-f01-f49-v17";
+pub(super) const CONTENT: &str = "tower-f01-f49-v18";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -351,7 +352,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let dragon_era = self.content == CONTENT;
+        let freeze_era = self.content == CONTENT;
+        let dragon_era = freeze_era || self.content == DRAGON;
         let captives_era = dragon_era || self.content == CAPTIVES;
         ensure!(
             self.dragon.is_none_or(|v| dragon_era && v.valid())
@@ -739,6 +741,12 @@ impl Checkpoint {
         ensure!(
             breaches.next().is_none(),
             "one Pickaxe cannot open two walls"
+        );
+        let sacred_taken = changes.get(&freeze::SWORD) == Some(&Cell::Empty);
+        let admits_thaw = freeze_era && self.stats.has_freeze_charm;
+        ensure!(
+            self.stats.weapon != Some(Weapon::SacredSword) || sacred_taken,
+            "equipped uncollected Sacred Sword"
         );
         let jade_taken = changes.get(&pickaxe_cache::SWORD) == Some(&Cell::Empty);
         ensure!(
@@ -1137,6 +1145,11 @@ impl Checkpoint {
                 };
             }
             let removable = match expected {
+                Some(Tile::Lava) => site.floor == freeze::FLOOR,
+                Some(Tile::Item(ItemKind::Weapon {
+                    kind: Weapon::SacredSword,
+                    ..
+                })) => site == freeze::SWORD && self.stats.weapon.is_some(),
                 Some(Tile::Enemy(e)) => {
                     // Attack only increases on these routes. The Cross can multiply
                     // penetrating damage, but cannot bypass an enemy's armor.
@@ -1269,10 +1282,18 @@ impl Checkpoint {
             self.prison_blessing,
             self.stats,
         )?;
+        freeze::validate(
+            baseline.floor(freeze::FLOOR),
+            staged.floor(freeze::FLOOR),
+            self.hero,
+            admits_thaw,
+        )?;
         if let Some(won) = self.dragon {
             let enemy = dragon::live(&baseline).context("missing Dragon")?;
             ensure!(
-                self.stats.attack > enemy.stats.defense,
+                // The Dragon must have been damageable *before* its charm led to this sword.
+                self.stats.attack - if sacred_taken { freeze::BONUS } else { 0 }
+                    > enemy.stats.defense,
                 "undamageable Dragon victory"
             );
             dragon::release(&mut staged, won);
@@ -1302,7 +1323,9 @@ impl Checkpoint {
             "equipped silver shield has not been collected"
         );
         ensure!(
-            !jade_taken || self.stats.weapon != Some(Weapon::IronSword) || iron_collected,
+            !(jade_taken || sacred_taken)
+                || self.stats.weapon != Some(Weapon::IronSword)
+                || iron_collected,
             "equipped iron sword has not been collected"
         );
         ensure!(

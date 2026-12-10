@@ -179,6 +179,15 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
             Color::srgb(1.0, 0.43, 0.68)
         };
     }
+    if matches!(
+        tile,
+        Tile::Item(ItemKind::Weapon {
+            kind: Weapon::SacredSword,
+            ..
+        })
+    ) {
+        sprite.color = Color::srgb(1.0, 0.94, 0.62);
+    }
     if matches!(tile, Tile::Item(ItemKind::FreezeCharm)) {
         sprite.color = Color::srgb(0.63, 0.97, 1.0);
         sprite.custom_size = Some(Vec2::splat(TILE_PX * 0.78));
@@ -284,7 +293,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::Captain | Figure::BlackKnight)) => "skeleton_captain",
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
-        Tile::Blocker(Blocker::SacredSword | Blocker::DormantItem(30)) => "iron_sword",
+        Tile::Blocker(Blocker::DormantItem(30)) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
         Tile::Blocker(Blocker::GoldenJarMerchant | Blocker::ScrollMerchant) => "key_merchant",
@@ -408,7 +417,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
-        Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
         Tile::Story(

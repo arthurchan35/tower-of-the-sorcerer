@@ -565,6 +565,7 @@
       "ID": 32,
       "Name": "Sacred Sword",
       "Info": "+100 Attack",
+      "AttackBonus": 100,
       "Path": "Items/Item-Equipment-Sword-5",
       "IconPath": "Icons/Item-Equipment-Sword-5"
     },

@@ -8,6 +8,7 @@ pub use demon::Cue as DemonCue;
 mod farewell;
 pub use farewell::{Cue as ExecutionCue, Figure};
 mod fire_jar;
+mod freeze;
 pub(crate) mod gauntlet;
 pub use gauntlet::Cue as GauntletCue;
 pub mod floor;
@@ -172,6 +173,18 @@ fn advance_turn(
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
                 feedback.status.0 = "You leave the offer for later.".into();
                 feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Playing, TurnIntent::UseFreezeCharm) => {
+                let changes = freeze::use_charm(&mut tower, &next_stats, location);
+                if !changes.is_empty() {
+                    feedback
+                        .changed
+                        .write_batch(changes.into_iter().map(TileChanged));
+                    feedback.status.0 = "The Freeze Charm clears the adjacent lava.".into();
+                } else if next_stats.has_freeze_charm {
+                    feedback.status.0 = "No lava to freeze here.".into();
+                }
                 break;
             }
             (AppState::Playing, TurnIntent::UsePickaxe) => {
@@ -358,6 +371,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
+        ActionResult::SacredSwordLimit => "The full sword bonus exceeds your attack limit.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
@@ -444,7 +458,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::DormantItem(_) => "That supply is out of reach.",
             Blocker::DormantEnemy(27) => "The High Wizard bars this passage.",
             Blocker::DormantEnemy(_) => "This enemy guards a sealed room.",
-            Blocker::SacredSword => "The Sacred Sword is out of reach.",
             Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),
