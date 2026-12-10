@@ -94,13 +94,12 @@ fn normal_route_through_lava_floor_and_thief_bypass_survives_reload_and_return()
 }
 
 #[test]
-fn unreachable_rewards_and_the_unfinished_octopus_never_mutate_the_board() {
+fn unreachable_rewards_never_mutate_the_board() {
     let mut run = Run::new();
     let before = run.stats;
     for (floor, at, blocker) in [
         (13, [5, 6], Blocker::SacredSword),
         (14, [0, 8], Blocker::ConcealedRedKey),
-        (15, [5, 6], Blocker::GiantOctopus),
     ] {
         let site = Location {
             floor,
@@ -198,7 +197,14 @@ fn special_pairs_are_exact_and_regular_duplicate_walls_still_fail() {
     };
     for (f, pos, tile) in [
         (14, [0, 8], Tile::Blocker(Blocker::ConcealedRedKey)),
-        (15, [5, 6], Tile::Blocker(Blocker::GiantOctopus)),
+        (
+            15,
+            [5, 6],
+            Tile::Enemy(EnemyTile {
+                id: octopus::ID,
+                stats: stats[&octopus::ID],
+            }),
+        ),
         (16, [10, 0], Tile::Blocker(Blocker::ConcealedHolyWater)),
         (19, [5, 8], Tile::ConcealedItem(ItemKind::Cross)),
     ] {

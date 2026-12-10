@@ -4,7 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
-use super::{gauntlet, knight_captain, knight_vault, shield_trap, vampire};
+use super::{gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -162,12 +162,20 @@ pub fn step_player(
     if super::guard_cache::guard_behind_door(tower, site) {
         return ActionResult::Bumped;
     }
-    let tile = tower
-        .floor(player.floor)
-        .get(to)
-        .filter(|tile| !(can_phase && tile.can_phase_through()));
+    // A tentacle contacts the one real enemy, not a second tile or loot source.
+    let (target, tile) = match octopus::contact(tower, site) {
+        Some(enemy) => (octopus::CENTER, Some(Tile::Enemy(enemy))),
+        None => (
+            site,
+            tower
+                .floor(player.floor)
+                .get(to)
+                .copied()
+                .filter(|tile| !(can_phase && tile.can_phase_through())),
+        ),
+    };
     let previous = *player;
-    let result = match tile.copied() {
+    let result = match tile {
         None => {
             let pulse = match super::wizard::arrival(tower, site, stats, 0, None) {
                 Ok(pulse) => pulse,
@@ -316,12 +324,13 @@ pub fn step_player(
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
                 player.at = to;
-                tower.defeat_enemy(site, enemy.id)
+                tower.defeat_enemy(target, enemy.id)
             } else {
                 (None, None)
             };
             ActionResult::Fought {
-                at: to,
+                // Only the center sprite changes when the hero enters a tentacle.
+                at: target.at,
                 outcome,
                 opened_gate,
                 dialogue,
@@ -339,6 +348,7 @@ pub fn step_player(
 fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     match kind {
         ItemKind::Cross => stats.has_cross = true,
+        ItemKind::Pickaxe => stats.has_pickaxe = true,
         ItemKind::YellowKey => stats.yellow_keys += 1,
         ItemKind::BlueKey => stats.blue_keys += 1,
         ItemKind::RedKey => stats.red_keys += 1,

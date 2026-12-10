@@ -10,6 +10,7 @@ mod layers;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
+use super::octopus;
 use super::story::{
     BLUE_KEY_MERCHANT, BUNDLE_MERCHANT, BUNDLE_YELLOWS, LETTER_EXIT, LETTER_PASSAGE, PrisonBreak,
     RED_KEY_MERCHANT, RedKeyPurchase, STONE_MAN_GUIDE, StoryBeat, ThiefPassage,
@@ -216,6 +217,10 @@ impl Tower {
         {
             return (None, None);
         }
+        if site == octopus::CENTER && enemy_id == octopus::ID {
+            octopus::release(self);
+            return (Some(GateOpening::One(octopus::SEAL)), None);
+        }
         self.clear(site);
         if let Some(doors) = super::late_thief::victory(self, site, enemy_id) {
             return (Some(GateOpening::Prison(doors)), None);
@@ -269,7 +274,7 @@ impl Tower {
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // Keep the unopened upper-floor side wings sealed even in dev mode.
-        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE | super::wizard::SOUTH_PASSAGE) || octopus::blocks_phasing(self, site) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -315,7 +320,7 @@ fn read_floor(
     let mut floor = Floor::default();
     let mut start = None;
     let mut occupied = HashSet::new();
-    let mut layered = layers::LayeredCell::for_floor(id);
+    let mut layered = layers::LayeredCell::for_floor(id, stats)?;
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
         if matches!(id, 2 | 22..=43) || super::wizard::on_floor(id) {
@@ -330,6 +335,14 @@ fn read_floor(
                 continue 'placements;
             }
         }
+        ensure!(
+            !(id == octopus::CENTER.floor
+                && matches!(
+                    (m.kind, m.id),
+                    (ResourceKind::Enemy, octopus::ID) | (ResourceKind::Item, 13)
+                )),
+            "Octopus or Pickaxe outside their authored overlap"
+        );
         ensure!(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
@@ -624,6 +637,9 @@ fn read_floor(
     foothold::validate_layout(id, &floor)?;
     if id == 2 {
         super::late_thief::validate_prison(&floor)?;
+    }
+    if id == octopus::CENTER.floor {
+        octopus::validate(&floor)?;
     }
     if id == 35 {
         super::late_thief::cover_dragon(&mut floor)?;

@@ -10,7 +10,7 @@ pub(super) struct LayeredCell {
 }
 
 impl LayeredCell {
-    pub(super) fn for_floor(floor: i32) -> Vec<Self> {
+    pub(super) fn for_floor(floor: i32, stats: &HashMap<u32, EnemyStats>) -> Result<Vec<Self>> {
         use ResourceKind::{Actor, Enemy, Environment, Item};
         let single = match floor {
             12 => (
@@ -26,7 +26,10 @@ impl LayeredCell {
             15 => (
                 [5, 6],
                 [(Enemy, 15), (Item, 13)],
-                Tile::Blocker(Blocker::GiantOctopus),
+                Tile::Enemy(EnemyTile {
+                    id: octopus::ID,
+                    stats: *stats.get(&octopus::ID).context("missing Octopus stats")?,
+                }),
             ),
             16 => (
                 [10, 0],
@@ -49,13 +52,13 @@ impl LayeredCell {
             // As on F22, both copies must exist. Neither a third wall nor a
             // different placement on either cell is an authored overlap.
             37 => {
-                return [[5, 3], [9, 3]]
+                return Ok([[5, 3], [9, 3]]
                     .map(|at| Self::new((at, [(Environment, 6); 2], Tile::Wall)))
-                    .into();
+                    .into());
             }
-            _ => return Vec::new(),
+            _ => return Ok(Vec::new()),
         };
-        vec![Self::new(single)]
+        Ok(vec![Self::new(single)])
     }
 
     fn new((at, pair, tile): ([i32; 2], [(ResourceKind, u32); 2], Tile)) -> Self {

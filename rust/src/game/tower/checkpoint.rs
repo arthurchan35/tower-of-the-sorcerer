@@ -50,7 +50,8 @@ const WIZARD_CHAMBER: &str = "tower-f01-f45-v1";
 const LATE_BLUE_TRADE: &str = "tower-f01-f45-v2";
 const EAST_AISLE: &str = "tower-f01-f46-v1";
 const WEST_SUPPLIES: &str = "tower-f01-f46-v2";
-pub(super) const CONTENT: &str = "tower-f01-f47-v1";
+const SOUTH_PASSAGE: &str = "tower-f01-f47-v1";
+pub(super) const CONTENT: &str = "tower-f01-f47-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -98,6 +99,7 @@ enum Cell {
     JailedAgain,
     DragonFarewell,
     Cross,
+    Pickaxe,
     RevealedWall,
     Wall,
 }
@@ -125,6 +127,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
             Some(Tile::Story(StoryBeat::LateBlueKeyTip)) => Self::LateBlueKeyTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
+            Some(Tile::Item(ItemKind::Pickaxe)) => Self::Pickaxe,
             Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
             _ => return None,
         })
@@ -245,6 +248,7 @@ impl Checkpoint {
     fn validate_hero(&self, tower: &Tower) -> Result<()> {
         ensure!(
             self.hero.at.in_bounds()
+                && octopus::contact(tower, self.hero).is_none()
                 && tower
                     .floors
                     .get(&self.hero.floor)
@@ -275,10 +279,10 @@ impl Checkpoint {
         Ok(())
     }
 
-    pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
+    pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => crate::game::wizard::SOUTH_PASSAGE,
+            CONTENT | SOUTH_PASSAGE => crate::game::wizard::SOUTH_PASSAGE,
             WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
             LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
@@ -383,6 +387,29 @@ impl Checkpoint {
         };
 
         let mut staged = Tower::bundled()?;
+        let octopus_won = changes.contains_key(&octopus::CENTER);
+        ensure!(
+            (self.content == CONTENT || !octopus_won)
+                && changes.get(&octopus::SEAL) == octopus_won.then_some(&Cell::Empty)
+                && self.stats.has_pickaxe == (changes.get(&octopus::CENTER) == Some(&Cell::Empty)),
+            "Octopus, seal and carried Pickaxe do not agree"
+        );
+        if octopus_won {
+            let enemy = octopus::contact(&baseline, octopus::CENTER).context("missing Octopus")?;
+            ensure!(
+                matches!(changes[&octopus::CENTER], Cell::Pickaxe | Cell::Empty)
+                    && self.stats.attack > enemy.stats.defense,
+                "invalid Octopus victory"
+            );
+            octopus::release(&mut staged);
+        } else if self.content != CONTENT
+            && octopus::covers(self.hero)
+            && self.hero != octopus::CENTER
+        {
+            // Old boards had only a one-square blocker. Restore any of their
+            // eight legal neighboring positions to the open southern approach.
+            self.hero.at.row = 4;
+        }
         staged.prison.restore(&mut staged, &empty);
         staged
             .passage

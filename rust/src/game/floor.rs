@@ -79,6 +79,7 @@ pub enum DoorColor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
     Cross,
+    Pickaxe,
     YellowKey,
     BlueKey,
     RedKey,
@@ -138,7 +139,6 @@ pub enum Blocker {
     ScrollMerchant,
     Bomb,
     UpFlyer,
-    GiantOctopus,
     Dragon,
     DragonBody,
     DragonSeal,
@@ -196,7 +196,6 @@ impl Tile {
                 | Blocker::DragonBody
                 | Blocker::DragonSeal
                 | Blocker::ThiefWall
-                | Blocker::GiantOctopus
                 | Blocker::DormantBat
                 | Blocker::SealedGate(_)
                 | Blocker::DormantPortal

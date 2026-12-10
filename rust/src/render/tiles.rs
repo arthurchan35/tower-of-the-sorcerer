@@ -116,7 +116,10 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
         .unwrap_or_else(|| fallback_color_sprite(tile));
-    if matches!(tile, Tile::Blocker(Blocker::Dragon)) {
+    if matches!(
+        tile,
+        Tile::Blocker(Blocker::Dragon) | Tile::Enemy(EnemyTile { id: 15, .. })
+    ) {
         sprite.custom_size = Some(Vec2::splat(3.0 * TILE_PX));
     }
     if matches!(tile, Tile::Stairs(Stair::Down)) {
@@ -287,6 +290,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
             ItemKind::Cross => "cross",
+            ItemKind::Pickaxe => "pickaxe",
             ItemKind::YellowKey => "yellow_key",
             ItemKind::BlueKey => "blue_key",
             ItemKind::RedKey => "red_key",
@@ -315,6 +319,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             10 => "great_bat",
             11 => "high_mage",
             12 | 13 => "orc_warrior",
+            15 => "giant_octopus",
             16 => "vampire",
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
@@ -367,7 +372,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::JadeShield) => Color::srgb(0.40, 0.88, 0.62),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
-        Tile::Blocker(Blocker::GiantOctopus) => Color::srgb(0.76, 0.23, 0.49),
         Tile::Blocker(Blocker::Dragon) => Color::srgb(0.78, 0.25, 0.16),
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
