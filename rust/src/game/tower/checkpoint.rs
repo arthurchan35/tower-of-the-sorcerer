@@ -47,7 +47,8 @@ const MAGIC_GUARD: &str = "tower-f01-f41-v1";
 const FAREWELL: &str = "tower-f01-f42-v1";
 const WEST_AISLE: &str = "tower-f01-f43-v1";
 const WIZARD_CHAMBER: &str = "tower-f01-f45-v1";
-pub(super) const CONTENT: &str = "tower-f01-f45-v2";
+const LATE_BLUE_TRADE: &str = "tower-f01-f45-v2";
+pub(super) const CONTENT: &str = "tower-f01-f46-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -250,7 +251,7 @@ impl Checkpoint {
         );
         ensure!(
             crate::game::wizard::can_retreat(tower, self.hero, &self.stats),
-            "hero cannot survive a retreat from the F45 wizard chamber"
+            "hero cannot survive a retreat past the wizards"
         );
         Ok(())
     }
@@ -275,7 +276,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | WIZARD_CHAMBER => crate::game::wizard::FLOOR,
+            CONTENT => crate::game::wizard::EAST_AISLE,
+            LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
             FAREWELL => 42,
             MAGIC_GUARD => 41,
@@ -300,6 +302,8 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
+        let supports_late_blue_trade =
+            max_floor >= crate::game::wizard::EAST_AISLE || self.content == LATE_BLUE_TRADE;
         let supports_red_merchant = max_floor >= 40 || self.content == RED_MERCHANT;
         let pre_shield = self.content == PRE_SHIELD;
         let supports_vampire = max_floor >= 21;
@@ -547,7 +551,7 @@ impl Checkpoint {
             }
             if site == LATE_BLUE_MERCHANT {
                 ensure!(
-                    self.content == CONTENT,
+                    supports_late_blue_trade,
                     "F39 merchant was inactive in this revision"
                 );
                 match changes.get(&site) {
@@ -619,7 +623,8 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=43 | crate::game::wizard::FLOOR)
+                        || matches!(site.floor, 31..=43)
+                        || crate::game::wizard::on_floor(site.floor)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.

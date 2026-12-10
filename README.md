@@ -2,7 +2,7 @@
 
 A turn-based puzzle RPG in Rust and Bevy. Each move matters: yellow, blue and red keys open matching doors, and the hero strikes first in deterministic combat. Sometimes the better move is to turn back for a potion rather than spend your last key.
 
-The Rust port currently connects floors **1–43 and 45** (the original tower skips 44 on this stair). The playable route reaches the four Wizards in floor 45’s central antechamber; on floor 39, a merchant sells three blue keys as a set. Some encounters on these floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
+The Rust port currently connects floors **1–43 and 45–46** (the original stair skips 44). Floor 45’s top row leads to floor 46’s eastern aisle: three yellow doors and a Wizard you can pass without fighting, if you can survive the return. Some encounters on these floors are still sealed. The [playthrough and save reference](docs/PLAYTHROUGH.md) covers routes, optional encounters, and what survives a restart. It contains spoilers.
 
 ## Run the game
 

@@ -24,10 +24,8 @@ fn old_earned_aisle_reaches_wizards_once_per_arrival_and_retreats_without_refund
     let mut expected = r.stats;
     assert!(matches!(r.step(Down), ActionResult::ChangedFloor{to} if to == loc(45,1,10)));
     r.follow("R8");
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(46,10,9)));
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor { to } if to == loc(45,9,10)));
     assert_eq!((r.hero, r.stats), (loc(45, 9, 10), expected));
     r.follow("L4");
     assert!(
