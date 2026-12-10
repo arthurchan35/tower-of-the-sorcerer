@@ -91,16 +91,9 @@ pub enum ItemKind {
     Potion(i32),
     AttackGem(i32),
     DefenseGem(i32),
-    Weapon {
-        kind: Weapon,
-        attack_bonus: i32,
-    },
-    Shield {
-        kind: Shield,
-        defense_bonus: i32,
-    },
-    /// Items whose effect we haven't implemented yet (e.g. teleporters).
-    Unimplemented,
+    Weapon { kind: Weapon, attack_bonus: i32 },
+    Shield { kind: Shield, defense_bonus: i32 },
+    PharaohScepter,
 }
 
 impl ItemKind {

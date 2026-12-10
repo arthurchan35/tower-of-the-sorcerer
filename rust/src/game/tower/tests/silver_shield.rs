@@ -37,6 +37,7 @@ fn victory_slot() -> Run {
     );
     let mut slot = snapshot(&run);
     slot["content"] = OLD.into(); // These F1–10 cells are identical in the published F11 revision.
+    slot.as_object_mut().unwrap().remove("stair_visits"); // This revision never recorded visits.
     let resumed = stage(slot).unwrap();
     assert_eq!((resumed.hero, resumed.stats), (run.hero, run.stats));
     resumed

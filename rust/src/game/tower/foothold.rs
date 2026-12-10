@@ -826,7 +826,7 @@ pub(super) fn pickaxe_reachable(tower: &Tower) -> bool {
     })
 }
 
-fn walkable(
+pub(super) fn walkable(
     tower: &Tower,
     enter: Location,
     floors: std::ops::RangeInclusive<i32>,
@@ -847,6 +847,10 @@ fn walkable(
             }
             let to = match tower.floor(site.floor).get(at) {
                 None => next,
+                // The prison thief temporarily occupies formerly open F2 ground
+                // after capture on F3. This is evidence of a past stair visit,
+                // never a walkable exit for live Scepter use or collection.
+                Some(Tile::Story(StoryBeat::Farewell)) if historical && site.floor == 2 => next,
                 Some(Tile::Item(ItemKind::YellowKey))
                     if historical && guard_cache::was_open_ground(next) =>
                 {

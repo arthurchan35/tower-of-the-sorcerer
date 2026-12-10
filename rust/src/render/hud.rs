@@ -111,6 +111,7 @@ pub fn sync_stats(
             p.has_cross.then_some("Cross"),
             p.has_dragon_dagger.then_some("Dragon Dagger"),
             p.has_freeze_charm.then_some("Freeze Charm [F]"),
+            tower.has_scepter().then_some("Scepter [PgUp/Dn]"),
             tower.has_mirror().then_some("Mirror [M]"),
             tower.has_earthquake().then_some("Earthquake [E]"),
             tower.has_flyer().then_some("Up Flyer [U]"),

@@ -378,7 +378,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             ItemKind::DefenseGem(_) => "blue_gem",
             ItemKind::Weapon { .. } => "iron_sword",
             ItemKind::Shield { .. } => "iron_shield",
-            ItemKind::Unimplemented => "pharaoh_scepter",
+            ItemKind::PharaohScepter => "pharaoh_scepter",
         },
         Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) => match id {
             1 => "green_slime",

@@ -2,12 +2,13 @@ use bevy::prelude::*;
 
 use crate::{
     app_state::AppState,
-    game::{Direction, save_slot::CheckpointInput},
+    game::{Direction, Stair, save_slot::CheckpointInput},
 };
 
 #[derive(Clone, Copy, Debug, Message)]
 pub enum TurnIntent {
     Move(Direction),
+    UseScepter(Stair),
     UseMirror,
     UseEarthquake,
     UseUpFlyer,
@@ -32,6 +33,7 @@ impl Plugin for InputPlugin {
 fn keyboard_input(
     state: Res<State<AppState>>,
     keys: Res<ButtonInput<KeyCode>>,
+    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut writer: MessageWriter<TurnIntent>,
 ) {
     match state.get() {
@@ -51,6 +53,18 @@ fn keyboard_input(
         }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    let up = keys.just_pressed(KeyCode::PageUp);
+    let down = keys.just_pressed(KeyCode::PageDown);
+    if up || down {
+        if up != down && window.single().is_ok_and(|w| w.focused) {
+            writer.write(TurnIntent::UseScepter(if up {
+                Stair::Up
+            } else {
+                Stair::Down
+            }));
+        }
+        return;
     }
     if keys.just_pressed(KeyCode::KeyM) {
         writer.write(TurnIntent::UseMirror);
@@ -92,4 +106,60 @@ fn keyboard_input(
         return;
     };
     writer.write(TurnIntent::Move(dir));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::story::StoryBeat;
+    use bevy::{state::app::StatesPlugin, window::PrimaryWindow};
+
+    #[test]
+    fn page_is_one_focused_playing_intent_not_a_direction_or_dialogue_confirm() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_state(AppState::Playing)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(InputPlugin);
+        let window = app
+            .world_mut()
+            .spawn((Window::default(), PrimaryWindow))
+            .id();
+        let event = |app: &mut App, keys: &[KeyCode]| {
+            let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            input.reset_all();
+            for &k in keys {
+                input.press(k);
+            }
+            app.update();
+            app.world_mut()
+                .resource_mut::<Messages<TurnIntent>>()
+                .drain()
+                .collect::<Vec<_>>()
+        };
+        use KeyCode::{ArrowUp, PageDown, PageUp};
+        assert!(matches!(
+            &event(&mut app, &[PageUp, ArrowUp])[..],
+            [TurnIntent::UseScepter(Stair::Up)]
+        ));
+        assert!(matches!(
+            &event(&mut app, &[PageDown])[..],
+            [TurnIntent::UseScepter(Stair::Down)]
+        ));
+        assert!(event(&mut app, &[PageUp, PageDown]).is_empty());
+        app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+        assert!(event(&mut app, &[PageUp]).is_empty());
+        app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+        for state in [
+            AppState::Dialogue(StoryBeat::Ambush),
+            AppState::GameOver,
+            AppState::GauntletCharge,
+            AppState::CampaignComplete,
+        ] {
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(state);
+            assert!(event(&mut app, &[PageDown]).is_empty());
+        }
+    }
 }

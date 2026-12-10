@@ -20,7 +20,7 @@ use crate::game::{
 };
 use crate::game::{
     archmage, captives, clock, demon, dragon, earthquake, flyer, freeze, holy_water, late_thief,
-    portal_corridor, puppet, wizard::high,
+    portal_corridor, puppet, scepter, wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -91,7 +91,8 @@ const CORRIDOR: &str = "tower-f01-f49-v21";
 const FINALE: &str = "tower-f01-f50-v1";
 const EARTHQUAKE: &str = "tower-f01-f50-v2";
 const UP_FLYER: &str = "tower-f01-f50-v3";
-pub(super) const CONTENT: &str = "tower-f01-f50-v4";
+const CLOCK: &str = "tower-f01-f50-v4";
+pub(super) const CONTENT: &str = "tower-f01-f50-v5";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -125,6 +126,8 @@ pub(crate) struct Checkpoint {
     flyer: Option<flyer::Flyer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     clock: Option<clock::Face>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stair_visits: Option<scepter::Visits>,
     cells: Vec<Delta>,
 }
 
@@ -388,6 +391,7 @@ impl Checkpoint {
             earthquake: tower.earthquake,
             flyer: tower.flyer,
             clock: tower.clock,
+            stair_visits: tower.stair_visits,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -448,7 +452,12 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let clock_era = self.content == CONTENT;
+        let scepter_era = self.content == CONTENT;
+        ensure!(
+            scepter_era || self.stair_visits.is_none(),
+            "stair visits before their revision"
+        );
+        let clock_era = scepter_era || self.content == CLOCK;
         let flyer_era = clock_era || self.content == UP_FLYER;
         let quake_era = flyer_era || self.content == EARTHQUAKE;
         ensure!(
@@ -1843,6 +1852,30 @@ impl Checkpoint {
                 || crate::game::wizard::can_retreat_before_center(&staged, self.hero, &self.stats),
             "hero could not retreat in the first F48 release"
         );
+        // Both historical decoration and real ownership require an ordinary
+        // path to the original item, without any Page jump or the saved pose.
+        if staged.has_scepter() {
+            ensure!(staged.early_ground(scepter::ITEM), "unreachable F1 Scepter");
+            if !scepter_era {
+                staged.set(scepter::ITEM, Tile::Item(ItemKind::PharaohScepter));
+                if self.hero == scepter::ITEM {
+                    ensure!(
+                        staged.early_ground(scepter::OLD_FOOTING),
+                        "no footing beside restored Scepter"
+                    );
+                    self.hero = scepter::OLD_FOOTING;
+                }
+            }
+        }
+        for next in 2..=scepter::Visits::highest(self.stair_visits) {
+            ensure!(
+                staged
+                    .early_landing(next - 1, next)
+                    .is_some_and(|to| staged.early_walk(to, true)),
+                "unreachable Scepter stair visit"
+            );
+        }
+        staged.stair_visits = self.stair_visits;
         jail.validate_and_migrate(&self, &baseline, &mut staged, &empty)?;
         if pre_shield {
             staged
