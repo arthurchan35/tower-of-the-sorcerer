@@ -132,7 +132,6 @@ pub enum Blocker {
     ConcealedHolyWater,
     ConcealedRedKey,
     SacredSword,
-    JadeShield,
     DormantEnemy(u32),
     DormantItem(u32),
     SymmetryGuide,
@@ -190,7 +189,6 @@ impl Tile {
                 | Blocker::SymmetryGuide
                 | Blocker::GoldenJarMerchant
                 | Blocker::ScrollMerchant
-                | Blocker::JadeShield
                 | Blocker::SacredSword
                 | Blocker::UpFlyer
                 | Blocker::Dragon

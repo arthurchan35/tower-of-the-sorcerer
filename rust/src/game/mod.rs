@@ -414,7 +414,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::UpFlyer => "The upward flying device is out of reach.",
-            Blocker::JadeShield => "The Jade Shield is out of reach.",
             Blocker::SymmetryGuide => "The guide is beyond the sealed gate.",
             Blocker::ScrollMerchant => "The scroll merchant is beyond the sealed passage.",
             Blocker::GoldenJarMerchant => "The Golden Jar merchant is not trading yet.",

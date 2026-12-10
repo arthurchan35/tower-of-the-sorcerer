@@ -487,7 +487,11 @@ fn read_floor(
                     (Actor, 1) | (Environment, 6) | (Item, 1 | 2 | 5 | 6)
                 ) || matches!(
                     (m.kind, m.id, at.col, at.row),
-                    (Enemy, 28, 1, 6) | (Enemy, 29, 1, 2)
+                    (Enemy, 28, 1, 6)
+                        | (Enemy, 29, 1, 2)
+                        | (Enemy, 28, 4, 10)
+                        | (Enemy, 31, 8, 10)
+                        | (Item, 31, 8, 7)
                 ),
                 "unexpected F43 placement at {at:?}"
             );
@@ -590,14 +594,19 @@ fn read_floor(
                         })?,
                 })
             }
-            (ResourceKind::Item, item_id @ (25 | 27 | 29))
-                if item_id != 29 || shield_trap::SHIELD == (Location { floor: id, at }) =>
+            (ResourceKind::Item, item_id @ (25 | 27 | 29 | 31))
+                if match item_id {
+                    29 => shield_trap::SHIELD == (Location { floor: id, at }),
+                    31 => foothold::JADE_SHIELD == (Location { floor: id, at }),
+                    _ => true,
+                } =>
             {
                 Tile::Item(ItemKind::Shield {
                     kind: match item_id {
                         25 => super::Shield::IronShield,
                         27 => super::Shield::SilverShield,
-                        _ => super::Shield::KnightShield,
+                        29 => super::Shield::KnightShield,
+                        _ => super::Shield::JadeShield,
                     },
                     defense_bonus: properties
                         .get(&(m.kind, m.id))

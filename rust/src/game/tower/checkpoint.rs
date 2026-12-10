@@ -71,7 +71,8 @@ const NORTH_RED: &str = "tower-f01-f49-v4";
 const WEST_BAT: &str = "tower-f01-f49-v5";
 const HOLY_WATER: &str = "tower-f01-f49-v6";
 const YELLOW_TRADE: &str = "tower-f01-f49-v7";
-pub(super) const CONTENT: &str = "tower-f01-f49-v8";
+const HEALING_TRADE: &str = "tower-f01-f49-v8";
+pub(super) const CONTENT: &str = "tower-f01-f49-v9";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -322,7 +323,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let healing_trade = self.content == CONTENT;
+        let jade_shield_era = self.content == CONTENT;
+        let healing_trade = jade_shield_era || self.content == HEALING_TRADE;
         let yellow_trade = healing_trade || self.content == YELLOW_TRADE;
         let supports_water = yellow_trade || self.content == HOLY_WATER;
         let supports_west = supports_water || self.content == WEST_BAT;
@@ -366,6 +368,11 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        let wearing_jade_shield = self.stats.shield == Some(Shield::JadeShield);
+        ensure!(
+            jade_shield_era || !(wearing_jade_shield || claims(foothold::f43_jade_approach)),
+            "F43 Jade Shield approach was sealed in this revision"
+        );
         ensure!(
             healing_trade || !claims(crate::game::wizard::health_route),
             "F45 merchant route was sealed in this revision"
@@ -585,6 +592,11 @@ impl Checkpoint {
             )
         };
 
+        let took_jade_shield = changes.get(&foothold::JADE_SHIELD) == Some(&Cell::Empty);
+        ensure!(
+            !wearing_jade_shield || took_jade_shield,
+            "equipped uncollected Jade Shield"
+        );
         let mut staged = Tower::bundled()?;
         let supports_octopus = matches!(
             through_f48,
@@ -839,6 +851,8 @@ impl Checkpoint {
             staged.floor(door.floor).get(door.at).is_none()
         });
         let mut shield_collected = false;
+        let mut iron_shield_collected = false;
+        let mut earned_defense = 0;
         let mut sword_collected = false;
         let mut iron_collected = false;
         for site in board_cells(&baseline) {
@@ -983,6 +997,17 @@ impl Checkpoint {
                 staged.set(site, Tile::LetterWall(LetterWall::Revealed));
                 continue;
             }
+            // F3 capture resets stats. Every defense pickup on F4 or above is
+            // permanent afterwards; random Fire Jar rewards can only increase it.
+            if took_jade_shield && site.floor >= 4 && empty(site) {
+                earned_defense += match expected {
+                    Some(Tile::Item(
+                        ItemKind::Shield { defense_bonus, .. }
+                        | ItemKind::DefenseGem(defense_bonus),
+                    )) => *defense_bonus,
+                    _ => 0,
+                };
+            }
             let removable = match expected {
                 Some(Tile::Enemy(e)) => {
                     // Attack only increases on these routes. The Cross can multiply
@@ -1007,6 +1032,22 @@ impl Checkpoint {
                         ensure!(attack > e.stats.defense, "undamageable chamber guard");
                     }
                     staged.captain.contact(site, e.id).is_none()
+                }
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: Shield::JadeShield,
+                    defense_bonus,
+                })) => {
+                    site == foothold::JADE_SHIELD
+                        && took_jade_shield
+                        && self.stats.shield.is_some()
+                        && *defense_bonus == 50
+                }
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: Shield::IronShield,
+                    ..
+                })) => {
+                    iron_shield_collected = true;
+                    true
                 }
                 Some(Tile::Item(ItemKind::Shield {
                     kind: Shield::KnightShield,
@@ -1093,6 +1134,12 @@ impl Checkpoint {
         ensure!(
             staged.letter_passage_closed() || staged.all_letters_revealed(),
             "the thief opened the passage before all the wall letters were revealed"
+        );
+        ensure!(
+            !took_jade_shield
+                || (self.stats.defense >= earned_defense
+                    && (self.stats.shield != Some(Shield::IronShield) || iron_shield_collected)),
+            "Jade Shield defense or equipped armor does not match collected equipment"
         );
         ensure!(
             self.stats.shield != Some(Shield::KnightShield) || empty(shield_trap::SHIELD),

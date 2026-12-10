@@ -164,11 +164,13 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     // upper-floor-specific artwork is unavailable.
     if matches!(
         tile,
-        Tile::Blocker(Blocker::JadeShield)
-            | Tile::Item(ItemKind::Weapon {
-                kind: Weapon::JadeSword,
-                ..
-            })
+        Tile::Item(ItemKind::Shield {
+            kind: Shield::JadeShield,
+            ..
+        }) | Tile::Item(ItemKind::Weapon {
+            kind: Weapon::JadeSword,
+            ..
+        })
     ) {
         sprite.color = Color::srgb(0.40, 0.88, 0.62);
     }
@@ -269,7 +271,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::Captain | Figure::BlackKnight)) => "skeleton_captain",
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
-        Tile::Blocker(Blocker::JadeShield) => "iron_shield",
         Tile::Blocker(Blocker::SacredSword | Blocker::DormantItem(30)) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
@@ -390,7 +391,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
-        Tile::Blocker(Blocker::JadeShield) => Color::srgb(0.40, 0.88, 0.62),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
         Tile::Blocker(Blocker::Dragon) => Color::srgb(0.78, 0.25, 0.16),
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),

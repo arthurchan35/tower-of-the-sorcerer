@@ -221,6 +221,7 @@ fn a_normal_victory_pays_once_and_only_the_equipped_sacred_shield_prevents_live_
     for (shield, immune) in [
         (None, false),
         (Some(Shield::KnightShield), false),
+        (Some(Shield::JadeShield), false),
         (Some(Shield::SacredShield), true),
     ] {
         let mut r = funded();
