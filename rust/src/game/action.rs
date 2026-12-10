@@ -237,9 +237,12 @@ pub fn step_player(
         {
             ActionResult::Bumped
         }
-        Some(Tile::Story(StoryBeat::YellowKeyOffer | StoryBeat::YellowKeyTip))
-            if tower.floor(player.floor).get(player.at).is_some() =>
-        {
+        Some(Tile::Story(
+            StoryBeat::YellowKeyOffer
+            | StoryBeat::YellowKeyTip
+            | StoryBeat::HealingOffer
+            | StoryBeat::HealingTip,
+        )) if tower.floor(player.floor).get(player.at).is_some() => {
             // Phasing into the masonry below the counter is not a shopping stance.
             ActionResult::Bumped
         }
@@ -278,7 +281,7 @@ pub fn step_player(
             }
             // Paying a northern gate commits to its whole return route.
             // Preflight before changing either the board or the key balance.
-            let retreat = [
+            let guarded = [
                 high::GATE,
                 super::wizard::NW_YELLOW,
                 super::wizard::NW_BLUE,
@@ -288,7 +291,8 @@ pub fn step_player(
                 super::wizard::RED_GATE,
             ]
             .contains(&site)
-            .then(|| super::wizard::arrival(tower, site, stats, 0, Some(to)));
+                || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(to));
+            let retreat = guarded.then(|| super::wizard::arrival(tower, site, stats, 0, Some(to)));
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,

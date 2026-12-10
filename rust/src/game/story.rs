@@ -42,6 +42,13 @@ pub(super) const YELLOW_KEY_MERCHANT: Location = Location {
     at: TilePos { col: 4, row: 9 },
 };
 
+pub(super) const HEALING_MERCHANT: Location = Location {
+    floor: 45,
+    at: TilePos { col: 8, row: 8 },
+};
+const HEALING_PRICE: i32 = 1000;
+const HEALING_HP: i32 = 2000;
+
 pub(super) const LATE_BLUE_MERCHANT: Location = Location {
     floor: 39,
     at: TilePos { col: 8, row: 9 },
@@ -134,6 +141,8 @@ pub enum StoryBeat {
     KeyBundleTip,
     YellowKeyOffer,
     YellowKeyTip,
+    HealingOffer,
+    HealingTip,
     LateBlueKeyOffer,
     LateBlueKeyTip,
     Captain(CaptainBeat),
@@ -158,6 +167,7 @@ impl StoryBeat {
             Self::RedKeyOffer
                 | Self::BlueKeyOffer
                 | Self::KeyBundleOffer
+                | Self::HealingOffer
                 | Self::YellowKeyOffer
                 | Self::LateBlueKeyOffer
                 | Self::FireJarOffer
@@ -223,6 +233,10 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::KeyBundleTip => {
                 "KEY MERCHANT\nThere are 50 floors in the tower. You can’t reach the top directly."
+            }
+            Self::HealingOffer => "MERCHANT\nI can add 2000 HP for 1000 gold. Interested?",
+            Self::HealingTip => {
+                "MERCHANT\nThe Sacred Shield protects you from magic. It’s hidden in another world."
             }
             Self::YellowKeyOffer => "KEY MERCHANT\nThree yellow keys for 200 gold. Want them?",
             Self::YellowKeyTip => {
@@ -291,11 +305,13 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
             Self::KeyBundleOffer => "Bought four yellow keys and one blue key for 1000 gold.",
+            Self::HealingOffer => "Gained 2000 HP for 1000 gold.",
             Self::YellowKeyOffer => "Bought three yellow keys for 200 gold.",
             Self::LateBlueKeyOffer => "Bought three blue keys for 2000 gold.",
             Self::RedKeyTip
             | Self::BlueKeyTip
             | Self::KeyBundleTip
+            | Self::HealingTip
             | Self::YellowKeyTip
             | Self::LateBlueKeyTip => "The merchant takes his leave.",
         }
@@ -411,6 +427,8 @@ impl PrisonBreak {
             | StoryBeat::BlueKeyOffer
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
+            | StoryBeat::HealingOffer
+            | StoryBeat::HealingTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::LateBlueKeyOffer
             | StoryBeat::YellowKeyTip
@@ -500,6 +518,7 @@ pub(super) fn confirm(
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
         StoryBeat::RedKeyOffer | StoryBeat::RedKeyTip => RED_KEY_MERCHANT,
+        StoryBeat::HealingOffer | StoryBeat::HealingTip => HEALING_MERCHANT,
         StoryBeat::YellowKeyOffer | StoryBeat::YellowKeyTip => YELLOW_KEY_MERCHANT,
         StoryBeat::LateBlueKeyOffer | StoryBeat::LateBlueKeyTip => LATE_BLUE_MERCHANT,
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
@@ -524,7 +543,8 @@ pub(super) fn confirm(
     };
     if hero.floor != site.floor
         || !in_range
-        || (beat == StoryBeat::YellowKeyTip && tower.floor(hero.floor).get(hero.at).is_some())
+        || (matches!(beat, StoryBeat::YellowKeyTip | StoryBeat::HealingTip)
+            && tower.floor(hero.floor).get(hero.at).is_some())
         || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == actor)
     {
         return None;
@@ -560,43 +580,60 @@ pub(super) fn confirm(
             next: None,
         });
     }
-    // Each key merchant sells once, then stays for a separate, optional tip.
+    // Each merchant sells once, then stays for a separate, optional tip.
     // The live tile (already checked above) prevents a second purchase.
+    enum Goods {
+        Keys([u32; 3]),
+        Health(i32),
+    }
+    use Goods::{Health, Keys};
     let sale = match beat {
+        StoryBeat::HealingOffer => Some((HEALING_PRICE, Health(HEALING_HP), StoryBeat::HealingTip)),
         StoryBeat::YellowKeyOffer => Some((
             YELLOW_KEY_PRICE,
-            [YELLOW_KEYS, 0, 0],
+            Keys([YELLOW_KEYS, 0, 0]),
             StoryBeat::YellowKeyTip,
         )),
         StoryBeat::LateBlueKeyOffer => Some((
             LATE_BLUE_PRICE,
-            [0, LATE_BLUE_KEYS, 0],
+            Keys([0, LATE_BLUE_KEYS, 0]),
             StoryBeat::LateBlueKeyTip,
         )),
-        StoryBeat::RedKeyOffer => Some((RED_KEY_PRICE, [0, 0, 1], StoryBeat::RedKeyTip)),
-        StoryBeat::BlueKeyOffer => Some((BLUE_KEY_PRICE, [0, 1, 0], StoryBeat::BlueKeyTip)),
+        StoryBeat::RedKeyOffer => Some((RED_KEY_PRICE, Keys([0, 0, 1]), StoryBeat::RedKeyTip)),
+        StoryBeat::BlueKeyOffer => Some((BLUE_KEY_PRICE, Keys([0, 1, 0]), StoryBeat::BlueKeyTip)),
         StoryBeat::KeyBundleOffer => Some((
             BUNDLE_PRICE,
-            [BUNDLE_YELLOWS, 1, 0],
+            Keys([BUNDLE_YELLOWS, 1, 0]),
             StoryBeat::KeyBundleTip,
         )),
         _ => None,
     };
-    if let Some((price, [yellows, blues, reds], tip)) = sale {
+    if let Some((price, goods, tip)) = sale {
         use super::stats::MAX_SAVED_STAT;
         if tower.floor(hero.floor).get(hero.at).is_some() {
             return None;
         }
         let cap = MAX_SAVED_STAT as u32;
         let refusal = if stats.gold < price {
-            Some(format!("You need {price} gold for these keys."))
-        } else if stats.yellow_keys > cap - yellows
-            || stats.blue_keys > cap - blues
-            || stats.red_keys > cap - reds
-        {
-            Some("The keys exceed your inventory limit. No gold spent.".into())
+            let what = match goods {
+                Keys(_) => "these keys",
+                Health(_) => "the healing",
+            };
+            Some(format!("You need {price} gold for {what}."))
         } else {
-            None
+            match goods {
+                Keys([y, b, r])
+                    if stats.yellow_keys > cap - y
+                        || stats.blue_keys > cap - b
+                        || stats.red_keys > cap - r =>
+                {
+                    Some("The keys exceed your inventory limit. No gold spent.".into())
+                }
+                Health(hp) if stats.health > MAX_SAVED_STAT - hp => {
+                    Some("The healing exceeds your health limit. No gold spent.".into())
+                }
+                _ => None,
+            }
         };
         if let Some(status) = refusal {
             return Some(Confirmation {
@@ -606,9 +643,14 @@ pub(super) fn confirm(
             });
         }
         stats.gold -= price;
-        stats.yellow_keys += yellows;
-        stats.blue_keys += blues;
-        stats.red_keys += reds;
+        match goods {
+            Keys([y, b, r]) => {
+                stats.yellow_keys += y;
+                stats.blue_keys += b;
+                stats.red_keys += r;
+            }
+            Health(hp) => stats.health += hp,
+        }
         if beat == StoryBeat::RedKeyOffer {
             tower.red_key_purchase = Some(if tower.vampire.dormant() {
                 RedKeyPurchase::BeforeVampireDoor
@@ -626,6 +668,7 @@ pub(super) fn confirm(
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleTip
             | StoryBeat::YellowKeyTip
+            | StoryBeat::HealingTip
             | StoryBeat::LateBlueKeyTip
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint

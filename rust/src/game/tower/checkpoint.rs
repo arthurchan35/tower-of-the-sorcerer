@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::game::stats::MAX_SAVED_STAT;
-use crate::game::story::{LATE_BLUE_KEYS, LATE_BLUE_MERCHANT, YELLOW_KEY_MERCHANT, YELLOW_KEYS};
+use crate::game::story::{
+    HEALING_MERCHANT, LATE_BLUE_KEYS, LATE_BLUE_MERCHANT, YELLOW_KEY_MERCHANT, YELLOW_KEYS,
+};
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
@@ -68,7 +70,8 @@ const JADE: &str = "tower-f01-f49-v3";
 const NORTH_RED: &str = "tower-f01-f49-v4";
 const WEST_BAT: &str = "tower-f01-f49-v5";
 const HOLY_WATER: &str = "tower-f01-f49-v6";
-pub(super) const CONTENT: &str = "tower-f01-f49-v7";
+const YELLOW_TRADE: &str = "tower-f01-f49-v7";
+pub(super) const CONTENT: &str = "tower-f01-f49-v8";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -116,6 +119,7 @@ enum Cell {
     KeyBundleTip,
     YellowKeyTip,
     LateBlueKeyTip,
+    HealingTip,
     HolyWaterGift,
     JailedAgain,
     DragonFarewell,
@@ -147,6 +151,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
             Some(Tile::Story(StoryBeat::YellowKeyTip)) => Self::YellowKeyTip,
+            Some(Tile::Story(StoryBeat::HealingTip)) => Self::HealingTip,
             Some(Tile::Story(StoryBeat::LateBlueKeyTip)) => Self::LateBlueKeyTip,
             Some(Tile::Story(StoryBeat::HolyWaterGift)) => Self::HolyWaterGift,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
@@ -317,7 +322,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let yellow_trade = self.content == CONTENT;
+        let healing_trade = self.content == CONTENT;
+        let yellow_trade = healing_trade || self.content == YELLOW_TRADE;
         let supports_water = yellow_trade || self.content == HOLY_WATER;
         let supports_west = supports_water || self.content == WEST_BAT;
         let supports_north = supports_west || self.content == NORTH_RED;
@@ -360,6 +366,10 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        ensure!(
+            healing_trade || !claims(crate::game::wizard::health_route),
+            "F45 merchant route was sealed in this revision"
+        );
         ensure!(
             yellow_trade || !claims(|s| s == YELLOW_KEY_MERCHANT),
             "F38 merchant was inactive in this revision"
@@ -887,6 +897,14 @@ impl Checkpoint {
                 }
                 continue;
             }
+            if site == HEALING_MERCHANT {
+                match changes.get(&site) {
+                    Some(Cell::HealingTip) => staged.set(site, Tile::Story(StoryBeat::HealingTip)),
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid F45 merchant stage"),
+                }
+                continue;
+            }
             if site == YELLOW_KEY_MERCHANT {
                 match changes.get(&site) {
                     Some(Cell::YellowKeyTip) => {
@@ -1119,8 +1137,27 @@ impl Checkpoint {
         }
         ensure!(
             !changes.contains_key(&YELLOW_KEY_MERCHANT)
-                || foothold::yellow_merchant_reachable(&staged),
+                || foothold::merchant_reachable(
+                    &staged,
+                    YELLOW_KEY_MERCHANT,
+                    Location {
+                        floor: 37,
+                        at: [0, 10].into()
+                    }
+                ),
             "unreachable F38 yellow-key merchant"
+        );
+        ensure!(
+            !changes.contains_key(&HEALING_MERCHANT)
+                || foothold::merchant_reachable(
+                    &staged,
+                    HEALING_MERCHANT,
+                    Location {
+                        floor: 43,
+                        at: [0, 0].into()
+                    }
+                ),
+            "unreachable F45 healing merchant"
         );
         if let Some(initial) = initial_yellow {
             let sales: i64 = [
@@ -1182,6 +1219,7 @@ impl Checkpoint {
                                 cell,
                                 Cell::Cross
                                     | Cell::RevealedWall
+                                    | Cell::HealingTip
                                     | Cell::YellowKeyTip
                                     | Cell::KeyBundleTip
                                     | Cell::LateBlueKeyTip

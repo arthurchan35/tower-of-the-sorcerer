@@ -181,6 +181,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             30,
             Tile::Story(StoryBeat::Gauntlet(gauntlet::Cue::Ghosts)),
         ),
+        (45, 8, 8) => (Actor, 41, Tile::Story(StoryBeat::HealingOffer)),
         (39, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (39, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (39, 0, 0) => (Actor, 37, Tile::Story(StoryBeat::ClockHint)),
@@ -591,20 +592,21 @@ pub(super) fn red_merchant_reachable(tower: &Tower) -> bool {
     })
 }
 
-/// A sale, including a departed seller, needs a real cleared approach from
-/// F37. His vacated square cannot connect the two sides of his own counter.
-pub(super) fn yellow_merchant_reachable(tower: &Tower) -> bool {
-    use crate::game::story::YELLOW_KEY_MERCHANT as COUNTER;
-    let from = Location {
-        floor: 37,
-        at: [0, 10].into(),
-    };
+/// A sale needs a cleared approach from the actual entry landing. Its
+/// departed seller must not seed or connect the path to their own counter.
+pub(super) fn merchant_reachable(tower: &Tower, counter: Location, from: Location) -> bool {
     tower.landing(from).is_some_and(|enter| {
-        let open = walkable(tower, enter, 38..=38, false, Some(COUNTER));
+        let open = walkable(
+            tower,
+            enter,
+            counter.floor..=counter.floor,
+            false,
+            Some(counter),
+        );
         [Up, Down, Left, Right].into_iter().any(|dir| {
             open.contains(&Location {
-                at: COUNTER.at.step(dir),
-                ..COUNTER
+                at: counter.at.step(dir),
+                ..counter
             })
         })
     })

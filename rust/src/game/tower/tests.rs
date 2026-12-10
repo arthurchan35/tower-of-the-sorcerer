@@ -313,5 +313,6 @@ mod pickaxe_cache;
 mod red_entry;
 mod west_bat_supplies;
 
+mod healing_merchant;
 mod holy_water;
 mod yellow_merchant;
