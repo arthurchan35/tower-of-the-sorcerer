@@ -163,7 +163,7 @@ fn northern_knight_and_ground_red_leave_the_rendered_board_on_separate_turns() {
 }
 
 #[test]
-fn west_supply_tiles_disappear_individually_but_the_lower_bat_keeps_its_sprite() {
+fn both_western_bats_and_their_ground_prizes_disappear_one_tile_per_turn() {
     use Direction::{Down, Left, Right};
     use tower_of_the_sorcerer::render::sprite_catalog::SpriteCatalog;
     let mut app = game();
@@ -194,8 +194,7 @@ fn west_supply_tiles_disappear_individually_but_the_lower_bat_keeps_its_sprite()
         );
         assert!(app.world().get::<SpriteAnimation>(entity).is_some());
     }
-    // No fight or pickup despawns its neighbor. Hitting the still-dormant Bat
-    // does not remove or replace any entity.
+    // No fight opens a room or grants its adjacent loot as a batch.
     for (dir, removed) in [
         (Down, Some([0, 5])),
         (Down, None),
@@ -205,7 +204,10 @@ fn west_supply_tiles_disappear_individually_but_the_lower_bat_keeps_its_sprite()
         (Down, Some([2, 2])),
         (Left, Some([1, 2])),
         (Left, Some([0, 2])),
-        (Down, None),
+        (Down, Some([0, 1])),
+        (Down, Some([0, 0])),
+        (Right, Some([1, 0])),
+        (Right, Some([2, 0])),
     ] {
         app.world_mut().write_message(TurnIntent::Move(dir));
         app.update();
@@ -216,8 +218,8 @@ fn west_supply_tiles_disappear_individually_but_the_lower_bat_keeps_its_sprite()
     }
     let stats = app.world().get::<PlayerStats>(hero).unwrap();
     assert_eq!(
-        (stats.health, stats.gold, stats.yellow_keys),
-        (1297, 557, 3)
+        (stats.health, stats.gold, stats.yellow_keys, stats.defense),
+        (1158, 607, 5, 254)
     );
-    assert_eq!(app.world().get::<TilePos>(hero), Some(&[0, 2].into()));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[2, 0].into()));
 }

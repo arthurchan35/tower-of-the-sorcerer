@@ -160,10 +160,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         ),
         (42, 0, 7) => (Actor, 39, Tile::Story(StoryBeat::WizardHint)),
         (42, 3, 6) | (42, 2, 8) | (42, 0, 5) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
-        // The lower Bat is the next original encounter, not a second fight in this pocket.
-        (42, 0, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
         (42, 0 | 1, 3) | (42, 1 | 2, 1) => (Environment, 6, Tile::Wall),
-        (42, 1 | 2, 2) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
+        (42, 0 | 1, 0) | (42, 1 | 2, 2) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
+        (42, 2, 0) => (ResourceKind::Item, 8, Tile::Item(ItemKind::BLUE_GEM)),
         (42, 0, 2) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
         (42, 7, 6) => (
             Environment,
@@ -297,6 +296,14 @@ pub(super) fn f42_west(s: Location) -> bool {
         || (s.floor == 42 && (0..=2).contains(&s.at.col) && matches!(s.at.row, 2 | 4))
 }
 
+pub(super) const BOTTOM_BAT: Location = Location {
+    floor: 42,
+    at: TilePos { col: 0, row: 1 },
+};
+pub(super) fn f42_bottom(s: Location) -> bool {
+    s == BOTTOM_BAT || (s.floor == 42 && s.at.row == 0 && (0..=2).contains(&s.at.col))
+}
+
 pub(super) const JADE_SHIELD: Location = Location {
     floor: 43,
     at: TilePos { col: 8, row: 7 },
@@ -377,7 +384,9 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 42 {
         crate::game::farewell::validate(floor)?;
         ensure!(
-            matches!(floor.get(WEST_BAT.at), Some(Tile::Enemy(e)) if e.id == 29)
+            [WEST_BAT, BOTTOM_BAT]
+                .into_iter()
+                .all(|s| matches!(floor.get(s.at), Some(Tile::Enemy(e)) if e.id == 29))
                 && (0..=2).all(|x| floor.get([x, 4].into()).is_none()),
             "invalid F42 west Vampire Bat approach"
         );
