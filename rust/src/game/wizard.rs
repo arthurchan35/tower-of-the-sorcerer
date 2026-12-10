@@ -1,5 +1,5 @@
-//! F45's middle antechamber. Only four casters are live; the rest of the
-//! original board remains visible behind its real doors and masonry.
+//! The F45 antechamber and F46 eastern aisle have the same arrival spell.
+//! Their boards, activated gates and safe return paths are different.
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, Location, PlayerStats, Shield, Tile, TilePos,
     Tower,
@@ -7,11 +7,16 @@ use super::{
 use crate::data::ResourceKind;
 use anyhow::{Result, ensure};
 
-pub(super) const FLOOR: i32 = 45;
+pub(super) const ANTECHAMBER: i32 = 45;
+pub(super) const EAST_AISLE: i32 = 46;
+
+pub(super) fn on_floor(id: i32) -> bool {
+    matches!(id, ANTECHAMBER | EAST_AISLE)
+}
 
 // Original map rows, north first. Every placement, including the unimplemented
 // event doors and the actor marker, must survive loading with its source ID.
-const BOARD: [&[u8; 11]; 11] = [
+const ANTECHAMBER_BOARD: [&[u8; 11]; 11] = [
     b"v@........^",
     b"#####y#####",
     b"aa.#w.W#B..",
@@ -25,10 +30,29 @@ const BOARD: [&[u8; 11]; 11] = [
     b"...#K.#G#.p",
 ];
 
-pub(super) fn placement(at: TilePos) -> Option<(ResourceKind, u32)> {
+const EAST_AISLE_BOARD: [&[u8; 11]; 11] = [
+    b".Wy..D..b.v",
+    b"h.#.....#.@",
+    b"a.########y",
+    b".wy.....t..",
+    b"##########y",
+    b"V.O.N#h.y..",
+    b".###.#.W#..",
+    b"o#u#s#y###y",
+    b".#...#.C#w.",
+    b"g#####..#..",
+    b".S.l.b..y.^",
+];
+
+pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> {
     use ResourceKind::{Actor, Enemy, Environment as Env, Item};
+    let board = match floor {
+        ANTECHAMBER => &ANTECHAMBER_BOARD,
+        EAST_AISLE => &EAST_AISLE_BOARD,
+        _ => return None,
+    };
     Some(
-        match BOARD[(GRID_SIZE - 1 - at.row) as usize][at.col as usize] {
+        match board[(GRID_SIZE - 1 - at.row) as usize][at.col as usize] {
             b'.' => return None,
             b'#' => (Env, 6),
             b'v' => (Env, 8),
@@ -48,16 +72,41 @@ pub(super) fn placement(at: TilePos) -> Option<(ResourceKind, u32)> {
             b'G' => (Enemy, 31),
             b'k' => (Item, 1),
             b'p' => (Item, 6),
+            b'h' => (Item, 5),
             b'a' => (Item, 7),
             b'd' => (Item, 8),
             b'f' => (Item, 21),
-            _ => unreachable!("unknown F45 legend"),
+            b'C' => (Actor, 42),
+            b'D' => (Actor, 43),
+            b'l' => (Enemy, 2),
+            b'S' => (Enemy, 5),
+            b'g' => (Enemy, 10),
+            b'o' => (Enemy, 12),
+            b'V' => (Enemy, 19),
+            b'O' => (Enemy, 22),
+            b'N' => (Enemy, 24),
+            b'u' => (Item, 4),
+            _ => unreachable!("unknown wizard floor legend"),
         },
     )
 }
 
-pub(super) fn deferred(at: TilePos, kind: ResourceKind, id: u32) -> Option<Blocker> {
+pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> Option<Blocker> {
     use ResourceKind::{Actor, Enemy, Environment, Item};
+    if floor == EAST_AISLE {
+        return Some(match (kind, id) {
+            (Environment, 1) if !matches!((at.col, at.row), (10, 8 | 6 | 3)) => {
+                Blocker::SealedGate(DoorColor::Yellow)
+            }
+            (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
+            (Enemy, 26) if at == [9, 2].into() => return None,
+            (Enemy, _) => Blocker::DormantEnemy(id),
+            (Actor, 42) => Blocker::SymmetryGuide,
+            (Actor, 43) => Blocker::GoldenJarMerchant,
+            (Item, _) => Blocker::DormantItem(id),
+            _ => return None,
+        });
+    }
     Some(match (kind, id) {
         (Environment, 1) if at != [5, 9].into() => Blocker::SealedGate(DoorColor::Yellow),
         (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
@@ -72,14 +121,14 @@ pub(super) fn deferred(at: TilePos, kind: ResourceKind, id: u32) -> Option<Block
     })
 }
 
-pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
+pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     for row in 0..GRID_SIZE {
         for col in 0..GRID_SIZE {
             let at = TilePos::new(col, row);
-            let occupied = !matches!(placement(at), None | Some((ResourceKind::Actor, 1)));
+            let occupied = !matches!(placement(id, at), None | Some((ResourceKind::Actor, 1)));
             ensure!(
                 floor.get(at).is_some() == occupied,
-                "incomplete F45 map at {at:?}"
+                "incomplete F{id} map at {at:?}"
             );
         }
     }
@@ -108,19 +157,23 @@ fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
 }
 
 /// HP cost from here back to the entrance, WITHOUT fighting another enemy.
-/// Every released way out of the lower pocket crosses (5,8). From a cleared
-/// lower caster's cell there are two ways to reach the safe center (5,7).
-fn retreat_cost(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
+fn retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     let cost = |x, y| pulse(floor, TilePos::new(x, y), defeated);
-    match (at.col, at.row) {
-        (4 | 6, 6) => cost(5, 8) + cost(5, 6).min(cost(at.col, 7)),
-        (4..=6, 7) | (5, 6) | (4 | 6, 8) => cost(5, 8),
+    match (id, at.col, at.row) {
+        // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
+        // From (10,2) itself the walk north has no further spell.
+        (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),
+        (EAST_AISLE, 9 | 10, 1) => cost(10, 2),
+        // Every released exit from the lower F45 pocket crosses (5,8).
+        // A cleared lower caster has two routes back to its safe center.
+        (ANTECHAMBER, 4 | 6, 6) => cost(5, 8) + cost(5, 6).min(cost(at.col, 7)),
+        (ANTECHAMBER, 4..=6, 7) | (ANTECHAMBER, 5, 6) | (ANTECHAMBER, 4 | 6, 8) => cost(5, 8),
         _ => 0,
     }
 }
 
 /// The ordinary turn must leave the hero alive with a walkable retreat.
-/// The only other enterable tiles on this floor are its safe stairs and door.
+/// All active doors and stair landings on these boards are clear of spells.
 pub(super) fn arrival(
     tower: &Tower,
     to: Location,
@@ -128,13 +181,13 @@ pub(super) fn arrival(
     combat_loss: i32,
     defeated: Option<TilePos>,
 ) -> Result<i32, i32> {
-    if to.floor != FLOOR || stats.shield == Some(Shield::SacredShield) {
+    if !on_floor(to.floor) || stats.shield == Some(Shield::SacredShield) {
         return Ok(0);
     }
-    let floor = tower.floor(FLOOR);
+    let floor = tower.floor(to.floor);
     let incoming = pulse(floor, to.at, defeated);
-    let hp_needed =
-        incoming + retreat_cost(floor, to.at, defeated) + 1 - (stats.health - combat_loss);
+    let hp_needed = incoming + retreat_cost(to.floor, floor, to.at, defeated) + 1
+        - (stats.health - combat_loss);
     if hp_needed > 0 {
         Err(hp_needed)
     } else {
@@ -143,7 +196,7 @@ pub(super) fn arrival(
 }
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
-    hero.floor != FLOOR
+    !on_floor(hero.floor)
         || stats.shield == Some(Shield::SacredShield)
-        || stats.health > retreat_cost(tower.floor(FLOOR), hero.at, None)
+        || stats.health > retreat_cost(hero.floor, tower.floor(hero.floor), hero.at, None)
 }

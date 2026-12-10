@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 
 const OLD: &str = "tower-f01-f45-v1";
 
-fn previous() -> Value {
+pub(super) fn previous() -> Value {
     static SLOT: OnceLock<Value> = OnceLock::new();
     SLOT.get_or_init(|| {
         let mut r = super::west_aisle::previous(true);
@@ -115,6 +115,12 @@ fn a_real_f45_return_saves_each_stable_stage_and_spends_a_blue_on_the_f40_treasu
             }
         );
         restore(&mut r);
+        // Both paid F45-v2 states retain the three-key credit after actually
+        // spending one. Upgrading must neither grant a second sale nor erase it.
+        let mut old = save(&r);
+        old["content"] = json!("tower-f01-f45-v2");
+        let migrated = load(old).unwrap();
+        assert_eq!(save(&migrated), save(&r));
         assert_eq!(r.tower.floor(39).get(COUNTER.at), seller.as_ref());
         assert!(r.tower.floor(40).get([3, 0].into()).is_none());
     }

@@ -132,6 +132,9 @@ pub enum Blocker {
     SacredSword,
     JadeShield,
     DormantEnemy(u32),
+    DormantItem(u32),
+    SymmetryGuide,
+    GoldenJarMerchant,
     Bomb,
     UpFlyer,
     GiantOctopus,
@@ -180,6 +183,9 @@ impl Tile {
             Self::Blocker(
                 Blocker::Figure(_)
                 | Blocker::DormantEnemy(_)
+                | Blocker::DormantItem(_)
+                | Blocker::SymmetryGuide
+                | Blocker::GoldenJarMerchant
                 | Blocker::JadeShield
                 | Blocker::SacredSword
                 | Blocker::UpFlyer

@@ -269,7 +269,7 @@ impl Tower {
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // Keep the unopened upper-floor side wings sealed even in dev mode.
-        matches!(site.floor, 42 | 43 | super::wizard::FLOOR) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        matches!(site.floor, 42 | 43) || super::wizard::on_floor(site.floor) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -318,7 +318,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if matches!(id, 2 | 22..=43 | super::wizard::FLOOR) {
+        if matches!(id, 2 | 22..=43) || super::wizard::on_floor(id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -334,12 +334,12 @@ fn read_floor(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
         );
-        if id == super::wizard::FLOOR {
+        if super::wizard::on_floor(id) {
             ensure!(
-                super::wizard::placement(at) == Some((m.kind, m.id)),
-                "unexpected F45 placement at {at:?}"
+                super::wizard::placement(id, at) == Some((m.kind, m.id)),
+                "unexpected F{id} placement at {at:?}"
             );
-            if let Some(blocker) = super::wizard::deferred(at, m.kind, m.id) {
+            if let Some(blocker) = super::wizard::deferred(id, at, m.kind, m.id) {
                 floor.set(at, Tile::Blocker(blocker));
                 continue;
             }
