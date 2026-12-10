@@ -258,6 +258,8 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
         ([6, 8], [6, 7], [6, 9]),
         ([4, 6], [5, 6], [3, 6]),
         ([4, 6], [4, 7], [4, 5]),
+        ([9, 3], [9, 4], [9, 2]),
+        ([9, 3], [10, 3], [8, 3]),
     ] {
         assert!(matches!(floor.get(high.into()),Some(Tile::Enemy(e)) if e.id==27));
         assert!(floor.get(approach.into()).is_none());
@@ -285,7 +287,10 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
     let mut todo = vec![start];
     while let Some(at) = todo.pop() {
         if !at.in_bounds()
-            || !matches!(floor.get(at), None | Some(Tile::Door(_) | Tile::Enemy(_)))
+            || !matches!(
+                floor.get(at),
+                None | Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(ItemKind::YellowKey))
+            )
             || !reached.insert(at)
         {
             continue;
@@ -294,7 +299,17 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
     }
     let expected = (1..10)
         .map(|x| TilePos::new(x, 10))
-        .chain([[5, 9].into()])
+        .chain([
+            [5, 9].into(),
+            [5, 5].into(),
+            [9, 3].into(),
+            [10, 3].into(),
+            [10, 5].into(),
+            [10, 6].into(),
+        ])
+        .chain((4..=10).map(|x| TilePos::new(x, 4)))
+        .chain((8..=10).map(|x| TilePos::new(x, 7)))
+        .chain((9..=10).map(|x| TilePos::new(x, 8)))
         .chain((4..=6).flat_map(|x| (6..=8).map(move |y| TilePos::new(x, y))))
         .collect();
     assert_eq!(reached, expected);
@@ -334,12 +349,13 @@ fn no_clip_cannot_bypass_the_paid_mouth_or_deferred_doors_and_magic_is_not_comba
     ));
     assert!(matches!(
         r.step_with(Down, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
+        ActionResult::OpenedDoor {
+            color: DoorColor::Yellow,
+            ..
         }
     ));
     assert_eq!(
         (r.hero, r.stats.health, r.stats.yellow_keys),
-        (loc(45, 5, 6), 1900, 1)
+        (loc(45, 5, 5), 1900, 0)
     );
 }

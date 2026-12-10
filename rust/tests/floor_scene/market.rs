@@ -233,25 +233,30 @@ fn fire_jar_only_charges_on_a_fresh_confirmation_and_reports_each_paid_gift() {
 
 #[test]
 fn key_bundle_keyboard_decline_double_confirm_and_modal_save_boundaries() {
-    check_key_counter(31);
+    check_counter(31);
 }
 
 #[test]
 fn red_key_keyboard_decline_double_confirm_and_modal_save_boundaries() {
-    check_key_counter(12);
+    check_counter(12);
 }
 
 #[test]
 fn late_blue_keys_keyboard_decline_double_confirm_and_modal_save_boundaries() {
-    check_key_counter(39);
+    check_counter(39);
 }
 
 #[test]
 fn yellow_keys_keyboard_uses_the_same_animated_merchant_and_modal_boundaries() {
-    check_key_counter(38);
+    check_counter(38);
 }
 
-fn check_key_counter(floor: i32) {
+#[test]
+fn healing_keyboard_sells_once_and_keeps_holy_water_out_of_the_dialogue() {
+    check_counter(45);
+}
+
+fn check_counter(floor: i32) {
     use std::fs;
     use tower_of_the_sorcerer::{
         app_state::AppState,
@@ -259,8 +264,8 @@ fn check_key_counter(floor: i32) {
             PlayerStats, StatusMessage,
             save_slot::SaveSlot,
             story::StoryBeat::{
-                KeyBundleOffer, KeyBundleTip, LateBlueKeyOffer, LateBlueKeyTip, RedKeyOffer,
-                RedKeyTip, YellowKeyOffer, YellowKeyTip,
+                HealingOffer, HealingTip, KeyBundleOffer, KeyBundleTip, LateBlueKeyOffer,
+                LateBlueKeyTip, RedKeyOffer, RedKeyTip, YellowKeyOffer, YellowKeyTip,
             },
         },
         render::hud::DialogueLabel,
@@ -310,6 +315,17 @@ fn check_key_counter(floor: i32) {
             "Three blue keys",
             "Lucky Coin",
         ),
+        45 => (
+            TilePos::new(9, 8),
+            TilePos::new(8, 8),
+            KeyCode::ArrowLeft,
+            HealingOffer,
+            HealingTip,
+            1000,
+            [0, 0, 0],
+            "2000 HP",
+            "Sacred Shield",
+        ),
         _ => panic!("unknown counter"),
     };
     let slot = manual::Slot::new(&format!("merchant-{floor}"));
@@ -320,7 +336,7 @@ fn check_key_counter(floor: i32) {
     let label = singleton::<With<DialogueLabel>>(app.world_mut());
     let initial = PlayerStats {
         gold: price - 1,
-        has_holy_water: floor == 38,
+        has_holy_water: matches!(floor, 38 | 45),
         ..default()
     };
     app.insert_resource(CurrentFloor(floor));
@@ -354,7 +370,7 @@ fn check_key_counter(floor: i32) {
     assert!(text.contains("[Esc] Decline"));
     let check_slot = |app: &mut App, dialogue| {
         press(app, KeyCode::ArrowRight);
-        if floor == 38 {
+        if initial.has_holy_water {
             press(app, KeyCode::KeyH);
             assert!(app.world().get::<PlayerStats>(hero).unwrap().has_holy_water);
         }
@@ -397,6 +413,7 @@ fn check_key_counter(floor: i32) {
     app.update();
     let paid = PlayerStats {
         gold: 0,
+        health: initial.health + if floor == 45 { 2000 } else { 0 },
         yellow_keys: keys[0],
         blue_keys: keys[1],
         red_keys: keys[2],

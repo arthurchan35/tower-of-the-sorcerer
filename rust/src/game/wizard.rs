@@ -10,6 +10,19 @@ use crate::data::ResourceKind;
 use anyhow::{Result, ensure};
 
 pub(super) const ANTECHAMBER: i32 = 45;
+/// Added merchant route. (10,4) is an original loose yellow key, not a gate.
+pub(super) fn health_gate(at: TilePos) -> bool {
+    matches!((at.col, at.row), (5, 5) | (10, 6))
+}
+
+pub(super) fn health_route(site: Location) -> bool {
+    site.floor == ANTECHAMBER
+        && matches!(
+            (site.at.col, site.at.row),
+            (5, 5) | (4..=10, 4) | (9 | 10, 3) | (10, 5 | 6) | (8..=10, 7 | 8)
+        )
+}
+
 pub(super) const EAST_AISLE: i32 = 46;
 pub(super) const SOUTH_PASSAGE: i32 = 47;
 pub(super) const EAST_ENTRY: i32 = 48;
@@ -320,14 +333,18 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         });
     }
     Some(match (kind, id) {
-        (Environment, 1) if at != [5, 9].into() => Blocker::SealedGate(DoorColor::Yellow),
+        (Environment, 1) if at != [5, 9].into() && !health_gate(at) => {
+            Blocker::SealedGate(DoorColor::Yellow)
+        }
         (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
         (Environment, 3) => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
         (Enemy, 26 | 27) if matches!((at.col, at.row), (4 | 6, 6 | 8)) => return None,
+        (Enemy, id) if matches!((id, at.col, at.row), (29, 6, 4) | (27, 9, 3) | (28, 10, 7)) => {
+            return None;
+        }
         (Enemy, _) => Blocker::DormantEnemy(id),
         (Actor, 40) => Blocker::OldMan,
-        (Actor, 41) => Blocker::Merchant,
         (Item, 21) => Blocker::UpFlyer,
         _ => return None,
     })
@@ -409,6 +426,15 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),
         (EAST_AISLE, 9 | 10, 1) => cost(10, 2),
+        // The F45 shop route returns through (5,6) and (5,8). From the
+        // east aisle it must also re-enter (9,4) beside the fifth High.
+        // Already standing on (9,4) does not replay that spell.
+        (ANTECHAMBER, 10, 3..=6) | (ANTECHAMBER, 8..=10, 7..=8) => {
+            cost(9, 4) + cost(5, 6) + cost(5, 8)
+        }
+        (ANTECHAMBER, 5, 5) | (ANTECHAMBER, 4..=9, 4) | (ANTECHAMBER, 9, 3) => {
+            cost(5, 6) + cost(5, 8)
+        }
         // Every released exit from the lower F45 pocket crosses (5,8).
         // A cleared lower caster has two routes back to its safe center.
         (ANTECHAMBER, 4 | 6, 6) => cost(5, 8) + cost(5, 6).min(cost(at.col, 7)),

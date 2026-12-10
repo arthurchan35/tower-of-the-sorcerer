@@ -297,6 +297,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             | StoryBeat::KeyBundleTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
+            | StoryBeat::HealingOffer
+            | StoryBeat::HealingTip
             | StoryBeat::LateBlueKeyOffer
             | StoryBeat::LateBlueKeyTip,
         ) => "key_merchant",
@@ -442,6 +444,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::KeyBundleTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
+            | StoryBeat::HealingOffer
+            | StoryBeat::HealingTip
             | StoryBeat::LateBlueKeyOffer
             | StoryBeat::LateBlueKeyTip,
         )

@@ -50,7 +50,7 @@ fn ordinary_gift_is_revealed_banked_carried_and_only_then_drunk() {
     assert!(r.confirm(HolyWaterGift).is_none());
     assert_eq!(drink(&mut r.stats), None);
     let mut expected = save(&r);
-    assert_eq!(expected["content"], "tower-f01-f49-v7");
+    assert_eq!(expected["content"], checkpoint::CONTENT);
     assert!(matches!(r.step(Right), ActionResult::RevealedGiver { at } if at == SITE.at));
     assert_eq!((r.hero, r.stats), (BERTH, initial));
     append(&mut expected, SITE, "holy_water_gift");
