@@ -28,6 +28,7 @@ pub enum GateOpening {
     Pair([Location; 2]),
     Prison([Location; 6]),
     KeyCache([Location; 5]),
+    Dragon,
 }
 
 impl GateOpening {
@@ -37,6 +38,7 @@ impl GateOpening {
             Self::Pair(sites) => sites,
             Self::Prison(sites) => sites,
             Self::KeyCache(sites) => sites,
+            Self::Dragon => &super::dragon::CHANGES,
         }
     }
 }
@@ -91,6 +93,7 @@ pub enum ActionResult {
     Bumped,
     Lava,
     CaptainProtected,
+    DragonRewardLimit,
     AwaitingThief,
     Fought {
         at: TilePos,
@@ -179,17 +182,29 @@ pub fn step_player(
     {
         return ActionResult::Bumped;
     }
-    // A tentacle contacts the one real enemy, not a second tile or loot source.
-    let (target, tile) = match octopus::contact(tower, site) {
-        Some(enemy) => (octopus::CENTER, Some(Tile::Enemy(enemy))),
-        None => (
+    // Both oversized enemies resolve through the same ordinary turn. The Dragon
+    // cannot be contacted by phasing into its sealed northern room or side walls.
+    let (target, tile) = if site != super::dragon::SEAL
+        && super::dragon::owns(site)
+        && let Some(enemy) = super::dragon::live(tower)
+    {
+        if !super::dragon::south_contact(*player, site) {
+            return ActionResult::BlockedBy {
+                blocker: Blocker::DragonBody,
+            };
+        }
+        (super::dragon::CENTER, Some(Tile::Enemy(enemy)))
+    } else if let Some(enemy) = octopus::contact(tower, site) {
+        (octopus::CENTER, Some(Tile::Enemy(enemy)))
+    } else {
+        (
             site,
             tower
-                .floor(player.floor)
+                .floor(site.floor)
                 .get(to)
                 .copied()
                 .filter(|tile| !(can_phase && tile.can_phase_through())),
-        ),
+        )
     };
     let previous = *player;
     let result = match tile {
@@ -374,6 +389,9 @@ pub fn step_player(
                 Ok(pulse) => after.health -= pulse,
                 Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
             }
+            if super::dragon::owns(site) && after.health > super::stats::MAX_SAVED_STAT {
+                return ActionResult::DragonRewardLimit;
+            }
             *stats = after;
             tower.clear(site);
             player.at = to;
@@ -393,12 +411,23 @@ pub fn step_player(
                 }
                 Some(CaptainContact::Fight) | None => {}
             }
-            let mut outcome = resolve_combat(stats, &enemy, rules);
+            // A developer toggle must not pay for an authentic Dragon opening.
+            let combat_rules = if target == super::dragon::CENTER {
+                TurnRules::STANDARD
+            } else {
+                rules
+            };
+            let mut outcome = resolve_combat(stats, &enemy, combat_rules);
             let (opened_gate, dialogue) = if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
             } = outcome
             {
+                if target == super::dragon::CENTER
+                    && stats.gold > super::stats::MAX_SAVED_STAT - gold_gained
+                {
+                    return ActionResult::DragonRewardLimit;
+                }
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
                     return ActionResult::ShieldTrapNeedsShield;
                 }
@@ -419,7 +448,7 @@ pub fn step_player(
                 (None, None)
             };
             ActionResult::Fought {
-                // Only the center sprite changes when the hero enters a tentacle.
+                // Oversized enemies own one center sprite; their perimeter never pays extra.
                 at: target.at,
                 outcome,
                 opened_gate,
@@ -437,6 +466,7 @@ pub fn step_player(
 
 fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     match kind {
+        ItemKind::FreezeCharm => stats.has_freeze_charm = true,
         ItemKind::DragonDagger => stats.has_dragon_dagger = true,
         ItemKind::Cross => stats.has_cross = true,
         ItemKind::Pickaxe => stats.has_pickaxe = true,

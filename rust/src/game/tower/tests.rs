@@ -321,6 +321,7 @@ mod red_entry;
 mod upper_magic_door;
 mod west_bat_supplies;
 
+mod dragon_chamber;
 mod healing_merchant;
 mod holy_water;
 mod yellow_merchant;

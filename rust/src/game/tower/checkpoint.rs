@@ -18,7 +18,7 @@ use crate::game::story::{
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
-use crate::game::{captives, demon, holy_water, late_thief, wizard::high};
+use crate::game::{captives, demon, dragon, holy_water, late_thief, wizard::high};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -79,7 +79,8 @@ const EAST_RIM: &str = "tower-f01-f49-v12";
 const SOUTH_CACHE: &str = "tower-f01-f49-v13";
 const CENTER_CACHE: &str = "tower-f01-f49-v14";
 const DEMON: &str = "tower-f01-f49-v15";
-pub(super) const CONTENT: &str = "tower-f01-f49-v16";
+const CAPTIVES: &str = "tower-f01-f49-v16";
+pub(super) const CONTENT: &str = "tower-f01-f49-v17";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -99,6 +100,8 @@ pub(crate) struct Checkpoint {
     demon: Option<demon::Stable>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     prison_blessing: Option<captives::Blessing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dragon: Option<dragon::Victory>,
     cells: Vec<Delta>,
 }
 
@@ -264,7 +267,7 @@ impl Checkpoint {
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
-            if demon::owns(site) {
+            if demon::owns(site) || dragon::owns(site) {
                 continue;
             }
             // The temporary summoned door overlays a permanently earned static opening.
@@ -294,6 +297,7 @@ impl Checkpoint {
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
+            dragon: dragon::capture(tower),
             cells,
         };
         ensure!(
@@ -347,7 +351,13 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let captives_era = self.content == CONTENT;
+        let dragon_era = self.content == CONTENT;
+        let captives_era = dragon_era || self.content == CAPTIVES;
+        ensure!(
+            self.dragon.is_none_or(|v| dragon_era && v.valid())
+                && self.stats.has_freeze_charm == self.dragon.is_some_and(|v| v.has(0)),
+            "invalid Dragon era, prizes or Freeze Charm"
+        );
         let demon_era = captives_era || self.content == DEMON;
         let court = self.demon;
         ensure!(
@@ -609,8 +619,9 @@ impl Checkpoint {
             .iter()
             .map(|d| d.site.floor)
             .fold(self.hero.floor, i32::max);
-        let visited_dragon =
-            highest_board >= 35 || self.cells.iter().any(|d| d.site == late_thief::JAIL);
+        let visited_dragon = self.dragon.is_some()
+            || highest_board >= 35
+            || self.cells.iter().any(|d| d.site == late_thief::JAIL);
         let highest_floor = if visited_dragon {
             highest_board.max(35)
         } else {
@@ -649,6 +660,10 @@ impl Checkpoint {
             ensure!(
                 !demon::owns(d.site),
                 "Demon King cells come from its encounter, not map deltas"
+            );
+            ensure!(
+                !dragon::owns(d.site),
+                "Dragon footprint and seal come from the victory, not cell deltas"
             );
             changes.insert(d.site, d.value);
         }
@@ -797,6 +812,7 @@ impl Checkpoint {
             &mut staged,
             max_floor >= 35,
             visited_dragon,
+            self.dragon.is_some(),
             self.hero,
             &changes,
             &empty,
@@ -1253,6 +1269,14 @@ impl Checkpoint {
             self.prison_blessing,
             self.stats,
         )?;
+        if let Some(won) = self.dragon {
+            let enemy = dragon::live(&baseline).context("missing Dragon")?;
+            ensure!(
+                self.stats.attack > enemy.stats.defense,
+                "undamageable Dragon victory"
+            );
+            dragon::release(&mut staged, won);
+        }
         // First prove and apply the ordinary guard/door deltas. Only then may
         // the summoned actors and their separate temporary seal occupy those cells.
         if let Some(court) = court {
@@ -1359,6 +1383,18 @@ impl Checkpoint {
                 !visited_dragon || reachable.contains(&late_thief::ENTRY),
                 "late thief before the first possible F35 arrival"
             );
+            if let Some(won) = self.dragon {
+                // The rooted entry and unobstructed middle approach exist on the
+                // original board; do not seed a pocket behind the Dragon or its seal.
+                ensure!(
+                    reachable.contains(&dragon::MOUTH)
+                        && dragon::PRIZES
+                            .iter()
+                            .enumerate()
+                            .all(|(i, (s, _))| !won.has(i) || reachable.contains(s)),
+                    "unreachable Dragon approach or claimed prize"
+                );
+            }
             let trapped = court.is_some_and(demon::Stable::is_active);
             let in_chamber = if let Some(court) = court {
                 ensure!(

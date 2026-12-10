@@ -79,6 +79,7 @@ pub enum DoorColor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
     DragonDagger,
+    FreezeCharm,
     Cross,
     Pickaxe,
     Bomb,
@@ -139,7 +140,6 @@ pub enum Blocker {
     GoldenJarMerchant,
     ScrollMerchant,
     UpFlyer,
-    Dragon,
     DragonBody,
     DragonSeal,
     ThiefWall,
@@ -192,7 +192,6 @@ impl Tile {
                 | Blocker::ScrollMerchant
                 | Blocker::SacredSword
                 | Blocker::UpFlyer
-                | Blocker::Dragon
                 | Blocker::DragonBody
                 | Blocker::DragonSeal
                 | Blocker::ThiefWall

@@ -3,6 +3,7 @@ pub mod captain;
 mod captives;
 pub mod combat;
 mod demon;
+mod dragon;
 pub use demon::Cue as DemonCue;
 mod farewell;
 pub use farewell::{Cue as ExecutionCue, Figure};
@@ -382,6 +383,11 @@ fn describe(result: &ActionResult) -> String {
             item: ItemKind::DragonDagger,
             ..
         } => "Got Dragon Dagger. Doubles damage against the Magic Dragon.".into(),
+        ActionResult::DragonRewardLimit => "The Dragon reward exceeds the stat limit.".into(),
+        ActionResult::PickedUp {
+            item: ItemKind::FreezeCharm,
+            ..
+        } => "Found the Freeze Charm.".into(),
         ActionResult::PickedUp {
             item: ItemKind::Cross,
             ..
@@ -406,9 +412,7 @@ fn describe(result: &ActionResult) -> String {
             "There is no way down here yet.".into()
         }
         ActionResult::BlockedBy { blocker } => match blocker {
-            Blocker::Dragon | Blocker::DragonBody => {
-                "The Magic Dragon blocks this chamber. Find another way around."
-            }
+            Blocker::DragonBody => "The Magic Dragon blocks this chamber. Find another way around.",
             Blocker::DragonSeal => "The Dragon still seals this gate.",
             Blocker::ThiefWall => "Solid stone. Try the thief’s old prison on floor 2.",
             Blocker::VaultSidePassage => "This side passage is not open yet.",
@@ -464,6 +468,8 @@ fn describe(result: &ActionResult) -> String {
                     }
                     Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
                     Some(GateOpening::Prison(_)) => line.push_str(" All six iron cell doors open."),
+                    Some(GateOpening::Dragon) => line
+                        .push_str(" The northern seal opens; the charm and potions are exposed."),
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),
                     Some(GateOpening::KeyCache(_)) => {
                         line.push_str(" The west wall reveals one red and four yellow keys.");

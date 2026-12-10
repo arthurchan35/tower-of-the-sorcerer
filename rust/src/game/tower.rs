@@ -16,8 +16,8 @@ use super::story::{
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use super::{
-    GateOpening, gauntlet, guard_cache, knight_captain, knight_vault, magic_guard, shield_trap,
-    vampire,
+    GateOpening, dragon, gauntlet, guard_cache, knight_captain, knight_vault, magic_guard,
+    shield_trap, vampire,
 };
 use super::{octopus, pickaxe_cache};
 use crate::data::{
@@ -229,6 +229,10 @@ impl Tower {
         if !matches!(self.floor(site.floor).get(site.at), Some(Tile::Enemy(e)) if e.id == enemy_id)
         {
             return (None, None);
+        }
+        if site == dragon::CENTER && enemy_id == dragon::ID {
+            dragon::defeat(self);
+            return (Some(GateOpening::Dragon), None);
         }
         if site == octopus::CENTER && enemy_id == octopus::ID {
             octopus::release(self);
@@ -682,7 +686,11 @@ fn read_floor(
         octopus::validate(&floor)?;
     }
     if id == 35 {
-        super::late_thief::cover_dragon(&mut floor)?;
+        ensure!(
+            floor.get(super::late_thief::FRIEND.at).is_none(),
+            "occupied returning thief spawn"
+        );
+        dragon::cover(&mut floor)?;
     }
     Ok((floor, start.context("missing player marker")?))
 }

@@ -203,8 +203,9 @@ fn rescued_slot() -> Value {
         ));
         assert!(matches!(
             r.step(Up),
-            ActionResult::BlockedBy {
-                blocker: Blocker::DragonBody
+            ActionResult::Fought {
+                outcome: CombatOutcome::Impossible,
+                ..
             }
         ));
         assert_eq!((r.hero, r.stats), (loc(35, 5, 3), earned));
@@ -494,12 +495,22 @@ fn developer_controls_cannot_free_the_actor_through_a_wall_or_claim_covered_drag
     ] {
         r.hero = loc(35, x, from);
         let earned = (r.hero, r.stats);
-        assert!(matches!(
-            r.step_with(dir, tools),
-            ActionResult::BlockedBy {
-                blocker: Blocker::DragonBody
-            }
-        ));
+        let result = r.step_with(dir, tools);
+        assert!(match from {
+            3 => matches!(
+                result,
+                ActionResult::Fought {
+                    outcome: CombatOutcome::Impossible,
+                    ..
+                }
+            ),
+            _ => matches!(
+                result,
+                ActionResult::BlockedBy {
+                    blocker: Blocker::DragonBody
+                }
+            ),
+        });
         assert_eq!((r.hero, r.stats), earned);
     }
     r.hero = loc(35, 5, 7);

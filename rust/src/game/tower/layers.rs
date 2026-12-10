@@ -47,7 +47,10 @@ impl LayeredCell {
             35 => (
                 [5, 5],
                 [(Enemy, 23), (Item, 15)],
-                Tile::Blocker(Blocker::Dragon),
+                Tile::Enemy(EnemyTile {
+                    id: dragon::ID,
+                    stats: *stats.get(&dragon::ID).context("missing Dragon stats")?,
+                }),
             ),
             // As on F22, both copies must exist. Neither a third wall nor a
             // different placement on either cell is an authored overlap.
