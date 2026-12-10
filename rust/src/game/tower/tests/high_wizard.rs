@@ -57,6 +57,12 @@ fn earned_bomb_removes_only_the_pinned_high_without_reward_and_the_spur_pays_onc
         }
     ));
     assert_eq!(save(&r), ready);
+    // A Bomb is not combat victory, even if a different route brought the Coin.
+    let mut coin_probe = load(ready.clone()).unwrap();
+    coin_probe.stats.has_lucky_coin = true;
+    let purse = coin_probe.stats.gold;
+    assert!(bomb(&mut coin_probe));
+    assert_eq!(coin_probe.stats.gold, purse);
     assert!(bomb(&mut r));
     assert_eq!(
         (r.hero, r.stats.health, r.stats.gold, r.stats.has_bomb),

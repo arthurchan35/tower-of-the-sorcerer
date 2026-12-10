@@ -340,3 +340,15 @@ fn debug_toggles_do_not_phase_the_prize_or_relax_escape_preview() {
         ActionResult::Moved { .. }
     ));
 }
+
+#[test]
+fn coin_purse_reserves_the_two_eastern_guards_before_the_pressure_wall_rises() {
+    let mut r = at_north_with_three();
+    r.stats.has_lucky_coin = true;
+    r.stats.gold = crate::game::stats::MAX_SAVED_STAT - 179; // Two 45-gold Warriors, doubled.
+    let before = save(&r);
+    assert!(matches!(r.step(Down), ActionResult::CombatRewardLimit));
+    assert_eq!(save(&r), before);
+    r.stats.gold -= 1;
+    assert!(matches!(r.step(Down), ActionResult::ShieldTrapSprung));
+}

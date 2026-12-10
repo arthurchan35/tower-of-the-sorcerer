@@ -100,6 +100,7 @@ pub enum ActionResult {
         hp_needed: Option<i32>,
     },
     FinaleRewardLimit,
+    CombatRewardLimit,
     DemonRefused {
         hp_needed: Option<i64>,
     },
@@ -522,6 +523,13 @@ pub fn step_player(
             {
                 return ActionResult::SacredRoomLimit;
             }
+            if kind == ItemKind::LuckyCoin
+                && (site != super::lucky_coin::ITEM
+                    || stats.has_lucky_coin
+                    || !super::lucky_coin::may_collect(tower, *player, rules))
+            {
+                return ActionResult::Bumped;
+            }
             if kind == ItemKind::PharaohScepter
                 && (site != super::scepter::ITEM
                     || !super::scepter::may_collect(tower, *player, rules))
@@ -623,6 +631,9 @@ pub fn step_player(
                     if target == super::dragon::CENTER {
                         return ActionResult::DragonRewardLimit;
                     }
+                    if stats.has_lucky_coin {
+                        return ActionResult::CombatRewardLimit;
+                    }
                 }
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
                     return ActionResult::ShieldTrapNeedsShield;
@@ -675,6 +686,7 @@ pub fn step_player(
 
 fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
     match kind {
+        ItemKind::LuckyCoin => stats.has_lucky_coin = true,
         ItemKind::FreezeCharm => stats.has_freeze_charm = true,
         ItemKind::DragonDagger => stats.has_dragon_dagger = true,
         ItemKind::Cross => stats.has_cross = true,

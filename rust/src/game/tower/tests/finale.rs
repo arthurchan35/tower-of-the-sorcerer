@@ -353,3 +353,45 @@ fn completing_the_real_turn_is_a_terminal_input_state_not_a_save_or_a_title() {
     );
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn coin_finale_reserves_and_pays_the_same_thousand_gold() {
+    let mut r = capable();
+    r.stats.has_lucky_coin = true; // Boundary test independent of the F0 replay.
+    r.stats.gold = MAX_SAVED_STAT - 999;
+    assert!(matches!(r.step(Up), ActionResult::FinaleRewardLimit));
+    assert_eq!(r.hero, ending::MOUTH);
+    r.stats.gold -= 1;
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor { .. }));
+    let mut beat = bump(&mut r);
+    while let Some(next) = crate::game::story::confirm(
+        &mut r.tower,
+        &mut r.stats,
+        &mut r.hero,
+        beat,
+        TurnRules::STANDARD,
+    )
+    .unwrap()
+    .next
+    {
+        beat = next;
+    }
+    r.stats.gold += 1;
+    assert!(matches!(r.step(Up), ActionResult::FinaleRewardLimit));
+    r.stats.gold -= 1;
+    assert!(matches!(
+        r.step(Up),
+        ActionResult::Fought {
+            outcome: CombatOutcome::PlayerWins {
+                gold_gained: 1000,
+                hp_lost: 6482
+            },
+            ..
+        }
+    ));
+    assert_eq!(r.stats.gold, MAX_SAVED_STAT);
+    r.stats.gold = 999;
+    assert!(ending::restore(&mut r.tower, ending::Phase::Complete, r.hero, &r.stats).is_err());
+    r.stats.gold = 1000;
+    assert!(ending::restore(&mut r.tower, ending::Phase::Complete, r.hero, &r.stats).is_ok());
+}

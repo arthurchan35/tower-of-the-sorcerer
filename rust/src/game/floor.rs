@@ -81,6 +81,7 @@ pub enum ItemKind {
     Mirror,
     UpFlyer,
     DownFlyer,
+    LuckyCoin,
     DragonDagger,
     FreezeCharm,
     Cross,

@@ -12,6 +12,7 @@ pub enum TurnIntent {
     UseMirror,
     UseEarthquake,
     UseUpFlyer,
+    UseDownFlyer,
     UsePickaxe,
     UseFreezeCharm,
     UseBomb,
@@ -68,6 +69,10 @@ fn keyboard_input(
     }
     if keys.just_pressed(KeyCode::KeyM) {
         writer.write(TurnIntent::UseMirror);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyJ) {
+        writer.write(TurnIntent::UseDownFlyer);
         return;
     }
     if keys.just_pressed(KeyCode::KeyU) {

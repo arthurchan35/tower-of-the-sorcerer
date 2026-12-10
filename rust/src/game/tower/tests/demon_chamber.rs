@@ -547,3 +547,15 @@ fn one_actually_claimed_f49_red_can_later_pay_f25_but_a_ground_prize_cannot() {
     ground["demon"] = without_red["demon"].clone();
     assert!(load(ground).is_err());
 }
+
+#[test]
+fn coin_purse_reserves_four_cardinals_and_the_weak_boss_not_four_optional_corners() {
+    let mut r = entrance();
+    r.stats.has_lucky_coin = true;
+    r.stats.gold = crate::game::stats::MAX_SAVED_STAT - 1799; // 2×(4×100+500).
+    let before = save(&r);
+    assert!(matches!(r.step(Up), ActionResult::CombatRewardLimit));
+    assert_eq!(save(&r), before);
+    r.stats.gold -= 1;
+    open(&mut r);
+}

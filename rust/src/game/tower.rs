@@ -481,7 +481,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id, stats)?;
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if matches!(id, 2 | 13 | 22..=43 | super::finale::FLOOR)
+        if matches!(id, 0 | 2 | 13 | 22..=43 | super::finale::FLOOR)
             || super::wizard::has_authored_board(id)
         {
             ensure!(
@@ -507,6 +507,19 @@ fn read_floor(
             at.in_bounds() && occupied.insert(at),
             "invalid or overlapping placement at {at:?}"
         );
+        if id == 0 {
+            use super::lucky_coin::{ENTRY, EXIT, ITEM};
+            let site = Location { floor: id, at };
+            ensure!(
+                matches!(
+                    (site, m.kind, m.id),
+                    (ENTRY, ResourceKind::Actor, 1)
+                        | (ITEM, ResourceKind::Item, 18)
+                        | (EXIT, ResourceKind::Environment, 7)
+                ),
+                "unexpected F0 placement at {at:?}"
+            );
+        }
         if id == super::finale::FLOOR {
             ensure!(
                 super::finale::placement(at) == Some((m.kind, m.id)),
@@ -750,6 +763,9 @@ fn read_floor(
             (ResourceKind::Item, 21) if (Location { floor: id, at }) == super::flyer::ITEM => {
                 Tile::Item(ItemKind::UpFlyer)
             }
+            (ResourceKind::Item, 18) if (Location { floor: id, at }) == super::lucky_coin::ITEM => {
+                Tile::Item(ItemKind::LuckyCoin)
+            }
             (ResourceKind::Item, 9) if (Location { floor: id, at }) == super::scepter::ITEM => {
                 Tile::Item(ItemKind::PharaohScepter)
             }
@@ -816,6 +832,15 @@ fn read_floor(
     }
     for cell in layered {
         cell.finish(&mut floor)?;
+    }
+    if id == 0 {
+        use super::lucky_coin::{ENTRY, EXIT, ITEM};
+        ensure!(
+            start == Some(ENTRY.at)
+                && floor.get(ITEM.at) == Some(&Tile::Item(ItemKind::LuckyCoin))
+                && floor.get(EXIT.at) == Some(&Tile::Stairs(Stair::Up)),
+            "incomplete F0 room"
+        );
     }
     if id == super::scepter::ITEM.floor {
         ensure!(

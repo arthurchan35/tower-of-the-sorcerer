@@ -11,6 +11,37 @@ pub enum CombatOutcome {
     PlayerDies { hp_needed: i32 },
 }
 
+/// CombatManager.StopFight doubles the defeated enemy's gold, not the hero's
+/// balance, gifts or shop proceeds. Preflight and payout must use the same rule.
+pub(super) fn gold_reward(player: &PlayerStats, enemy: &EnemyTile) -> i32 {
+    enemy
+        .stats
+        .gold
+        .saturating_mul(if player.has_lucky_coin { 2 } else { 1 })
+}
+
+/// A forced encounter cannot pause between payouts to let the hero spend.
+pub(super) fn rewards_fit<'a>(
+    player: &PlayerStats,
+    enemies: impl IntoIterator<Item = &'a EnemyTile>,
+) -> bool {
+    i64::from(player.gold)
+        + enemies
+            .into_iter()
+            .map(|e| i64::from(gold_reward(player, e)))
+            .sum::<i64>()
+        <= i64::from(super::stats::MAX_SAVED_STAT)
+}
+
+/// Preserve pre-Coin behavior for ordinary fights; a Coin holder must have
+/// room for the doubled gold before being committed to a sealed formation.
+pub(super) fn coin_rewards_fit<'a>(
+    player: &PlayerStats,
+    enemies: impl IntoIterator<Item = &'a EnemyTile>,
+) -> bool {
+    !player.has_lucky_coin || rewards_fit(player, enemies)
+}
+
 /// Deterministic turn-based combat: hero strikes first, both sides apply
 /// `max(0, atk - def)` per round until one HP reaches 0. The hero takes one
 /// fewer counter-attack than the number of hits required to kill the enemy.
@@ -40,7 +71,7 @@ pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules
         }
     } else {
         CombatOutcome::PlayerWins {
-            gold_gained: enemy.gold,
+            gold_gained: gold_reward(player, target),
             hp_lost,
         }
     }

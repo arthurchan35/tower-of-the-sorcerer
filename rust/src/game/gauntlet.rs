@@ -136,12 +136,13 @@ fn enemy(tower: &Tower, i: usize) -> Option<&EnemyTile> {
 }
 pub(super) fn refusal(tower: &Tower, stats: &PlayerStats) -> Option<ActionResult> {
     let formation: Option<Vec<_>> = (0..ROSTER.len()).map(|i| enemy(tower, i)).collect();
-    let survival = formation
-        .ok_or(None)
-        .and_then(|enemies| super::combat::survive_formation(stats, enemies));
-    survival
-        .err()
-        .map(|hp_needed| ActionResult::GauntletRefused { hp_needed })
+    let Some(enemies) = formation else {
+        return Some(ActionResult::GauntletRefused { hp_needed: None });
+    };
+    if let Err(hp_needed) = super::combat::survive_formation(stats, enemies.iter().copied()) {
+        return Some(ActionResult::GauntletRefused { hp_needed });
+    }
+    (!super::combat::coin_rewards_fit(stats, enemies)).then_some(ActionResult::CombatRewardLimit)
 }
 pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {
     if *hero != DOOR || tower.floor(40).get(DOOR.at).is_some() {

@@ -65,7 +65,7 @@ pub(super) fn cast(
         return Err(Refusal::Ground);
     }
     combat::survive_formation(stats, [a, b]).map_err(Refusal::Unsafe)?;
-    if stats.gold > super::stats::MAX_SAVED_STAT - a.stats.gold - b.stats.gold {
+    if !combat::rewards_fit(stats, [a, b]) {
         return Err(Refusal::Purse);
     }
     tower.flyer = Some(Flyer::Spent);

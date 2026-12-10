@@ -203,7 +203,7 @@ pub(super) fn restore(
     match phase {
         Phase::Complete => {
             ensure!(
-                hero == ACTOR && stats.gold >= t.finale.boss.stats.gold,
+                hero == ACTOR && stats.gold >= super::combat::gold_reward(stats, &t.finale.boss),
                 "invalid completed finale"
             );
             let cap = PlayerStats {

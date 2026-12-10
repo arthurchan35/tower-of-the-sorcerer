@@ -403,3 +403,18 @@ fn a_different_kill_order_wrong_id_and_identical_off_roster_warrior_cannot_relea
     );
     sealed(&r, false);
 }
+
+#[test]
+fn coin_purse_needs_room_for_all_four_guards_before_both_exits_seal() {
+    let mut r = at_trigger();
+    r.stats.has_lucky_coin = true;
+    r.stats.gold = crate::game::stats::MAX_SAVED_STAT - 319; // 2×(35+35+45+45)
+    let before = save(&r);
+    assert!(matches!(r.step(Down), ActionResult::CombatRewardLimit));
+    assert_eq!(save(&r), before);
+    r.stats.gold -= 1;
+    assert!(matches!(
+        r.step(Down),
+        ActionResult::VaultEntered { sealed: true, .. }
+    ));
+}

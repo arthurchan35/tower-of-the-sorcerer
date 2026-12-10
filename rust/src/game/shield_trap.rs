@@ -99,7 +99,16 @@ pub(super) fn escape(tower: &Tower, stats: &PlayerStats) -> Result<(), ActionRes
     for guard in WARRIORS {
         if let Some(Tile::Enemy(enemy)) = floor.get(guard.at) {
             match resolve_combat(&preview, enemy, TurnRules::STANDARD) {
-                CombatOutcome::PlayerWins { hp_lost, .. } => preview.health -= hp_lost,
+                CombatOutcome::PlayerWins {
+                    hp_lost,
+                    gold_gained,
+                } => {
+                    if !super::combat::coin_rewards_fit(&preview, [enemy]) {
+                        return Err(ActionResult::CombatRewardLimit);
+                    }
+                    preview.health -= hp_lost;
+                    preview.gold += gold_gained;
+                }
                 _ => return Err(ActionResult::ShieldTrapUnsafeFight),
             }
         }

@@ -178,3 +178,15 @@ fn closed_unpaid_or_partly_cleared_prison_and_corrupt_receipts_are_rejected() {
     fake["content"] = json!("tower-f01-f49-v15");
     assert!(load(fake).is_err());
 }
+
+#[test]
+fn passive_coin_does_not_double_captive_gold_or_fire_jar_gifts() {
+    let mut r = freed();
+    // Isolate non-combat transactions from the separate F0 ownership replay.
+    r.stats.has_lucky_coin = true;
+    let before = r.stats.gold;
+    gold(&mut r);
+    assert_eq!(r.stats.gold, before + 1000);
+    crate::game::fire_jar::replay(&mut r.stats, 95, 100);
+    assert_eq!(r.stats.gold, before + 1000 - 50 + 100);
+}

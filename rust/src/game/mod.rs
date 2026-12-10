@@ -7,6 +7,7 @@ pub mod combat;
 mod demon;
 mod down_flyer;
 mod dragon;
+mod lucky_coin;
 pub use demon::Cue as DemonCue;
 mod earthquake;
 mod farewell;
@@ -240,6 +241,17 @@ fn advance_turn(
                 }
                 break;
             }
+            (AppState::Playing, TurnIntent::UseDownFlyer) => {
+                if tower.has_down_flyer() {
+                    feedback.status.0 = if lucky_coin::descend(&mut tower, &mut location, rules) {
+                        "F0: one visit only. Take the Lucky Coin before leaving.".into()
+                    } else {
+                        "Use the Down Flyer on ordinary F1 ground without dev powers. You keep it."
+                            .into()
+                    };
+                }
+                break;
+            }
             (AppState::Playing, TurnIntent::UseUpFlyer) => {
                 if tower.has_flyer() {
                     feedback.status.0 = match flyer::cast(&mut tower, &mut location, &next_stats, rules) {
@@ -436,6 +448,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::VaultRefused { hp_needed: None } => {
             "You cannot pierce every guard’s armor. The vault stays open.".into()
         }
+        ActionResult::CombatRewardLimit => "Make room for the battle gold first.".into(),
         ActionResult::GauntletRefused { hp_needed: None } => {
             "You cannot pierce every enemy's armor. You can still retreat.".into()
         }
@@ -478,8 +491,9 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::FlyerReturnNeeded => "Before sealing the passage, bring the Scepter, visit F42 by stairs, and leave enough HP for the way back.".into(),
         ActionResult::WardedDoor{hp_lost,shift:Some(_),..} => format!("Door opened; the High Wizard retreats: -{hp_lost} HP."),
         ActionResult::WardedDoor{hp_lost,..} => format!("Door opened. Wizard magic: -{hp_lost} HP."),
+        ActionResult::PickedUp{ item:ItemKind::LuckyCoin,.. } => "Lucky Coin: future battle gold is doubled.".into(),
         ActionResult::WardedFlyer{hp_lost,..} => format!("Down Flyer collected. The paired guards take {hp_lost} HP."),
-        ActionResult::PickedUp{ item:ItemKind::DownFlyer,.. } => "Down Flyer collected. Keep it for a later descent.".into(),
+        ActionResult::PickedUp{ item:ItemKind::DownFlyer,.. } => "Down Flyer collected. Press J on F1 to descend once.".into(),
         ActionResult::GuardPulse { hp_lost } => {
             format!("The two Magic Guards halve your HP: -{hp_lost} HP.")
         }
