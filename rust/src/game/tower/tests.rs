@@ -263,6 +263,7 @@ mod clock_corridors;
 mod clock_mirror;
 mod cross;
 mod foothold;
+mod scepter;
 
 mod silver_sword;
 mod supplies;

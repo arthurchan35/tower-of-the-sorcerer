@@ -425,6 +425,7 @@ pub fn step_player(
                         Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
                     }
                 }
+                super::scepter::record_stair(tower, *player, to, rules);
                 super::late_thief::arrive(tower, to);
                 *player = to;
                 super::portal_corridor::arrive(tower, player);
@@ -479,6 +480,12 @@ pub fn step_player(
                     || after.defense > super::stats::MAX_SAVED_STAT)
             {
                 return ActionResult::SacredRoomLimit;
+            }
+            if kind == ItemKind::PharaohScepter
+                && (site != super::scepter::ITEM
+                    || !super::scepter::may_collect(tower, *player, rules))
+            {
+                return ActionResult::Bumped;
             }
             if kind == ItemKind::Mirror && !super::clock::collect(tower, *player, site, rules) {
                 return ActionResult::Bumped;
@@ -621,7 +628,7 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
                 stats.shield = Some(kind);
             }
         }
-        ItemKind::Mirror | ItemKind::UpFlyer | ItemKind::Unimplemented => {}
+        ItemKind::Mirror | ItemKind::UpFlyer | ItemKind::PharaohScepter => {}
     }
 }
 

@@ -67,6 +67,7 @@ pub struct Tower {
     pub(super) earthquake: Option<super::earthquake::Scroll>,
     pub(super) clock: Option<super::clock::Face>,
     pub(super) flyer: Option<super::flyer::Flyer>,
+    pub(super) stair_visits: Option<super::scepter::Visits>,
     // Immutable provenance, not every tile currently drawn as a wall.
     pub(super) earthquake_masonry: std::collections::BTreeSet<TilePos>,
     // A Quake may erase the very wall that used to prove this single spend.
@@ -88,6 +89,35 @@ impl Tower {
 
     pub(super) fn clock_ground(&self, hero: Location) -> bool {
         foothold::rooted_ground(self, super::clock::ENTRY, hero)
+    }
+
+    pub(crate) fn has_scepter(&self) -> bool {
+        let item = super::scepter::ITEM;
+        self.floor(item.floor).get(item.at).is_none()
+    }
+
+    /// Only ordinary ground/stairs from the original F1 spawn are roots.
+    /// Narrow to the target floor so a return landing cannot prove first entry.
+    pub(super) fn early_ground(&self, hero: Location) -> bool {
+        self.early_walk(hero, false)
+    }
+
+    fn early_walk(&self, hero: Location, historical: bool) -> bool {
+        (1..=3).contains(&hero.floor)
+            && hero.at.in_bounds()
+            && self.floor(hero.floor).get(hero.at).is_none()
+            && foothold::walkable(self, self.start, 1..=hero.floor, historical, None)
+                .contains(&hero)
+    }
+
+    pub(super) fn early_landing(&self, floor: i32, to: i32) -> Option<Location> {
+        self.links.iter().find_map(|(&source, dest)| {
+            (source.floor == floor
+                && dest.floor == to
+                && matches!(self.floor(floor).get(source.at), Some(Tile::Stairs(_))))
+            .then(|| self.landing(source))
+            .flatten()
+        })
     }
 
     pub(crate) fn has_flyer(&self) -> bool {
@@ -199,6 +229,7 @@ impl Tower {
             start,
             earthquake: None,
             flyer: None,
+            stair_visits: None,
             clock: None,
             earthquake_masonry,
             pickaxe_breach: None,
@@ -686,7 +717,9 @@ fn read_floor(
             (ResourceKind::Item, 21) if (Location { floor: id, at }) == super::flyer::ITEM => {
                 Tile::Item(ItemKind::UpFlyer)
             }
-            (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
+            (ResourceKind::Item, 9) if (Location { floor: id, at }) == super::scepter::ITEM => {
+                Tile::Item(ItemKind::PharaohScepter)
+            }
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
             (ResourceKind::Item, item_id @ (24 | 26 | 28 | 30 | 32))
                 if match item_id {
@@ -750,6 +783,13 @@ fn read_floor(
     }
     for cell in layered {
         cell.finish(&mut floor)?;
+    }
+    if id == super::scepter::ITEM.floor {
+        ensure!(
+            floor.get(super::scepter::ITEM.at) == Some(&Tile::Item(ItemKind::PharaohScepter))
+                && floor.get(super::scepter::OLD_FOOTING.at).is_none(),
+            "missing F1 Scepter or obstructed legacy footing"
+        );
     }
     if id == super::freeze::FLOOR {
         ensure!(

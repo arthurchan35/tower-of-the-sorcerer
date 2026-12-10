@@ -183,6 +183,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,attack,defense,gold,yellow,blue));
         let mut old = save(&r);
         old["content"] = json!(if red { "tower-f01-f48-v6" } else { "tower-f01-f47-v3" });
+        old.as_object_mut().unwrap().remove("stair_visits"); // Visiting floors was not journaled yet.
         old
     });
     load(slot.clone()).unwrap()

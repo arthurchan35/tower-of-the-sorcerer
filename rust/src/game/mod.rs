@@ -31,6 +31,7 @@ mod portal_corridor;
 mod puppet;
 pub use puppet::Cue as PuppetCue;
 pub mod save_slot;
+mod scepter;
 mod shield_trap;
 pub mod stats;
 pub mod story;
@@ -201,6 +202,26 @@ fn advance_turn(
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
                 feedback.status.0 = "You leave the offer for later.".into();
                 feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Playing, TurnIntent::UseScepter(direction)) => {
+                if tower.has_scepter() && matches!(*feedback.next_state, NextState::Unchanged) {
+                    feedback.status.0 = match scepter::travel(&tower, location, direction, rules) {
+                        Ok(to) => {
+                            location = to;
+                            format!("The Scepter returns you to F{}.", to.floor)
+                        }
+                        Err(scepter::Refusal::Approach) => {
+                            "Stand beside stairs on F1–F3 without dev powers.".into()
+                        }
+                        Err(scepter::Refusal::OutsideRange) => {
+                            "The Scepter currently connects F1–F3 only.".into()
+                        }
+                        Err(scepter::Refusal::Undiscovered) => {
+                            "Discover that floor by its ordinary stairs first.".into()
+                        }
+                    };
+                }
                 break;
             }
             (AppState::Playing, TurnIntent::UseMirror) => {
@@ -461,6 +482,10 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::ClockSolved => {
             "Three o’clock. The clock doors open; a Mirror appears at the center.".into()
         }
+        ActionResult::PickedUp {
+            item: ItemKind::PharaohScepter,
+            ..
+        } => "Pharaoh’s Scepter: Page Up / Down beside stairs revisits floors 1–3.".into(),
         ActionResult::PickedUp {
             item: ItemKind::Mirror,
             ..
