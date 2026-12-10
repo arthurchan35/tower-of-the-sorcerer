@@ -19,8 +19,8 @@ use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
 use crate::game::{
-    archmage, captives, demon, dragon, freeze, holy_water, late_thief, portal_corridor, puppet,
-    wizard::high,
+    archmage, captives, demon, dragon, earthquake, freeze, holy_water, late_thief, portal_corridor,
+    puppet, wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -88,7 +88,8 @@ const SACRED: &str = "tower-f01-f49-v18";
 const ARCHMAGE: &str = "tower-f01-f49-v19";
 const PUPPET: &str = "tower-f01-f49-v20";
 const CORRIDOR: &str = "tower-f01-f49-v21";
-pub(super) const CONTENT: &str = "tower-f01-f50-v1";
+const FINALE: &str = "tower-f01-f50-v1";
+pub(super) const CONTENT: &str = "tower-f01-f50-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -116,6 +117,8 @@ pub(crate) struct Checkpoint {
     plot18: Option<puppet::Plot18>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     finale: Option<crate::game::finale::Phase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    earthquake: Option<earthquake::Scroll>,
     cells: Vec<Delta>,
 }
 
@@ -149,6 +152,7 @@ enum Cell {
     YellowKeyTip,
     LateBlueKeyTip,
     HealingTip,
+    EarthquakeTip,
     HolyWaterGift,
     JailedAgain,
     DragonFarewell,
@@ -180,6 +184,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
             Some(Tile::Story(StoryBeat::YellowKeyTip)) => Self::YellowKeyTip,
+            Some(Tile::Story(StoryBeat::EarthquakeTip)) => Self::EarthquakeTip,
             Some(Tile::Story(StoryBeat::HealingTip)) => Self::HealingTip,
             Some(Tile::Story(StoryBeat::LateBlueKeyTip)) => Self::LateBlueKeyTip,
             Some(Tile::Story(StoryBeat::HolyWaterGift)) => Self::HolyWaterGift,
@@ -229,11 +234,28 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
         i64::from(staged.red_key_purchase == Some(RedKeyPurchase::BeforeVampireDoor));
     let sale = i64::from(staged.red_key_purchase.is_some());
     let (mut through_shield, mut through_gauntlet, mut whole_tower) = (sale, sale, sale);
+    let late = staged.earthquake.and_then(earthquake::Scroll::red);
+    if let Some(claim) = late {
+        ensure!(
+            claim.epoch >= archmage::Epoch::BeforeF49
+                && claim.epoch <= archmage::Epoch::now(staged)
+                && match staged.archmage {
+                    None => !claim.after_f25,
+                    Some(f25) if claim.after_f25 => f25.paid <= claim.epoch,
+                    Some(f25) => claim.epoch <= f25.paid,
+                },
+            "impossible Earthquake Red claim date"
+        );
+    }
     for s in board_cells(baseline) {
         // F25's optional door and four generated keys have explicit dates below.
         // F24 and F26 are optional tolls with no Red reward or other key behind them.
         // They can be paid after every historical gate; debit only today's wallet.
-        if archmage::owns(s) || puppet::DOORS.contains(&s) || s == portal_corridor::DOOR {
+        if (s == earthquake::RED && late.is_some())
+            || archmage::owns(s)
+            || puppet::DOORS.contains(&s)
+            || s == portal_corridor::DOOR
+        {
             continue;
         }
         let before = baseline.floor(s.floor).get(s.at);
@@ -280,6 +302,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
             AfterF49Gate => whole_tower,
             AfterF49Prize => whole_tower + i64::from(win_red),
         };
+        let at_payment = at_payment + i64::from(late.is_some_and(|claim| !claim.after_f25));
         ensure!(at_payment > 0, "unfunded red key for F25 admission");
     }
     ensure!(
@@ -288,8 +311,8 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
             && through_shield + net(BeforeF38) >= 0
             && through_gauntlet + net(BeforeF40) >= 0
             // The reward in F49 cannot retroactively pay the original F49 red gate.
-            && whole_tower + net(BeforeF49) >= 0
-            && i64::from(wallet) == whole_tower + i64::from(win_red) + net(AfterF49Prize) - optional_tolls,
+            && whole_tower + net(BeforeF49) + i64::from(late.is_some_and(|claim| claim.epoch <= BeforeF49)) >= 0
+            && i64::from(wallet) == whole_tower + i64::from(late.is_some()) + i64::from(win_red) + net(AfterF49Prize) - optional_tolls,
         "unfunded red key or earlier chapter"
     );
     Ok(())
@@ -313,6 +336,15 @@ impl Checkpoint {
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
+            // Project all Quake walls from their source. The only ordinary
+            // F37 wall delta still journaled is a real, independent Pickaxe use.
+            if tower.earthquake.is_some_and(earthquake::Scroll::spent)
+                && site.floor == earthquake::F37
+                && tower.earthquake_masonry.contains(&site.at)
+                && !tower.pickaxe_breach.is_some_and(|cut| cut.wall == site)
+            {
+                continue;
+            }
             if site.floor == crate::game::finale::FLOOR
                 || demon::owns(site)
                 || dragon::owns(site)
@@ -345,6 +377,7 @@ impl Checkpoint {
                 .context("finish the captain dialogue first")?,
             vampire: (!tower.vampire.dormant()).then_some(tower.vampire),
             red_key_purchase: tower.red_key_purchase,
+            earthquake: tower.earthquake,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -406,7 +439,12 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let finale_era = self.content == CONTENT;
+        let quake_era = self.content == CONTENT;
+        ensure!(
+            quake_era || self.earthquake.is_none(),
+            "Earthquake before its revision"
+        );
+        let finale_era = quake_era || self.content == FINALE;
         ensure!(
             self.finale.is_some() == (self.hero.floor == finale::FLOOR)
                 && (self.finale.is_none() || finale_era),
@@ -854,6 +892,16 @@ impl Checkpoint {
                 && (self.stats.weapon != Some(Weapon::JadeSword) || jade_taken),
             "Jade Sword, its chamber and equipped weapon do not agree"
         );
+        let quake_spent = self.earthquake.is_some_and(earthquake::Scroll::spent);
+        let quake_red = self.earthquake.and_then(earthquake::Scroll::red);
+        ensure!(
+            self.earthquake.is_some() == changes.contains_key(&earthquake::COUNTER)
+                && (quake_red.is_none() || empty(earthquake::RED))
+                && (!empty(earthquake::RED)
+                    || breach == Some(pickaxe_cache::NORTHEAST)
+                    || quake_red.is_some()),
+            "Earthquake receipt, merchant and F37 Red disagree"
+        );
         let bomb_taken = changes.get(&pickaxe_cache::BOMB) == Some(&Cell::Empty);
         ensure!(
             (supports_octopus || !octopus_won)
@@ -865,7 +913,9 @@ impl Checkpoint {
             (breach.is_none() || (supports_pickaxe_cache && pickaxe_taken))
                 && self.stats.has_bomb == (bomb_taken && self.bomb_use.is_none())
                 && (self.bomb_use.is_none() || bomb_taken)
-                && (!bomb_taken || breach == Some(pickaxe_cache::NORTHWEST)),
+                && (!bomb_taken || quake_spent || breach == Some(pickaxe_cache::NORTHWEST))
+                // The High Wizard must already be defeated to reach the scroll.
+                && (self.bomb_use.is_none() || breach == Some(pickaxe_cache::NORTHWEST)),
             "Pickaxe breach, Bomb and inventory do not agree"
         );
         // A displaced wizard always leaves its authored anchor empty. A
@@ -893,6 +943,7 @@ impl Checkpoint {
             staged.clear(high::ANCHOR);
         }
         staged.bomb_use = self.bomb_use;
+        staged.pickaxe_breach = breach;
         if let Some(b) = breach {
             // Never seed a treasury: the ordinary reachability check must prove
             // the trip to this exact opening and every claimed prize behind it.
@@ -1127,6 +1178,20 @@ impl Checkpoint {
                     "incorrect Vampire chapter cell at {site:?}"
                 );
                 staged.clear(site);
+                continue;
+            }
+            if site == earthquake::COUNTER {
+                ensure!(
+                    quake_era && yellow && high_departed && !high_pinned,
+                    "unearned F47 scroll"
+                );
+                match changes.get(&site) {
+                    Some(Cell::EarthquakeTip) => {
+                        staged.set(site, Tile::Story(StoryBeat::EarthquakeTip))
+                    }
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid F47 scroll merchant stage"),
+                }
                 continue;
             }
             if site == holy_water::SITE {
@@ -1412,6 +1477,10 @@ impl Checkpoint {
             );
             dragon::release(&mut staged, won);
         }
+        staged.earthquake = self.earthquake;
+        if quake_spent {
+            earthquake::open_masonry(&mut staged);
+        }
         // First prove and apply the ordinary guard/door deltas. Only then may
         // the summoned actors and their separate temporary seal occupy those cells.
         if let Some(court) = court {
@@ -1469,6 +1538,21 @@ impl Checkpoint {
             ensure!(
                 foothold::red_merchant_reachable(&staged),
                 "unreachable red-key merchant"
+            );
+        }
+        if self.earthquake.is_some() {
+            ensure!(
+                won_gauntlet
+                    && farewell
+                    && foothold::merchant_reachable(
+                        &staged,
+                        earthquake::COUNTER,
+                        Location {
+                            floor: 46,
+                            at: [10, 0].into()
+                        }
+                    ),
+                "unreachable F47 scroll merchant"
             );
         }
         if !phase.dormant() || (supports_red_merchant && highest_floor >= RED_KEY_MERCHANT.floor) {
@@ -1618,6 +1702,7 @@ impl Checkpoint {
                                 cell,
                                 Cell::Cross
                                     | Cell::RevealedWall
+                                    | Cell::EarthquakeTip
                                     | Cell::HealingTip
                                     | Cell::YellowKeyTip
                                     | Cell::KeyBundleTip

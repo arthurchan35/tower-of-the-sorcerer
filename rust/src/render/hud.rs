@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::game::{CurrentFloor, Player, PlayerStats, StatusMessage};
+use crate::game::{CurrentFloor, Player, PlayerStats, StatusMessage, Tower};
 
 #[derive(Component)]
 pub struct StatsLabel;
@@ -88,12 +88,13 @@ pub fn spawn_hud(mut commands: Commands) {
 
 pub fn sync_stats(
     current: Res<CurrentFloor>,
+    tower: Res<Tower>,
     player: Query<Ref<PlayerStats>, With<Player>>,
     mut stats_label: Query<&mut Text, With<StatsLabel>>,
     mut gear_label: Query<&mut Text, (With<EquipmentLabel>, Without<StatsLabel>)>,
 ) {
     let Ok(p) = player.single() else { return };
-    if !current.is_changed() && !p.is_changed() {
+    if !current.is_changed() && !p.is_changed() && !tower.is_changed() {
         return;
     }
     let Ok(mut text) = stats_label.single_mut() else {
@@ -110,6 +111,7 @@ pub fn sync_stats(
             p.has_cross.then_some("Cross"),
             p.has_dragon_dagger.then_some("Dragon Dagger"),
             p.has_freeze_charm.then_some("Freeze Charm [F]"),
+            tower.has_earthquake().then_some("Earthquake [E]"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
             p.has_bomb.then_some("Bomb [B]"),
             p.has_holy_water.then_some("Holy Water [H]"),

@@ -315,7 +315,6 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Enemy, 28) if at == [7, 2].into() => return None,
             (Enemy, 29) if at == [10, 5].into() => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
-            (Actor, 44) => Blocker::ScrollMerchant,
             (Item, 7) if at == [5, 1].into() => return None,
             (Item, 5) if at == [3, 1].into() => return None,
             (Item, 8) if at == [10, 9].into() => return None,

@@ -57,9 +57,7 @@ fn both_gates_persist_and_the_west_column_is_not_a_shortcut() {
         r.follow("L D");
         assert!(matches!(
             r.step(Left),
-            ActionResult::BlockedBy {
-                blocker: Blocker::ScrollMerchant
-            }
+            ActionResult::Dialogue(crate::game::story::StoryBeat::EarthquakeOffer)
         ));
         r.follow("U L2 D U"); // Both empty bays on opposite sides of the merchant.
         assert!(matches!(

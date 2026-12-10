@@ -18,6 +18,7 @@ cargo run --locked
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
 | Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
 | P | Spend the Pickaxe once: F37 northwest for the Bomb, F37 northeast for a red key, or the F48 landing for the Jade Sword. Elsewhere you keep it. |
+| E | Use the F47 Earthquake scroll once on F37. It opens ordinary masonry, not doors, and leaves every treasure to be picked up separately. |
 | B | Use the carried Bomb beside the pinned High Wizard on F47. It grants no gold; elsewhere you keep it. |
 | F | Use the reusable Freeze Charm on F13 or F26 to clear the lava directly above, below, left and right of you. |
 | H | Drink the carried Holy Water once to restore HP equal to current attack + defense. |

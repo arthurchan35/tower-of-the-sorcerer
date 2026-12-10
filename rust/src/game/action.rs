@@ -304,6 +304,11 @@ pub fn step_player(
         {
             ActionResult::Bumped
         }
+        Some(Tile::Story(StoryBeat::EarthquakeOffer | StoryBeat::EarthquakeTip))
+            if !super::earthquake::can_shop(tower, *player, rules) =>
+        {
+            ActionResult::Bumped
+        }
         Some(Tile::Story(
             StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
@@ -456,6 +461,7 @@ pub fn step_player(
             {
                 return ActionResult::Bumped;
             }
+            super::earthquake::record_pickup(tower, site);
             *stats = after;
             tower.clear(site);
             player.at = to;

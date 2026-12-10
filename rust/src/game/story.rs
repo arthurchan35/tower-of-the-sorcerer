@@ -147,6 +147,8 @@ pub enum StoryBeat {
     KeyBundleTip,
     YellowKeyOffer,
     YellowKeyTip,
+    EarthquakeOffer,
+    EarthquakeTip,
     HealingOffer,
     HealingTip,
     LateBlueKeyOffer,
@@ -175,6 +177,7 @@ impl StoryBeat {
                 | Self::CaptiveBoon
                 | Self::BlueKeyOffer
                 | Self::KeyBundleOffer
+                | Self::EarthquakeOffer
                 | Self::HealingOffer
                 | Self::YellowKeyOffer
                 | Self::LateBlueKeyOffer
@@ -252,6 +255,12 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::KeyBundleTip => {
                 "KEY MERCHANT\nThere are 50 floors in the tower. You can’t reach the top directly."
+            }
+            Self::EarthquakeOffer => {
+                "MERCHANT\nAn Earthquake scroll for 4000 gold. It will bring down the walls of the F37 treasury. Buy it?"
+            }
+            Self::EarthquakeTip => {
+                "MERCHANT\nTo defeat the dragon, you need the Sacred Sword, Sacred Shield and Dragon Dagger, or better equipment."
             }
             Self::HealingOffer => "MERCHANT\nI can add 2000 HP for 1000 gold. Interested?",
             Self::HealingTip => {
@@ -331,6 +340,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
             Self::KeyBundleOffer => "Bought four yellow keys and one blue key for 1000 gold.",
+            Self::EarthquakeOffer => "Bought the Earthquake scroll for 4000 gold.",
+            Self::EarthquakeTip => "The merchant takes his leave.",
             Self::HealingOffer => "Gained 2000 HP for 1000 gold.",
             Self::YellowKeyOffer => "Bought three yellow keys for 200 gold.",
             Self::LateBlueKeyOffer => "Bought three blue keys for 2000 gold.",
@@ -459,6 +470,8 @@ impl PrisonBreak {
             | StoryBeat::BlueKeyOffer
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
+            | StoryBeat::EarthquakeOffer
+            | StoryBeat::EarthquakeTip
             | StoryBeat::HealingOffer
             | StoryBeat::HealingTip
             | StoryBeat::YellowKeyOffer
@@ -573,6 +586,14 @@ pub(super) fn confirm(
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
         StoryBeat::RedKeyOffer | StoryBeat::RedKeyTip => RED_KEY_MERCHANT,
+        StoryBeat::EarthquakeOffer | StoryBeat::EarthquakeTip => {
+            if !super::earthquake::can_shop(tower, *hero, rules)
+                || (beat == StoryBeat::EarthquakeTip && tower.earthquake.is_none())
+            {
+                return None;
+            }
+            super::earthquake::COUNTER
+        }
         StoryBeat::HealingOffer | StoryBeat::HealingTip => HEALING_MERCHANT,
         StoryBeat::YellowKeyOffer | StoryBeat::YellowKeyTip => YELLOW_KEY_MERCHANT,
         StoryBeat::LateBlueKeyOffer | StoryBeat::LateBlueKeyTip => LATE_BLUE_MERCHANT,
@@ -650,9 +671,16 @@ pub(super) fn confirm(
     enum Goods {
         Keys([u32; 3]),
         Health(i32),
+        Earthquake,
     }
     use Goods::{Health, Keys};
     let sale = match beat {
+        StoryBeat::EarthquakeOffer if tower.earthquake.is_none() => Some((
+            super::earthquake::PRICE,
+            Goods::Earthquake,
+            StoryBeat::EarthquakeTip,
+        )),
+        StoryBeat::EarthquakeOffer => return None,
         StoryBeat::HealingOffer => Some((HEALING_PRICE, Health(HEALING_HP), StoryBeat::HealingTip)),
         StoryBeat::YellowKeyOffer => Some((
             YELLOW_KEY_PRICE,
@@ -683,6 +711,7 @@ pub(super) fn confirm(
             let what = match goods {
                 Keys(_) => "these keys",
                 Health(_) => "the healing",
+                Goods::Earthquake => "the Earthquake scroll",
             };
             Some(format!("You need {price} gold for {what}."))
         } else {
@@ -715,6 +744,7 @@ pub(super) fn confirm(
                 stats.red_keys += r;
             }
             Health(hp) => stats.health += hp,
+            Goods::Earthquake => tower.earthquake = Some(super::earthquake::Scroll::Held),
         }
         if beat == StoryBeat::RedKeyOffer {
             tower.red_key_purchase = Some(if tower.vampire.dormant() {
@@ -729,6 +759,7 @@ pub(super) fn confirm(
     if matches!(
         beat,
         StoryBeat::StoneManHint
+            | StoryBeat::EarthquakeTip
             | StoryBeat::RedKeyTip
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleTip

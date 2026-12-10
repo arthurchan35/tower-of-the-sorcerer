@@ -6,6 +6,7 @@ pub mod combat;
 mod demon;
 mod dragon;
 pub use demon::Cue as DemonCue;
+mod earthquake;
 mod farewell;
 mod finale;
 pub use farewell::{Cue as ExecutionCue, Figure};
@@ -198,6 +199,23 @@ fn advance_turn(
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
                 feedback.status.0 = "You leave the offer for later.".into();
                 feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Playing, TurnIntent::UseEarthquake) => {
+                if tower.has_earthquake() {
+                    let walls = earthquake::use_scroll(&mut tower, location, rules);
+                    if walls.is_empty() {
+                        feedback.status.0 =
+                            "Use the scroll on ordinary ground in the F37 treasury. You keep it."
+                                .into();
+                    } else {
+                        feedback
+                            .changed
+                            .write_batch(walls.into_iter().map(TileChanged));
+                        feedback.status.0 =
+                            "The Earthquake opens the treasury walls. The scroll is spent.".into();
+                    }
+                }
                 break;
             }
             (AppState::Playing, TurnIntent::UseFreezeCharm) => {
@@ -486,7 +504,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::UpFlyer => "The upward flying device is out of reach.",
             Blocker::SymmetryGuide => "The guide is beyond the sealed gate.",
-            Blocker::ScrollMerchant => "The scroll merchant is beyond the sealed passage.",
             Blocker::GoldenJarMerchant => "The Golden Jar merchant is not trading yet.",
             Blocker::DormantItem(4) => "The Universal Key is out of reach.",
             Blocker::DormantItem(_) => "That supply is out of reach.",

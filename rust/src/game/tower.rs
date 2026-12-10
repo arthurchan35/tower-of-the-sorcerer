@@ -64,6 +64,11 @@ pub struct Tower {
     pub(super) vampire: vampire::Phase,
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) prison_blessing: Option<super::captives::Blessing>,
+    pub(super) earthquake: Option<super::earthquake::Scroll>,
+    // Immutable provenance, not every tile currently drawn as a wall.
+    pub(super) earthquake_masonry: std::collections::BTreeSet<TilePos>,
+    // A Quake may erase the very wall that used to prove this single spend.
+    pub(super) pickaxe_breach: Option<pickaxe_cache::Breach>,
     pub(super) bomb_use: Option<super::wizard::high::BombUse>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
@@ -74,6 +79,10 @@ pub struct Tower {
 }
 
 impl Tower {
+    pub(crate) fn has_earthquake(&self) -> bool {
+        self.earthquake == Some(super::earthquake::Scroll::Held)
+    }
+
     pub fn bundled() -> Result<Self> {
         let placements = data::load_map(include_str!("../../assets/data/map.json"))?;
         let stats = data::load_enemy_stats(include_str!("../../assets/data/enemy_stats.json"))?;
@@ -159,8 +168,19 @@ impl Tower {
         passage.validate(&floors)?;
         guard_gates.validate(&floors)?;
         captain.validate(&floors)?;
+        let earthquake_masonry = placements
+            .iter()
+            .filter(|m| {
+                m.level == super::earthquake::F37
+                    && (m.kind, m.id) == (ResourceKind::Environment, 6)
+            })
+            .map(|m| TilePos::from_origin_centered(m.point.x, m.point.y))
+            .collect();
         Ok(Self {
             start,
+            earthquake: None,
+            earthquake_masonry,
+            pickaxe_breach: None,
             prison,
             passage,
             guard_gates,
