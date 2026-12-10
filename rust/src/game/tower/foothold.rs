@@ -49,6 +49,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             38 => [1, 10],
             39 => [10, 9],
             40 => [9, 0],
+            41 => [5, 9],
             _ => return None,
         }
         .into(),
@@ -108,6 +109,16 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (41, 5, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (41, 5, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (41, 5, 2..=4) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        (41, 4 | 6, 5) => (
+            Environment,
+            2,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
+        ),
+        // The optional west-wing wall event is dormant in this slice.
+        (41, 1, 10) => (Environment, 32, Tile::Wall),
         (40, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (40, 5, 3) => (Environment, 3, Tile::Door(DoorColor::Red)),
         (40, 5, 4) => (
@@ -247,7 +258,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 40 {
         gauntlet::validate_layout(floor)?;
     }
-    if matches!(id, 19..=40) {
+    if id == magic_guard::FLOOR {
+        magic_guard::validate_layout(floor)?;
+    }
+    if matches!(id, 19..=41) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

@@ -16,7 +16,8 @@ use super::story::{
 };
 use super::{Blocker, DoorColor, EnemyTile, Floor, ItemKind, Stair, Tile, TilePos};
 use super::{
-    GateOpening, gauntlet, guard_cache, knight_captain, knight_vault, shield_trap, vampire,
+    GateOpening, gauntlet, guard_cache, knight_captain, knight_vault, magic_guard, shield_trap,
+    vampire,
 };
 use crate::data::{
     self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
@@ -126,11 +127,14 @@ impl Tower {
                 floor: link.to,
                 at: link.landing.map_or(*marker, |[x, y]| TilePos::new(x, y)),
             };
+            let source = floors.get(&from.floor).and_then(|floor| floor.get(from.at));
+            // Only victory replaces this specific actor with a stair. Never
+            // install that stair in the authored, pre-fight board.
+            let earned_stair = from == gauntlet::CAPTAIN
+                && to == magic_guard::ENTRY
+                && matches!(source, Some(Tile::Enemy(e)) if e.id == 25);
             ensure!(
-                matches!(
-                    floors.get(&from.floor).and_then(|f| f.get(from.at)),
-                    Some(Tile::Stairs(_))
-                ),
+                matches!(source, Some(Tile::Stairs(_))) || earned_stair,
                 "no stair at {from:?}"
             );
             ensure!(
@@ -250,7 +254,7 @@ impl Tower {
         // ordinary F39 corridor scenery keeps the usual developer behavior.
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
-        gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -266,6 +270,9 @@ impl Tower {
     }
 
     pub(super) fn landing(&self, stair: Location) -> Option<Location> {
+        if stair == gauntlet::CAPTAIN && !gauntlet::complete(self) {
+            return None;
+        }
         if stair == LETTER_EXIT && self.letter_passage_closed() {
             return None;
         }
@@ -296,7 +303,7 @@ fn read_floor(
     let mut layered = layers::LayeredCell::for_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=40).contains(&id) {
+        if id == 2 || (22..=41).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
@@ -430,6 +437,16 @@ fn read_floor(
                         | (Item, 1 | 5 | 7 | 8)
                 ),
                 "unexpected clock-floor placement at {at:?}"
+            );
+        }
+        if id == 41 {
+            use ResourceKind::{Actor, Enemy, Environment, Item};
+            ensure!(
+                matches!(
+                    (m.kind, m.id),
+                    (Actor, 1) | (Environment, 1 | 6) | (Item, 1 | 2 | 5..=8) | (Enemy, 26..=29)
+                ) || (m.kind, m.id) == (Enemy, 31) && at.row == 7 && matches!(at.col, 4 | 6),
+                "unexpected Magic Guard floor placement at {at:?}"
             );
         }
         if id == 40 {

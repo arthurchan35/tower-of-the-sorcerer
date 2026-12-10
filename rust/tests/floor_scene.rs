@@ -676,3 +676,6 @@ mod movement_routes;
 
 #[path = "floor_scene/gauntlet.rs"]
 mod gauntlet;
+
+#[path = "floor_scene/magic_guards.rs"]
+mod magic_guards;

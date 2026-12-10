@@ -54,6 +54,9 @@ pub enum ActionResult {
         sealed: bool,
         changes: [Location; 3],
     },
+    GuardPulse {
+        hp_lost: i32,
+    },
     ShieldTrapSprung,
     ShieldTrapNeedsKeys(u32),
     ShieldTrapUnsafeFight,
@@ -154,7 +157,8 @@ pub fn step_player(
         .floor(player.floor)
         .get(to)
         .filter(|tile| !(can_phase && tile.can_phase_through()));
-    match tile.copied() {
+    let previous = *player;
+    let result = match tile.copied() {
         None => {
             player.at = to;
             ActionResult::Moved { to }
@@ -287,7 +291,13 @@ pub fn step_player(
                 dialogue,
             }
         }
+    };
+    if *player != previous
+        && let Some(hp_lost) = super::magic_guard::on_arrival(tower, *player, stats)
+    {
+        return ActionResult::GuardPulse { hp_lost };
     }
+    result
 }
 
 fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {

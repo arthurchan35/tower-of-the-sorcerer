@@ -286,3 +286,4 @@ mod movement_routes;
 mod quake_treasury;
 
 mod final_gauntlet;
+mod magic_guards;
