@@ -1,7 +1,7 @@
 use super::*;
 use crate::game::{CombatOutcome, Shield, Weapon};
 
-fn climb_to_ninth_floor(spent_blue_key: bool) -> Run {
+pub(super) fn f7_arrival(spent_blue_key: bool) -> Run {
     let mut run = super::sword::after_first_bat(spent_blue_key);
     // Bring back three yellow keys from floor 4 after the sword-alcove gate.
     run.follow("U2 D9 L5 U3 R3 D3 R D L2 R U4 L3 D4");
@@ -13,6 +13,11 @@ fn climb_to_ninth_floor(spent_blue_key: bool) -> Run {
     run.follow("D4 R5 U2 L2 U3 L D R D2 R2 D4 R5 D3");
     assert_eq!(run.hero, loc(7, 10, 1));
     assert_eq!((run.stats.health, run.stats.yellow_keys), (310, 2));
+    run
+}
+
+fn climb_to_ninth_floor(spent_blue_key: bool) -> Run {
+    let mut run = f7_arrival(spent_blue_key);
     run.follow("U4 L2 D5 U5");
     if spent_blue_key {
         // Two extra yellow keys and the small potion behind the skeleton.
@@ -120,7 +125,6 @@ fn stairs_return_to_authored_landings_and_restricted_tiles_start_blocked() {
     for (site, blocker) in [
         (loc(6, 3, 3), Blocker::OldMan),
         (loc(6, 7, 7), Blocker::Merchant),
-        (loc(7, 5, 10), Blocker::Merchant),
         (loc(8, 9, 7), Blocker::MagicDoor),
     ] {
         run.hero = loc(site.floor, site.at.col, site.at.row - 1);
