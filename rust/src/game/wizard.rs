@@ -278,6 +278,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Item, 5) if matches!((at.col, at.row), (6..=8, 10) | (4, 3)) => return None,
             (Item, 7) if at == [2, 3].into() => return None,
+            (Item, 30) if at == super::pickaxe_cache::SWORD.at => return None,
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });

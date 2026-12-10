@@ -566,14 +566,19 @@ fn read_floor(
             (ResourceKind::Item, 9) => Tile::Item(ItemKind::Unimplemented),
             (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
             (ResourceKind::Item, 32) => Tile::Blocker(Blocker::SacredSword),
-            (ResourceKind::Item, item_id @ (24 | 26 | 28))
-                if item_id != 28 || knight_vault::SWORD == (Location { floor: id, at }) =>
+            (ResourceKind::Item, item_id @ (24 | 26 | 28 | 30))
+                if match item_id {
+                    28 => knight_vault::SWORD == (Location { floor: id, at }),
+                    30 => pickaxe_cache::SWORD == (Location { floor: id, at }),
+                    _ => true,
+                } =>
             {
                 Tile::Item(ItemKind::Weapon {
                     kind: match item_id {
                         24 => super::Weapon::IronSword,
                         26 => super::Weapon::SilverSword,
-                        _ => super::Weapon::KnightSword,
+                        28 => super::Weapon::KnightSword,
+                        _ => super::Weapon::JadeSword,
                     },
                     attack_bonus: properties
                         .get(&(m.kind, m.id))

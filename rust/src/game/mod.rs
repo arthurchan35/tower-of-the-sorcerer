@@ -350,7 +350,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::PickedUp {
             item: ItemKind::Pickaxe,
             ..
-        } => "Found the Pickaxe. Press P at either northern cache entrance on F37. Choose one."
+        } => "Found the Pickaxe. Press P at a northern F37 cache or the F48 landing. Choose one."
             .into(),
         ActionResult::PickedUp {
             item: ItemKind::Bomb,

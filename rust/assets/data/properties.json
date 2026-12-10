@@ -547,6 +547,7 @@
       "ID": 30,
       "Name": "Jade Sword",
       "Info": "+50 Attack",
+      "AttackBonus": 50,
       "Path": "Items/Item-Equipment-Sword-4",
       "IconPath": "Icons/Item-Equipment-Sword-4"
     },

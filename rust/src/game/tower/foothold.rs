@@ -214,10 +214,14 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (37, 0, 8) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (37, 0, 5) => (ResourceKind::Item, 5, Tile::Item(ItemKind::Potion(200))),
         (37, 10, 10) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
-        (37, _, _) if pickaxe_cache::CACHES.iter().any(|c| at == c.wall.at) => {
+        (37, _, _)
+            if pickaxe_cache::BREACHES
+                .iter()
+                .any(|c| c.wall == (Location { floor, at })) =>
+        {
             (Environment, 6, Tile::Wall)
         }
-        (37, _, _) if let Some((id, item)) = pickaxe_cache::prize(at) => {
+        (37, _, _) if let Some((id, item)) = pickaxe_cache::f37_prize(at) => {
             (ResourceKind::Item, id, Tile::Item(item))
         }
         (36, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
@@ -313,7 +317,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
         }
     }
     if id == 37 {
-        pickaxe_cache::validate_layout(floor)?;
+        pickaxe_cache::validate_f37(floor)?;
+    }
+    if id == crate::game::wizard::EAST_ENTRY {
+        pickaxe_cache::validate_jade(floor)?;
     }
     if id == 38 {
         shield_trap::validate_layout(floor)?;
@@ -529,6 +536,18 @@ pub(super) fn red_merchant_reachable(tower: &Tower) -> bool {
             at: [1, 10].into(),
             ..RED_KEY_MERCHANT
         })
+    })
+}
+
+/// Prove the original F14 approach and F15 pickup without using the
+/// Octopus's own northern seal (which only opens after the fight).
+pub(super) fn pickaxe_reachable(tower: &Tower) -> bool {
+    let from = Location {
+        floor: 13,
+        at: [10, 0].into(),
+    };
+    tower.landing(from).is_some_and(|enter| {
+        walkable(tower, enter, 14..=15, false, Some(octopus::SEAL)).contains(&octopus::CENTER)
     })
 }
 

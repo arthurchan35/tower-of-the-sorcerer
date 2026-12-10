@@ -17,6 +17,7 @@ pub(super) enum CacheRoute {
     FundNorthShortcut,
     FundF49Red,
     FundF49Highs,
+    CarryToJade,
 }
 use CacheRoute::*;
 
@@ -30,13 +31,15 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     static SHORTCUT: OnceLock<Value> = OnceLock::new();
     static RED: OnceLock<Value> = OnceLock::new();
     static HIGHS: OnceLock<Value> = OnceLock::new();
-    let highs = route == FundF49Highs;
+    static JADE: OnceLock<Value> = OnceLock::new();
+    let jade = route == CarryToJade;
+    let highs = route == FundF49Highs || jade;
     let red = route == FundF49Red || highs;
     let shortcut = route == FundNorthShortcut || red;
     let strong = route == FundStairApproach || shortcut;
     let tight = route == SpendSpareKeys;
     let spare = route == SaveBlueForF48 || strong;
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT, FundF49Red => &RED, FundF49Highs => &HIGHS }.get_or_init(|| {
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT, FundF49Red => &RED, FundF49Highs => &HIGHS, CarryToJade => &JADE }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys and visit the F34,
         // F32 and F31 reserves. The optional F40 treasury costs one blue.
@@ -102,6 +105,13 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
                 assert!(matches!(r.step(Up), ActionResult::Dialogue(StoryBeat::FireJarOffer)));
                 crate::game::fire_jar::replay(&mut r.stats, category, amount);
             }
+            if jade {
+                // No F37 key cache: return to F5, pay one yellow and take four.
+                r.follow("D R5 U L5 D2 L D L2 U3 L2 D3 R D R5 U7 L U3 L U L4 D4 R10 D5 U4 L10 U5");
+                r.follow("D R3 U2 R2 D5 R5 U5 L2 D3 L U U2 R3 D5 L5 U5 L2 D2 L3 U2");
+                r.follow("D4 R10 D5 U4 L10 U5 R U R4 D2 R D7 L6 U2 R2 D3 R3 U R5 D2 L4 U");
+                assert_eq!((r.hero, r.stats.yellow_keys), (loc(12, 5, 1), 11));
+            }
             r.follow("D L5");
         } else {
             r.follow("L9");
@@ -119,15 +129,20 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         r.follow("D5 U10 R5 L9 D8 R D R2 D R U L3 D2 L2 U9 R4 U R6 L U L4 D10 R5 L D L8 U L U5");
         if red {
             r.follow("U3 R U R5");
-            assert_eq!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero), Some(pickaxe_cache::NORTHEAST.wall));
-            r.follow("D4 R2 U L U L U2 L6");
-            assert_eq!((r.hero, r.stats.red_keys, r.stats.has_bomb), (loc(38,1,10), 1, false));
+            if jade {
+                r.follow("L6"); // Walk past both F37 approaches with the original tool.
+                assert!(r.stats.has_pickaxe);
+            } else {
+                assert_eq!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero), Some(pickaxe_cache::NORTHEAST.wall));
+                r.follow("D4 R2 U L U L U2 L6");
+            }
+            assert_eq!((r.hero, r.stats.red_keys, r.stats.has_bomb), (loc(38,1,10), u32::from(!jade), false));
         } else if route != Skip {
             assert_eq!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero), Some(pickaxe_cache::NORTHWEST.wall));
             match route {
                 CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
-                Skip | FundF49Red | FundF49Highs => unreachable!(),
+                Skip | FundF49Red | FundF49Highs | CarryToJade => unreachable!(),
             }
         }
         if !red { r.follow("U3 R U L"); }
@@ -154,6 +169,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("L3 R3");
         }
         let (hp, attack, defense, gold, yellow, blue) = match route {
+            CarryToJade => (3393, 192, 248, 207, 2, 3),
             FundF49Highs => (3893, 192, 248, 203, 1, 3),
             FundF49Red => (3381, 157, 238, 703, 1, 3),
             FundNorthShortcut => (2456, 157, 208, 825, 2, 3),
