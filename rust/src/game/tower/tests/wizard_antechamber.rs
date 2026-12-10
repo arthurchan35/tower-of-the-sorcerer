@@ -290,7 +290,11 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
         if !at.in_bounds()
             || !matches!(
                 floor.get(at),
-                None | Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(ItemKind::YellowKey))
+                None | Some(
+                    Tile::Door(_)
+                        | Tile::Enemy(_)
+                        | Tile::Item(ItemKind::YellowKey | ItemKind::UpFlyer)
+                )
             )
             || !reached.insert(at)
         {
@@ -308,7 +312,9 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [10, 5].into(),
             [10, 6].into(),
         ])
-        .chain((4..=10).map(|x| TilePos::new(x, 4)))
+        .chain((0..=10).map(|x| TilePos::new(x, 4)))
+        .chain([TilePos::new(1, 3)])
+        .chain((0..=2).flat_map(|x| (0..=2).map(move |y| TilePos::new(x, y))))
         .chain((8..=10).map(|x| TilePos::new(x, 7)))
         .chain((9..=10).map(|x| TilePos::new(x, 8)))
         .chain((4..=6).flat_map(|x| (6..=8).map(move |y| TilePos::new(x, y))))

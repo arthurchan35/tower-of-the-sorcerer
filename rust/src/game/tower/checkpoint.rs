@@ -19,8 +19,8 @@ use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
 use crate::game::{
-    archmage, captives, demon, dragon, earthquake, freeze, holy_water, late_thief, portal_corridor,
-    puppet, wizard::high,
+    archmage, captives, demon, dragon, earthquake, flyer, freeze, holy_water, late_thief,
+    portal_corridor, puppet, wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -89,7 +89,8 @@ const ARCHMAGE: &str = "tower-f01-f49-v19";
 const PUPPET: &str = "tower-f01-f49-v20";
 const CORRIDOR: &str = "tower-f01-f49-v21";
 const FINALE: &str = "tower-f01-f50-v1";
-pub(super) const CONTENT: &str = "tower-f01-f50-v2";
+const EARTHQUAKE: &str = "tower-f01-f50-v2";
+pub(super) const CONTENT: &str = "tower-f01-f50-v3";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -119,6 +120,8 @@ pub(crate) struct Checkpoint {
     finale: Option<crate::game::finale::Phase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     earthquake: Option<earthquake::Scroll>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flyer: Option<flyer::Flyer>,
     cells: Vec<Delta>,
 }
 
@@ -249,12 +252,13 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
     }
     for s in board_cells(baseline) {
         // F25's optional door and four generated keys have explicit dates below.
-        // F24 and F26 are optional tolls with no Red reward or other key behind them.
+        // F24, F26 and the F45 Flyer are terminal tolls with no Red behind them.
         // They can be paid after every historical gate; debit only today's wallet.
         if (s == earthquake::RED && late.is_some())
             || archmage::owns(s)
             || puppet::DOORS.contains(&s)
             || s == portal_corridor::DOOR
+            || s == flyer::RED
         {
             continue;
         }
@@ -286,7 +290,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
     use archmage::Epoch::*;
     let optional_tolls = puppet::DOORS
         .iter()
-        .chain([&portal_corridor::DOOR])
+        .chain([&portal_corridor::DOOR, &flyer::RED])
         .filter(|s| staged.floor(s.floor).get(s.at).is_none())
         .count() as i64;
     let f25 = staged.archmage;
@@ -378,6 +382,7 @@ impl Checkpoint {
             vampire: (!tower.vampire.dormant()).then_some(tower.vampire),
             red_key_purchase: tower.red_key_purchase,
             earthquake: tower.earthquake,
+            flyer: tower.flyer,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -424,7 +429,6 @@ impl Checkpoint {
         ensure!(
             (1..=MAX_SAVED_STAT).contains(&s.health)
                 && (1..=MAX_SAVED_STAT).contains(&s.attack)
-                && s.shield != Some(Shield::SacredShield) // No reachable ID 33 pickup yet.
                 && (0..=MAX_SAVED_STAT).contains(&s.defense)
                 && (0..=MAX_SAVED_STAT).contains(&s.gold)
                 && [s.yellow_keys, s.blue_keys, s.red_keys]
@@ -439,7 +443,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let quake_era = self.content == CONTENT;
+        let flyer_era = self.content == CONTENT;
+        let quake_era = flyer_era || self.content == EARTHQUAKE;
         ensure!(
             quake_era || self.earthquake.is_none(),
             "Earthquake before its revision"
@@ -533,6 +538,20 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        let chamber_claim = claims(|s| s.floor == flyer::FLOOR);
+        let wearing_sacred = self.stats.shield == Some(Shield::SacredShield);
+        ensure!(
+            flyer_era
+                || !(self.flyer.is_some()
+                    || wearing_sacred
+                    || chamber_claim
+                    || claims(|s| s.floor == flyer::ITEM.floor && flyer::west_room(s.at))),
+            "Up Flyer or Sacred Shield chamber before its revision"
+        );
+        ensure!(
+            !chamber_claim || self.flyer == Some(flyer::Flyer::Spent),
+            "F44 without a spent Up Flyer"
+        );
         let center_claimed = claims(foothold::f43_center_cache);
         ensure!(
             center_cache || !center_claimed,
@@ -836,6 +855,17 @@ impl Checkpoint {
             !wearing_jade_shield || took_jade_shield,
             "equipped uncollected Jade Shield"
         );
+        let took_sacred_shield = empty(flyer::SHIELD);
+        ensure!(
+            !wearing_sacred || took_sacred_shield,
+            "equipped uncollected Sacred Shield"
+        );
+        ensure!(
+            self.flyer.is_some() == empty(flyer::ITEM)
+                && (!empty(flyer::RED) || empty(flyer::YELLOW))
+                && (self.flyer.is_none() || empty(flyer::RED)),
+            "Up Flyer and its two paid doors disagree"
+        );
         let mut staged = Tower::bundled()?;
         let supports_octopus = matches!(
             through_f48,
@@ -927,7 +957,7 @@ impl Checkpoint {
             (!high_departed || empty(high::GATE))
                 && (!high_pinned || high_departed)
                 && (self.bomb_use.is_none() || (high_departed && !high_pinned))
-                && (self.hero != high::APPROACH || high_departed),
+                && (self.hero != high::APPROACH || high_departed || wearing_sacred),
             "inconsistent High Wizard, yellow gate or Bomb history"
         );
         let yellow = empty(crate::game::wizard::NW_YELLOW);
@@ -1300,7 +1330,7 @@ impl Checkpoint {
             }
             // F3 capture resets stats. Every defense pickup on F4 or above is
             // permanent afterwards; random Fire Jar rewards can only increase it.
-            if took_jade_shield && site.floor >= 4 && empty(site) {
+            if (took_jade_shield || took_sacred_shield) && site.floor >= 4 && empty(site) {
                 earned_defense += match expected {
                     Some(Tile::Item(
                         ItemKind::Shield { defense_bonus, .. }
@@ -1341,6 +1371,15 @@ impl Checkpoint {
                         ensure!(attack > e.stats.defense, "undamageable chamber guard");
                     }
                     staged.captain.contact(site, e.id).is_none()
+                }
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: Shield::SacredShield,
+                    defense_bonus,
+                })) => {
+                    site == flyer::SHIELD
+                        && took_sacred_shield
+                        && self.stats.shield.is_some()
+                        && *defense_bonus == 100
                 }
                 Some(Tile::Item(ItemKind::Shield {
                     kind: Shield::JadeShield,
@@ -1477,6 +1516,29 @@ impl Checkpoint {
             );
             dragon::release(&mut staged, won);
         }
+        staged.flyer = self.flyer;
+        if self.flyer == Some(flyer::Flyer::Spent) {
+            // Attack never falls after F3. Current HP, unlike attack, may have
+            // fallen after a voluntary early exit; never demand a refund/replay.
+            let mut remaining = Vec::new();
+            for guard in flyer::GUARDS {
+                let Some(Tile::Enemy(original)) = baseline.floor(guard.floor).get(guard.at) else {
+                    bail!("missing original Elite Guard")
+                };
+                ensure!(
+                    self.stats.attack > original.stats.defense,
+                    "Up Flyer spent before Elite armor could be pierced"
+                );
+                if let Some(Tile::Enemy(enemy)) = staged.floor(guard.floor).get(guard.at) {
+                    remaining.push(enemy);
+                }
+            }
+            ensure!(
+                self.hero.floor != flyer::FLOOR
+                    || crate::game::combat::survive_formation(&self.stats, remaining).is_ok(),
+                "unfunded F44 combat"
+            );
+        }
         staged.earthquake = self.earthquake;
         if quake_spent {
             earthquake::open_masonry(&mut staged);
@@ -1494,11 +1556,11 @@ impl Checkpoint {
             "the thief opened the passage before all the wall letters were revealed"
         );
         ensure!(
-            !took_jade_shield
+            !(took_jade_shield || took_sacred_shield)
                 || (self.stats.defense
                     >= earned_defense + court.map_or(0, demon::Stable::defense_gain)
                     && (self.stats.shield != Some(Shield::IronShield) || iron_shield_collected)),
-            "Jade Shield defense or equipped armor does not match collected equipment"
+            "defense or equipped armor does not match collected shields"
         );
         ensure!(
             self.stats.shield != Some(Shield::KnightShield) || empty(shield_trap::SHIELD),

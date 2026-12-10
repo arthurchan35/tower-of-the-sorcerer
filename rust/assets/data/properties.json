@@ -574,6 +574,7 @@
       "ID": 33,
       "Name": "Sacred Shield",
       "Info": "+100 Defense; immune to magic attacks",
+      "DefenseBonus": 100,
       "Path": "Items/Item-Equipment-Shield-5",
       "IconPath": "Icons/Item-Equipment-Shield-5"
     },

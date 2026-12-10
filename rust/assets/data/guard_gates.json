@@ -40,6 +40,10 @@
     "door": { "floor": 38, "at": [1, 2] },
     "guards": [{ "at": [0, 1], "enemy_id": 21 }, { "at": [2, 1], "enemy_id": 21 }]
   },
+  "sacred_shield": {
+    "door": { "floor": 44, "at": [5, 3] },
+    "guards": [{ "at": [4, 2], "enemy_id": 32 }, { "at": [6, 2], "enemy_id": 32 }]
+  },
   "f49_lower": {
     "door": { "floor": 49, "at": [5, 2] },
     "guards": [{ "at": [4, 1], "enemy_id": 27 }, { "at": [6, 1], "enemy_id": 27 }]

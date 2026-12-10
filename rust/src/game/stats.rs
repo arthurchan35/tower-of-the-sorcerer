@@ -33,7 +33,6 @@ pub enum Shield {
     SilverShield,
     KnightShield,
     JadeShield,
-    // The donor pairs check equipped armor ID 33. No pickup is enabled yet.
     SacredShield,
 }
 

@@ -260,7 +260,7 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
             defense_bonus: 50
         }))
     );
-    assert!(!tower.floors.contains_key(&44));
+    assert!(!tower.links.values().any(|to| to.floor == 44)); // The one-use Flyer, never a stair.
 }
 
 #[cfg(feature = "dev-tools")]

@@ -330,4 +330,5 @@ mod finale;
 mod freeze_charm;
 mod healing_merchant;
 mod holy_water;
+mod sacred_shield;
 mod yellow_merchant;

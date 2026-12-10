@@ -12,6 +12,7 @@ mod finale;
 pub use farewell::{Cue as ExecutionCue, Figure};
 pub use finale::Cue as FinaleCue;
 mod fire_jar;
+mod flyer;
 mod freeze;
 pub(crate) mod gauntlet;
 pub use gauntlet::Cue as GauntletCue;
@@ -199,6 +200,18 @@ fn advance_turn(
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {
                 feedback.status.0 = "You leave the offer for later.".into();
                 feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::Playing, TurnIntent::UseUpFlyer) => {
+                if tower.has_flyer() {
+                    feedback.status.0 = match flyer::cast(&mut tower, &mut location, &next_stats, rules) {
+                        Ok(()) => "F44. One visit only: the stair exits to F45 for good.".into(),
+                        Err(flyer::Refusal::Ground) => "Use the Up Flyer on ordinary F43 ground, without dev powers. You keep it.".into(),
+                        Err(flyer::Refusal::Unsafe(None)) => "Cannot pierce the two Elite Guards. You keep the Up Flyer.".into(),
+                        Err(flyer::Refusal::Unsafe(Some(n))) => format!("Need {n} more HP for both Elite Guards. You keep the Up Flyer."),
+                        Err(flyer::Refusal::Purse) => "Make room for both guards’ gold first. You keep the Up Flyer.".into(),
+                    };
+                }
                 break;
             }
             (AppState::Playing, TurnIntent::UseEarthquake) => {
@@ -424,6 +437,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
         ActionResult::ArchmageRewardLimit => "The Archmage reward exceeds the stat limit.".into(),
+        ActionResult::SacredRoomLimit => "This reward would exceed the stat limit.".into(),
         ActionResult::SacredSwordLimit => "The full sword bonus exceeds your attack limit.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),
         ActionResult::Bumped => "Blocked.".into(),
@@ -446,6 +460,10 @@ fn describe(result: &ActionResult) -> String {
             item: ItemKind::Shield { kind, .. },
             ..
         } => format!("Equipped {}.", kind.name()),
+        ActionResult::PickedUp {
+            item: ItemKind::UpFlyer,
+            ..
+        } => "Up Flyer: press U on F43. One visit; leaving F44 forfeits anything left.".into(),
         ActionResult::PickedUp {
             item: ItemKind::DragonDagger,
             ..
@@ -502,7 +520,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::SorcererTrigger => "Nothing happens here yet.",
             Blocker::Princess => "You cannot reach the Princess from here.",
             Blocker::DormantBat => "The bats hold their formation.",
-            Blocker::UpFlyer => "The upward flying device is out of reach.",
             Blocker::SymmetryGuide => "The guide is beyond the sealed gate.",
             Blocker::GoldenJarMerchant => "The Golden Jar merchant is not trading yet.",
             Blocker::DormantItem(4) => "The Universal Key is out of reach.",

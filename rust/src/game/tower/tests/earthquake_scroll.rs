@@ -38,7 +38,7 @@ fn bought() -> Run {
     assert!(r.tower.has_earthquake() && r.confirm(Offer).is_none());
     r
 }
-fn treasury() -> Run {
+pub(super) fn treasury() -> Run {
     static HELD: OnceLock<Value> = OnceLock::new();
     load(
         HELD.get_or_init(|| {

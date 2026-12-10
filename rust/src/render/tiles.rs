@@ -182,10 +182,15 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     }
     if matches!(
         tile,
-        Tile::Item(ItemKind::Weapon {
-            kind: Weapon::SacredSword,
-            ..
-        })
+        Tile::Item(
+            ItemKind::Weapon {
+                kind: Weapon::SacredSword,
+                ..
+            } | ItemKind::Shield {
+                kind: Shield::SacredShield,
+                ..
+            }
+        )
     ) {
         sprite.color = Color::srgb(1.0, 0.94, 0.62);
     }
@@ -207,6 +212,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
             20 => sprite.color = Color::srgb(0.66, 0.88, 0.79),
             22 => sprite.color = Color::srgb(0.98, 0.52, 0.38),
             30 if matches!(tile, Tile::Enemy(_)) => sprite.color = Color::srgb(0.48, 0.44, 0.56),
+            32 => sprite.color = Color::srgb(1.0, 0.82, 0.43),
             31 => sprite.color = Color::srgb(0.75, 0.56, 1.0),
             25 => sprite.color = Color::srgb(1.0, 0.78, 0.27),
             24 => sprite.color = Color::srgb(0.73, 0.78, 1.0),
@@ -351,6 +357,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
+            ItemKind::UpFlyer => "up_flyer",
             ItemKind::DragonDagger => "iron_sword",
             ItemKind::FreezeCharm => "blue_gem",
             ItemKind::Cross => "cross",
@@ -392,7 +399,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             20 => "high_mage",
             21 => "skeleton_soldier",
             22 => "skeleton",
-            24 | 25 => "skeleton_captain",
+            24 | 25 | 32 => "skeleton_captain",
             26 => "apprentice_mage",
             27 | 31 => "high_mage",
             28 => "great_slime",
@@ -482,7 +489,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::DormantItem(_) | Blocker::GoldenJarMerchant) => {
             Color::srgb(0.95, 0.72, 0.25)
         }
-        Tile::Blocker(Blocker::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
+        Tile::Item(ItemKind::UpFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(
