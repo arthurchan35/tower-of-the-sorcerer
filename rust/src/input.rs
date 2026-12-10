@@ -10,6 +10,7 @@ pub enum TurnIntent {
     Move(Direction),
     UsePickaxe,
     UseBomb,
+    DrinkHolyWater,
     Confirm,
     Decline,
 }
@@ -39,6 +40,10 @@ fn keyboard_input(
         }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    if keys.just_pressed(KeyCode::KeyH) {
+        writer.write(TurnIntent::DrinkHolyWater);
+        return;
     }
     if keys.just_pressed(KeyCode::KeyP) {
         writer.write(TurnIntent::UsePickaxe);

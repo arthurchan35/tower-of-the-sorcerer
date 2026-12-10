@@ -44,7 +44,7 @@ fn omit(slot: &mut Value, site: Location) {
 fn ordinary_yellow_bat_and_three_loose_supplies_resume_one_turn_at_a_time() {
     let mut r = mouth();
     let mut expected = save(&r);
-    assert_eq!(expected["content"], "tower-f01-f49-v5");
+    assert_eq!(expected["content"], "tower-f01-f49-v6");
     assert!(
         matches!(r.step(Down), ActionResult::OpenedDoor { at, color: DoorColor::Yellow } if at == DOOR.at)
     );
@@ -205,6 +205,10 @@ fn v5_requires_payment_the_won_fight_and_a_connected_approach_not_a_reward_proje
     }
     r.follow("D2 L2");
     let claimed = save(&r);
+    // The last pre-bottle release already supported West, North and Jade.
+    let mut v5 = claimed.clone();
+    v5["content"] = json!("tower-f01-f49-v5");
+    assert_eq!(save(&load(v5).unwrap()), claimed);
     for site in [
         DOOR,
         BAT,

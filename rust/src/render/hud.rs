@@ -110,6 +110,7 @@ pub fn sync_stats(
             p.has_cross.then_some("Cross"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
             p.has_bomb.then_some("Bomb [B]"),
+            p.has_holy_water.then_some("Holy Water [H]"),
         ]
         .into_iter()
         .flatten()

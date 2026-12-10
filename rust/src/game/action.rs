@@ -105,6 +105,9 @@ pub enum ActionResult {
     LockedDoor {
         color: DoorColor,
     },
+    RevealedGiver {
+        at: TilePos,
+    },
     RevealedPassage {
         at: TilePos,
     },
@@ -229,6 +232,11 @@ pub fn step_player(
         Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
             ActionResult::Dialogue(StoryBeat::FindLetters)
         }
+        Some(Tile::Story(StoryBeat::HolyWaterGift))
+            if site != super::holy_water::SITE || !super::holy_water::at_berth(tower, *player) =>
+        {
+            ActionResult::Bumped
+        }
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {
                 player.at = to;
@@ -319,6 +327,12 @@ pub fn step_player(
             }
             None => ActionResult::UnlinkedStair { stair },
         },
+        Some(Tile::Blocker(Blocker::ConcealedHolyWater))
+            if site == super::holy_water::SITE && super::holy_water::at_berth(tower, *player) =>
+        {
+            tower.set(site, Tile::Story(StoryBeat::HolyWaterGift));
+            ActionResult::RevealedGiver { at: to }
+        }
         Some(Tile::Blocker(blocker)) => ActionResult::BlockedBy { blocker },
         Some(Tile::Item(kind)) => {
             // A potion can make its own arrival survivable; a gem cannot.

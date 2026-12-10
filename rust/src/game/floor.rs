@@ -185,6 +185,7 @@ impl Tile {
             Self::Blocker(
                 Blocker::Figure(_)
                 | Blocker::DormantEnemy(_)
+                | Blocker::ConcealedHolyWater
                 | Blocker::DormantItem(_)
                 | Blocker::SymmetryGuide
                 | Blocker::GoldenJarMerchant
