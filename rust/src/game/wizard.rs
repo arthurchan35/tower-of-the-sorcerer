@@ -469,7 +469,7 @@ fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
 
 /// HP needed *after* arriving. `removed` is the tile this turn will clear
 /// (paid door, defeated enemy or consumed item), not a second credit.
-fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
+pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
     if to.floor == RED_ENTRY {
         // F48's paid shortcuts, remaining potions and halving guards make its
         // required HP nonlinear. Compute it *at the real return landing*,

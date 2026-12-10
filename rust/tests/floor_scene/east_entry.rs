@@ -420,7 +420,7 @@ fn each_f49_guard_seal_redraws_only_on_its_own_second_victory() {
     assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 4].into()));
     assert_eq!(
         app.world().resource::<StatusMessage>().0,
-        "Nothing happens here yet."
+        "Need 357 more HP for the Demon King and a safe return."
     );
     assert_eq!(tile_entities(app.world_mut()), drawn);
 }

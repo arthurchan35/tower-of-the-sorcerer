@@ -56,6 +56,7 @@ pub struct Tower {
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
+    pub(super) demon: super::demon::Court,
     pub(super) vampire: vampire::Phase,
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
     pub(super) bomb_use: Option<super::wizard::high::BombUse>,
@@ -161,6 +162,14 @@ impl Tower {
             captain,
             red_key_purchase: None,
             bomb_use: None,
+            demon: super::demon::Court::new(
+                *stats
+                    .get(&super::demon::GUARD)
+                    .context("missing Magic Guard stats")?,
+                *stats
+                    .get(&super::demon::KING)
+                    .context("missing Demon King stats")?,
+            ),
             vampire: vampire::Phase::Dormant,
             knight_captain: knight_captain::Encounter::new(
                 *stats
@@ -232,6 +241,9 @@ impl Tower {
         }
         if let Some(pair) = knight_vault::victory(self, site, enemy_id) {
             return (Some(GateOpening::Pair(pair)), None);
+        }
+        if let Some(beat) = super::demon::victory(self, site, enemy_id) {
+            return (None, Some(beat));
         }
         if let Some(beat) = vampire::victory(self, site, enemy_id) {
             return (None, Some(beat));

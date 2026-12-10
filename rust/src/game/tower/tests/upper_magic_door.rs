@@ -1,5 +1,5 @@
 //! The static F49 upper seal listens to two local Black Knights, independently
-//! of the Highs below and the later, still-inert encounter beyond it.
+//! of the Highs below and the Demon King's separate, temporary seal above.
 use super::checkpoints::restore;
 use super::lower_magic_door::drop_delta;
 use super::upper_corridors::{append, load, save};
@@ -8,7 +8,7 @@ use crate::game::{CombatOutcome, guard_gate::F49_UPPER};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn chamber() -> Run {
+pub(super) fn chamber() -> Run {
     static ENTRY: OnceLock<Value> = OnceLock::new();
     let slot = ENTRY.get_or_init(|| {
         let mut r = super::red_entry::strong_stair();
@@ -41,6 +41,17 @@ fn blocked(r: &mut Run, rules: TurnRules, blocker: Blocker) {
     assert!(
         matches!(r.step_with(Up, rules), ActionResult::BlockedBy { blocker: hit } if hit == blocker)
     );
+    assert_eq!(save(r), before);
+}
+
+fn underfunded_demon(r: &mut Run, rules: TurnRules) {
+    let before = save(r);
+    assert!(matches!(
+        r.step_with(Up, rules),
+        ActionResult::DemonRefused {
+            hp_needed: Some(2041)
+        }
+    ));
     assert_eq!(save(r), before);
 }
 
@@ -85,7 +96,7 @@ fn legacy_zero_one_and_two_kills_restore_the_exact_remaining_roster_in_both_orde
         r = load(old(both, 10)).unwrap();
         assert!(matches!(r.step(Up), ActionResult::Moved { to } if to == F49_UPPER.at));
         restore(&mut r);
-        blocked(&mut r, TurnRules::STANDARD, Blocker::SorcererTrigger);
+        underfunded_demon(&mut r, TurnRules::STANDARD);
         assert!(matches!(r.step(Left), ActionResult::Bumped));
         assert!(matches!(r.step(Right), ActionResult::Bumped));
         let mut stranded = save(&r);
@@ -178,5 +189,5 @@ fn no_clip_cannot_credit_a_guard_or_cross_the_later_center_or_side_walls() {
     for dir in [Left, Right] {
         assert!(matches!(r.step_with(dir, powers), ActionResult::Bumped));
     }
-    blocked(&mut r, powers, Blocker::SorcererTrigger);
+    underfunded_demon(&mut r, powers);
 }

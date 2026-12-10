@@ -78,6 +78,7 @@ pub enum DoorColor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
+    DragonDagger,
     Cross,
     Pickaxe,
     Bomb,
