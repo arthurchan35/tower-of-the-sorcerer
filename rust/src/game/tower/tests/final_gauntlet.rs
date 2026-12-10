@@ -147,8 +147,8 @@ fn finish(r: &mut Run) {
     );
 }
 
-#[test]
-fn thirteen_real_contacts_then_twelve_individual_spoils_and_no_replay_or_floor41() {
+/// Replay the genuine merchant/formation route and collect every earned prize.
+pub(super) fn at_upstairs() -> Run {
     let mut r = entered();
     finish(&mut r);
     restore(&mut r);
@@ -169,10 +169,14 @@ fn thirteen_real_contacts_then_twelve_individual_spoils_and_no_replay_or_floor41
     );
     restore(&mut r);
     r.follow("R4");
-    assert!(matches!(
-        r.step(Up),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    r
+}
+
+#[test]
+fn thirteen_real_contacts_then_twelve_individual_spoils_and_no_replay() {
+    let mut r = at_upstairs();
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor { to } if to == loc(41, 5, 9)));
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor { to } if to == loc(40, 5, 9)));
     r.follow("D9 R5");
     assert_eq!(r.hero, loc(39, 9, 0));
     r.step(Right);

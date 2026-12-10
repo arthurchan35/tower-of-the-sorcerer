@@ -41,7 +41,8 @@ const QUAKE_TREASURY: &str = "tower-f01-f37-v1";
 const SHIELD_TRAP: &str = "tower-f01-f38-v1";
 const CLOCK_CORRIDORS: &str = "tower-f01-f39-v1";
 const RED_MERCHANT: &str = "tower-f01-f39-v2";
-pub(super) const CONTENT: &str = "tower-f01-f40-v1";
+const GAUNTLET: &str = "tower-f01-f40-v1";
+pub(super) const CONTENT: &str = "tower-f01-f41-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -247,6 +248,7 @@ impl Checkpoint {
         ensure!(
             (1..=MAX_SAVED_STAT).contains(&s.health)
                 && (1..=MAX_SAVED_STAT).contains(&s.attack)
+                && s.shield != Some(Shield::SacredShield) // No reachable ID 33 pickup yet.
                 && (0..=MAX_SAVED_STAT).contains(&s.defense)
                 && (0..=MAX_SAVED_STAT).contains(&s.gold)
                 && [s.yellow_keys, s.blue_keys, s.red_keys]
@@ -260,7 +262,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => 40,
+            CONTENT => 41,
+            GAUNTLET => 40,
             RED_MERCHANT | CLOCK_CORRIDORS => 39,
             SHIELD_TRAP => 38,
             QUAKE_TREASURY => 37,
@@ -281,7 +284,7 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
-        let supports_red_merchant = matches!(self.content.as_str(), RED_MERCHANT | CONTENT);
+        let supports_red_merchant = max_floor >= 40 || self.content == RED_MERCHANT;
         let pre_shield = self.content == PRE_SHIELD;
         let supports_vampire = max_floor >= 21;
         ensure!(
@@ -404,10 +407,7 @@ impl Checkpoint {
         }
         // Revisions from F36 v2 onward can spend the F31 bundle. Check inventory even
         // on an early visit, before a trip to F34 or the blue prison entrance.
-        let supports_bundle = matches!(
-            self.content.as_str(),
-            KEY_BUNDLE | QUAKE_TREASURY | SHIELD_TRAP | CLOCK_CORRIDORS | RED_MERCHANT | CONTENT
-        );
+        let supports_bundle = max_floor >= 37 || self.content == KEY_BUNDLE;
         let bundle_era = supports_bundle && highest_floor >= 31;
         let red_sold = changes.contains_key(&RED_KEY_MERCHANT);
         ensure!(
@@ -580,7 +580,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=40)
+                        || matches!(site.floor, 31..=41)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
@@ -724,7 +724,7 @@ impl Checkpoint {
                                     || gauntlet::prize(*s).is_some() && !empty(*s))
                             {
                                 // The release is atomic from the reachable plate. Surviving prizes
-                                // and the unlinked stair cannot be stood on; claimed prizes must be.
+                                // and the stair cannot be stood on; claimed prizes must be.
                                 reachable.contains(&gauntlet::PLATE)
                             } else if *s == shield_trap::WALL && plate_sprung {
                                 // Projected masonry is solid. The plate's reachable origin is checked below.

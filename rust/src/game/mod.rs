@@ -10,6 +10,7 @@ mod guard_gate;
 mod knight_captain;
 mod knight_vault;
 mod late_thief;
+mod magic_guard;
 pub mod save_slot;
 mod shield_trap;
 pub mod stats;
@@ -283,6 +284,9 @@ fn describe(result: &ActionResult) -> String {
             hp_needed: Some(hp),
         } => format!("The Vampire would kill you. Need {hp} more HP at your current strength."),
         ActionResult::Dialogue(_) | ActionResult::Scene { .. } => "Press Enter to continue.".into(),
+        ActionResult::GuardPulse { hp_lost } => {
+            format!("The two Magic Guards halve your HP: -{hp_lost} HP.")
+        }
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
