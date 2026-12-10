@@ -4,8 +4,7 @@
 use std::collections::HashSet;
 
 use super::{
-    Blocker, Direction, DoorColor, Floor, ItemKind, Location, Tile, TilePos, Tower,
-    story::StoryBeat,
+    Blocker, Direction, DoorColor, Floor, Location, Tile, TilePos, Tower, story::StoryBeat,
 };
 use anyhow::{Result, ensure};
 
@@ -29,7 +28,8 @@ pub(super) const DOORS: [Location; 6] = [
     site(2, 8, 3),
     site(2, 8, 6),
 ];
-pub(super) const DRAGON: Location = site(35, 5, 5);
+#[cfg(test)]
+pub(super) use super::dragon::CENTER as DRAGON;
 
 pub(super) fn is_secret(at: TilePos) -> bool {
     matches!(
@@ -63,36 +63,6 @@ pub(super) fn validate_prison(floor: &Floor) -> Result<()> {
             && floor.get(super::captives::BOON.at) == Some(&Tile::Story(StoryBeat::CaptiveBoon)),
         "invalid F2 guard formation, blue entrance, thief cell or captives"
     );
-    Ok(())
-}
-
-/// A centered 3x3 collider covers more than the Dragon/Freeze overlap in the
-/// sparse placement export. Validate the three real potions before masking
-/// them. Neither the Freeze nor these rewards is a collectible in this slice.
-pub(super) fn cover_dragon(floor: &mut Floor) -> Result<()> {
-    ensure!(
-        floor.get(FRIEND.at).is_none(),
-        "occupied returning thief spawn"
-    );
-    for col in 4..=6 {
-        for row in 4..=6 {
-            let at = TilePos::new(col, row);
-            let expected = if at == DRAGON.at {
-                Some(Tile::Blocker(Blocker::Dragon))
-            } else if row == 6 {
-                Some(Tile::Item(ItemKind::LARGE_POTION))
-            } else {
-                None
-            };
-            ensure!(
-                floor.get(at) == expected.as_ref(),
-                "invalid Dragon footprint at {at:?}"
-            );
-            if at != DRAGON.at {
-                floor.set(at, Tile::Blocker(Blocker::DragonBody));
-            }
-        }
-    }
     Ok(())
 }
 

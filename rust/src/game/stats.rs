@@ -65,6 +65,8 @@ pub struct PlayerStats {
     pub has_holy_water: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dragon_dagger: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_freeze_charm: bool,
     pub gold: i32,
     pub yellow_keys: u32,
     pub blue_keys: u32,
@@ -84,6 +86,7 @@ impl Default for PlayerStats {
             has_bomb: false,
             has_holy_water: false,
             has_dragon_dagger: false,
+            has_freeze_charm: false,
             gold: 0,
             yellow_keys: 0,
             blue_keys: 0,

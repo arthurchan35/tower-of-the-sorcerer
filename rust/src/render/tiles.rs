@@ -119,10 +119,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
         .unwrap_or_else(|| fallback_color_sprite(tile));
-    if matches!(
-        tile,
-        Tile::Blocker(Blocker::Dragon) | Tile::Enemy(EnemyTile { id: 15, .. })
-    ) {
+    if matches!(tile, Tile::Enemy(EnemyTile { id: 15 | 23, .. })) {
         sprite.custom_size = Some(Vec2::splat(3.0 * TILE_PX));
     }
     if matches!(tile, Tile::Stairs(Stair::Down)) {
@@ -181,6 +178,10 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
         } else {
             Color::srgb(1.0, 0.43, 0.68)
         };
+    }
+    if matches!(tile, Tile::Item(ItemKind::FreezeCharm)) {
+        sprite.color = Color::srgb(0.63, 0.97, 1.0);
+        sprite.custom_size = Some(Vec2::splat(TILE_PX * 0.78));
     }
     if matches!(tile, Tile::Item(ItemKind::DragonDagger)) {
         sprite.color = Color::srgb(1.0, 0.70, 0.29);
@@ -294,7 +295,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantItem(7)) => "red_gem",
         Tile::Blocker(Blocker::DormantItem(8)) => "blue_gem",
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
-        Tile::Blocker(Blocker::Dragon) => "magic_dragon",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
@@ -320,6 +320,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
             ItemKind::DragonDagger => "iron_sword",
+            ItemKind::FreezeCharm => "blue_gem",
             ItemKind::Cross => "cross",
             ItemKind::Pickaxe => "pickaxe",
             ItemKind::Bomb => "bomb",
@@ -352,6 +353,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             11 => "high_mage",
             12 | 13 => "orc_warrior",
             15 => "giant_octopus",
+            23 => "magic_dragon",
             16 | 33 => "vampire",
             18 => "skeleton_soldier",
             19 => "skeleton_captain",
@@ -407,7 +409,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),
         Tile::Lava => Color::srgb(0.92, 0.25, 0.06),
         Tile::Blocker(Blocker::SacredSword) => Color::srgb(0.95, 0.85, 0.30),
-        Tile::Blocker(Blocker::Dragon) => Color::srgb(0.78, 0.25, 0.16),
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => Color::srgb(0.25, 0.68, 0.62),
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
         Tile::Story(

@@ -67,3 +67,56 @@ fn six_cell_doors_reconcile_together_and_only_one_large_dragon_is_drawn() {
         }
     }
 }
+
+#[test]
+fn dragon_victory_replaces_one_animated_center_with_four_ground_items_then_reconciles_each_pickup()
+{
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(35));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(5, 3),
+        PlayerStats {
+            health: 601,
+            attack: 400,
+            defense: 450,
+            has_dragon_dagger: true,
+            ..Default::default()
+        },
+    ));
+    app.update();
+    let before = tile_entities(app.world_mut());
+    let center = TilePos::new(5, 5);
+    let gate = TilePos::new(5, 8);
+    let step = |app: &mut App, dir| {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+    };
+    step(&mut app, Direction::Up);
+    let after = tile_entities(app.world_mut());
+    assert!(!after.contains_key(&gate));
+    assert_ne!(before[&center], after[&center]);
+    assert_eq!(
+        app.world().get::<TilePos>(hero).unwrap(),
+        &TilePos::new(5, 4)
+    );
+    for p in [TilePos::new(4, 6), TilePos::new(5, 6), TilePos::new(6, 6)] {
+        assert!(!before.contains_key(&p));
+        assert!(after.contains_key(&p));
+    }
+    let stats = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!(
+        (stats.health, stats.gold, stats.has_freeze_charm),
+        (1, 800, false)
+    );
+    step(&mut app, Direction::Up);
+    assert!(
+        app.world()
+            .get::<PlayerStats>(hero)
+            .unwrap()
+            .has_freeze_charm
+    );
+    assert!(!tile_entities(app.world_mut()).contains_key(&center));
+    step(&mut app, Direction::Up);
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 501);
+}

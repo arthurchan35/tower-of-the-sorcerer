@@ -146,6 +146,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
         has_bomb: false,
         has_holy_water: false,
         has_dragon_dagger: false,
+        has_freeze_charm: false,
     };
     let before = run.stats;
     assert!(run.confirm(StoryBeat::Ambush).is_none());
