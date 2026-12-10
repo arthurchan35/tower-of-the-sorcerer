@@ -47,6 +47,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             36 => [10, 9],
             37 => [10, 1],
             38 => [1, 10],
+            39 => [10, 9],
             _ => return None,
         }
         .into(),
@@ -73,11 +74,19 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (23, x, y) if LETTERS[(GRID_SIZE - 1 - y) as usize][x as usize] == b'X' => {
             (Environment, 19, Tile::LetterWall(LetterWall::Hidden))
         }
-        (24, 5, 3) => (Environment, 3, Tile::Blocker(Blocker::SealedRedGate)),
+        (24, 5, 3) => (
+            Environment,
+            3,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Red)),
+        ),
         (24, 5, 10) => (Environment, 37, Tile::Blocker(Blocker::DormantPortal)),
         (25, 0, 0) | (26, 1, 1) | (27, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (25, 1, 1) | (26, 0, 0) | (27, 1, 1) => (Environment, 8, Tile::Stairs(Stair::Down)),
-        (25, 5, 1) | (26, 5, 1..=3) => (Environment, 3, Tile::Blocker(Blocker::SealedRedGate)),
+        (25, 5, 1) | (26, 5, 1..=3) => (
+            Environment,
+            3,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Red)),
+        ),
         (25, 5, 2) => (Environment, 36, Tile::Blocker(Blocker::ArchmageTrigger)),
         (25, 5, 5) => (Enemy, 17, Tile::Blocker(Blocker::Archmage)),
         (26, 5, 5) => (Actor, 22, Tile::Blocker(Blocker::Princess)),
@@ -96,6 +105,25 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (39, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (39, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (39, 0, 0) => (Actor, 37, Tile::Story(StoryBeat::ClockHint)),
+        (39, 8, 9) => (Actor, 38, Tile::Blocker(Blocker::KeyMerchant)),
+        (39, 5, 1) => (Environment, 29, Tile::Wall),
+        // The clock is not active yet. No key should be lost on its blue entrance
+        // or its nine clock-face doors. Other yellow doors on F39 are playable.
+        (39, 1, 3) => (
+            Environment,
+            2,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
+        ),
+        (39, 1 | 3 | 5, 5 | 7 | 9) => (
+            Environment,
+            1,
+            Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
+        ),
+        (39, 7, 3..=10) | (39, 0..=6, 3) => (Environment, 6, Tile::Wall),
+        (39, 9, 3 | 7) | (39, 3 | 7, 1) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (38, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (38, 10, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (38, 1, 5) => (Environment, 28, Tile::ShieldPlate),
@@ -199,7 +227,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 38 {
         shield_trap::validate_layout(floor)?;
     }
-    if matches!(id, 19..=38) {
+    if matches!(id, 19..=39) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);

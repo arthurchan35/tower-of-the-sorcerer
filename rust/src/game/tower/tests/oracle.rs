@@ -49,7 +49,7 @@ fn outer_stairs_work_in_both_directions_oracle_is_optional_costless_and_once_onl
         assert!(matches!(
             r.step(Up),
             ActionResult::BlockedBy {
-                blocker: Blocker::SealedRedGate
+                blocker: Blocker::SealedGate(DoorColor::Red)
             }
         ));
         assert_eq!((r.hero, r.stats), (loc(entry, 5, 0), stats));
@@ -162,12 +162,12 @@ fn check_dormant_contacts(rules: TurnRules) {
     r.stats.attack = 1000;
     let stats = r.stats;
     for (site, blocker) in [
-        (loc(25, 5, 1), Blocker::SealedRedGate),
+        (loc(25, 5, 1), Blocker::SealedGate(DoorColor::Red)),
         (loc(25, 5, 2), Blocker::ArchmageTrigger),
         (loc(25, 5, 5), Blocker::Archmage),
-        (loc(26, 5, 1), Blocker::SealedRedGate),
-        (loc(26, 5, 2), Blocker::SealedRedGate),
-        (loc(26, 5, 3), Blocker::SealedRedGate),
+        (loc(26, 5, 1), Blocker::SealedGate(DoorColor::Red)),
+        (loc(26, 5, 2), Blocker::SealedGate(DoorColor::Red)),
+        (loc(26, 5, 3), Blocker::SealedGate(DoorColor::Red)),
         (loc(26, 5, 5), Blocker::Princess),
     ] {
         let from = Location {

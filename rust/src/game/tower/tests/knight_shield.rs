@@ -10,7 +10,7 @@ use crate::game::{
 };
 use serde_json::{Value, json};
 
-fn at_stair(west: bool) -> Run {
+pub(super) fn at_stair(west: bool) -> Run {
     let mut r = if west {
         let mut r = bought_bundle();
         r.follow("R L D L8");
@@ -61,10 +61,8 @@ fn earned_red_funds_the_southern_route_and_either_guard_order_opens_one_gate() {
     assert!(load(unfunded).is_err(), "F34 cannot retroactively fund F20");
     r.follow("L R4 D U R4");
     let before = save(&r);
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(39, 10, 9)));
+    assert!(matches!(r.step(Up), ActionResult::ChangedFloor { to } if to == loc(38, 9, 10)));
     assert_eq!(save(&r), before);
     r.follow("D R D9");
     assert_eq!(

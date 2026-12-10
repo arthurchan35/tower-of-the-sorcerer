@@ -123,6 +123,7 @@ pub enum Blocker {
     Thief,
     OldMan,
     Merchant,
+    KeyMerchant,
     Shop,
     Notepad,
     ConcealedMerchant,
@@ -136,7 +137,7 @@ pub enum Blocker {
     DragonSeal,
     ThiefWall,
     DormantBat,
-    SealedRedGate,
+    SealedGate(DoorColor),
     DormantPortal,
     ArchmageTrigger,
     VaultSidePassage,
@@ -182,7 +183,7 @@ impl Tile {
                 | Blocker::ThiefWall
                 | Blocker::GiantOctopus
                 | Blocker::DormantBat
-                | Blocker::SealedRedGate
+                | Blocker::SealedGate(_)
                 | Blocker::DormantPortal
                 | Blocker::VaultSidePassage
                 | Blocker::ArchmageTrigger
