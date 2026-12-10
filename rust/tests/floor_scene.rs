@@ -694,3 +694,6 @@ mod eastern_aisle;
 
 #[path = "floor_scene/south_passage.rs"]
 mod south_passage;
+
+#[path = "floor_scene/octopus.rs"]
+mod octopus;

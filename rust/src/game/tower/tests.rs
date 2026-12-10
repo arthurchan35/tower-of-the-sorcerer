@@ -296,3 +296,5 @@ mod eastern_aisle;
 mod south_passage;
 mod west_supplies;
 mod wizard_antechamber;
+
+mod octopus_pickaxe;

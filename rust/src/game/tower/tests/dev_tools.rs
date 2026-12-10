@@ -177,13 +177,12 @@ fn fight_fixture(hp: i32) -> Run {
 }
 
 #[test]
-fn no_clip_does_not_thaw_lava_or_consume_deferred_sword_and_octopus() {
+fn no_clip_does_not_thaw_lava_or_consume_deferred_sword() {
     let mut run = Run::new();
     let before = run.stats;
     for (floor, at, tile) in [
         (13, [5, 2], Tile::Lava),
         (13, [5, 6], Tile::Blocker(Blocker::SacredSword)),
-        (15, [5, 6], Tile::Blocker(Blocker::GiantOctopus)),
     ] {
         let site = Location {
             floor,

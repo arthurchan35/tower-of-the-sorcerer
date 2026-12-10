@@ -13,6 +13,7 @@ mod knight_captain;
 mod knight_vault;
 mod late_thief;
 mod magic_guard;
+mod octopus;
 pub mod save_slot;
 mod shield_trap;
 pub mod stats;
@@ -319,6 +320,10 @@ fn describe(result: &ActionResult) -> String {
             item: ItemKind::Cross,
             ..
         } => "Found the Cross. Its protection is always active.".into(),
+        ActionResult::PickedUp {
+            item: ItemKind::Pickaxe,
+            ..
+        } => "Found the Pickaxe.".into(),
         ActionResult::PickedUp { at, item } => {
             format!("Picked up {item:?} at ({}, {}).", at.col, at.row)
         }
@@ -365,7 +370,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::DormantEnemy(27) => "The High Wizard bars this passage.",
             Blocker::DormantEnemy(_) => "This enemy guards a sealed room.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",
-            Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",
             Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),
@@ -384,6 +388,9 @@ fn describe(result: &ActionResult) -> String {
                     at.col, at.row
                 );
                 match opened_gate {
+                    Some(GateOpening::One(site)) if *site == octopus::SEAL => {
+                        line.push_str(" The Octopus seal opens, revealing a Pickaxe.");
+                    }
                     Some(GateOpening::One(_)) => line.push_str(" A guard seal opens."),
                     Some(GateOpening::Prison(_)) => line.push_str(" All six iron cell doors open."),
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),

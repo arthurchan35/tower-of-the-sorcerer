@@ -142,6 +142,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
         blue_keys: 1,
         red_keys: 3,
         has_cross: false,
+        has_pickaxe: false,
     };
     let before = run.stats;
     assert!(run.confirm(StoryBeat::Ambush).is_none());
