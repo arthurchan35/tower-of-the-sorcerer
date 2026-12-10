@@ -293,5 +293,6 @@ mod captain_farewell;
 mod west_aisle;
 
 mod eastern_aisle;
+mod south_passage;
 mod west_supplies;
 mod wizard_antechamber;

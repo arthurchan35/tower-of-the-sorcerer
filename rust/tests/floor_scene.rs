@@ -691,3 +691,6 @@ mod wizard_antechamber;
 
 #[path = "floor_scene/eastern_aisle.rs"]
 mod eastern_aisle;
+
+#[path = "floor_scene/south_passage.rs"]
+mod south_passage;

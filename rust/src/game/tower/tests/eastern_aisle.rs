@@ -92,10 +92,8 @@ fn three_keys_and_two_crossings_fund_the_south_stair_approach_and_return() {
         load(stranded).is_err(),
         "south of the live Wizard a 100-HP retreat is fatal"
     );
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(47, 9, 0)));
+    assert!(matches!(r.step(Right), ActionResult::ChangedFloor { to } if to == loc(46, 10, 1)));
     assert!(matches!(
         r.step(Left),
         ActionResult::WizardRefused { hp_needed: 56 }

@@ -271,7 +271,15 @@ pub fn step_player(
         },
         Some(Tile::Blocker(blocker)) => ActionResult::BlockedBy { blocker },
         Some(Tile::Item(kind)) => {
-            apply_item(stats, kind);
+            // A potion can make its own arrival survivable; a gem cannot.
+            // Check the prospective result, then take the pickup exactly once.
+            let mut after = *stats;
+            apply_item(&mut after, kind);
+            match super::wizard::arrival(tower, site, &after, 0, None) {
+                Ok(pulse) => after.health -= pulse,
+                Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+            }
+            *stats = after;
             tower.clear(site);
             player.at = to;
             ActionResult::PickedUp { at: to, item: kind }

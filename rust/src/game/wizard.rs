@@ -1,17 +1,21 @@
-//! The western F41 passage, F45 antechamber and F46 eastern aisle share one arrival spell.
+//! Wizard rooms share one cardinal arrival spell, including when a pickup opens a retreat.
 //! Their boards, activated gates and safe return paths are different.
 use super::{
-    Blocker, Direction, DoorColor, Floor, GRID_SIZE, Location, PlayerStats, Shield, Tile, TilePos,
-    Tower,
+    Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
+    TilePos, Tower,
 };
 use crate::data::ResourceKind;
 use anyhow::{Result, ensure};
 
 pub(super) const ANTECHAMBER: i32 = 45;
 pub(super) const EAST_AISLE: i32 = 46;
+pub(super) const SOUTH_PASSAGE: i32 = 47;
 
 pub(super) fn on_floor(id: i32) -> bool {
-    matches!(id, super::magic_guard::FLOOR | ANTECHAMBER | EAST_AISLE)
+    matches!(
+        id,
+        super::magic_guard::FLOOR | ANTECHAMBER | EAST_AISLE | SOUTH_PASSAGE
+    )
 }
 
 // Original map rows, north first. Every placement, including the unimplemented
@@ -58,12 +62,27 @@ const EAST_AISLE_BOARD: [&[u8; 11]; 11] = [
     b".S.l.b..y.^",
 ];
 
+const SOUTH_PASSAGE_BOARD: [&[u8; 11]; 11] = [
+    b"^.b...y...k",
+    b"..#.E.#W##d",
+    b".######.s.k",
+    b".#.yW.#y###",
+    b".#t#.w#.w..",
+    b".y.#..#k..t",
+    b".#.#ik####y",
+    b".#.bad#....",
+    b"W######s###",
+    b"..#h.a#.#..",
+    b"..y.w.y..@v",
+];
+
 pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> {
     use ResourceKind::{Actor, Enemy, Environment as Env, Item};
     let board = match floor {
         super::magic_guard::FLOOR => &GUARD_BOARD,
         ANTECHAMBER => &ANTECHAMBER_BOARD,
         EAST_AISLE => &EAST_AISLE_BOARD,
+        SOUTH_PASSAGE => &SOUTH_PASSAGE_BOARD,
         _ => return None,
     };
     Some(
@@ -95,6 +114,7 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
             b'f' => (Item, 21),
             b'C' => (Actor, 42),
             b'D' => (Actor, 43),
+            b'E' => (Actor, 44),
             b'l' => (Enemy, 2),
             b'S' => (Enemy, 5),
             b'g' => (Enemy, 10),
@@ -123,6 +143,19 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
                 Blocker::DormantEnemy(id)
             }
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
+            _ => return None,
+        });
+    }
+    if floor == SOUTH_PASSAGE {
+        return Some(match (kind, id) {
+            (Environment, 1) if at != [6, 0].into() => Blocker::SealedGate(DoorColor::Yellow),
+            (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
+            (Enemy, 26) if at == [4, 0].into() => return None,
+            (Enemy, _) => Blocker::DormantEnemy(id),
+            (Actor, 44) => Blocker::ScrollMerchant,
+            (Item, 7) if at == [5, 1].into() => return None,
+            (Item, 5) if at == [3, 1].into() => return None,
+            (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });
     }
@@ -190,7 +223,7 @@ fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
 }
 
 /// HP cost from here back to the entrance, WITHOUT fighting another enemy.
-fn retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
+fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     let cost = |x, y| pulse(floor, TilePos::new(x, y), defeated);
     match (id, at.col, at.row) {
         (super::magic_guard::FLOOR, 0..=1, 4..=6) => {
@@ -205,6 +238,16 @@ fn retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) 
             let corner_blocked = at == [0, 6].into() && occupied(0, 5);
             i32::from(lower_blocked) * cost(2, 5) + i32::from(corner_blocked) * cost(1, 6)
         }
+        // The F47 passage folds back through two adjacent squares of the same
+        // caster. At (4,1) an unclaimed potion is a guaranteed unwarded step
+        // left: its 200 HP pays both return pulses without another fight.
+        (SOUTH_PASSAGE, 3, 0 | 1) => cost(4, 1) + cost(5, 0),
+        (SOUTH_PASSAGE, 4, 1)
+            if floor.get([3, 1].into()) == Some(&Tile::Item(ItemKind::Potion(200))) =>
+        {
+            0
+        }
+        (SOUTH_PASSAGE, 4 | 5, 1) => cost(5, 0),
         // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),
@@ -214,6 +257,17 @@ fn retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) 
         (ANTECHAMBER, 4 | 6, 6) => cost(5, 8) + cost(5, 6).min(cost(at.col, 7)),
         (ANTECHAMBER, 4..=6, 7) | (ANTECHAMBER, 5, 6) | (ANTECHAMBER, 4 | 6, 8) => cost(5, 8),
         _ => 0,
+    }
+}
+
+fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
+    let local = local_retreat_cost(to.floor, tower.floor(to.floor), to.at, defeated);
+    if to.floor == SOUTH_PASSAGE {
+        // The down stair lands south of F46’s Apprentice. Returning to that
+        // square is not an escape unless the next F46 pulse is survivable.
+        local + local_retreat_cost(EAST_AISLE, tower.floor(EAST_AISLE), [10, 1].into(), None)
+    } else {
+        local
     }
 }
 
@@ -231,8 +285,7 @@ pub(super) fn arrival(
     }
     let floor = tower.floor(to.floor);
     let incoming = pulse(floor, to.at, defeated);
-    let hp_needed = incoming + retreat_cost(to.floor, floor, to.at, defeated) + 1
-        - (stats.health - combat_loss);
+    let hp_needed = incoming + retreat_cost(tower, to, defeated) + 1 - (stats.health - combat_loss);
     if hp_needed > 0 {
         Err(hp_needed)
     } else {
@@ -243,5 +296,5 @@ pub(super) fn arrival(
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     !on_floor(hero.floor)
         || stats.shield == Some(Shield::SacredShield)
-        || stats.health > retreat_cost(hero.floor, tower.floor(hero.floor), hero.at, None)
+        || stats.health > retreat_cost(tower, hero, None)
 }
