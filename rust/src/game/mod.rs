@@ -324,6 +324,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),
+        ActionResult::CentralChamberClosed => "The central chamber isn’t open yet.".into(),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)

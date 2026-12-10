@@ -293,6 +293,7 @@ mod captain_farewell;
 mod west_aisle;
 
 mod east_approach;
+mod east_entry;
 mod eastern_aisle;
 mod high_wizard;
 mod northwest;

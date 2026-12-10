@@ -194,10 +194,7 @@ fn northwest_payments_remove_only_the_authored_gates_and_leave_the_stair_on_scre
         assert_eq!(tile_entities(app.world_mut()), tiles);
         assert_eq!(app.world().get::<TilePos>(hero), Some(&[x, 10].into()));
     }
-    step(&mut app, Left); // No F48 board is linked.
-    assert_eq!(app.world().resource::<CurrentFloor>().0, 47);
-    assert_eq!(app.world().get::<TilePos>(hero), Some(&[1, 10].into()));
-    assert_eq!(tile_entities(app.world_mut()), tiles);
+    assert!(tile_entities(app.world_mut()).contains_key(&[0, 10].into()));
     let stats = app.world().get::<PlayerStats>(hero).unwrap();
     assert_eq!(
         (stats.health, stats.yellow_keys, stats.blue_keys, stats.gold),

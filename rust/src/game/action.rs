@@ -84,6 +84,7 @@ pub enum ActionResult {
     VampireRefused {
         hp_needed: Option<i32>,
     },
+    CentralChamberClosed,
     Bumped,
     Lava,
     CaptainProtected,
@@ -156,6 +157,10 @@ pub fn step_player(
     };
     if !to.in_bounds() {
         return ActionResult::Bumped;
+    }
+
+    if super::wizard::central_chamber_edge(*player, to) {
+        return ActionResult::CentralChamberClosed;
     }
 
     // Phasing treats a solid tile as open ground for this step only.
@@ -262,11 +267,16 @@ pub fn step_player(
             {
                 return refusal;
             }
-            // These northern gates commit to the same two local pulses and
-            // the F46 return ward. Check before mutating either board or key.
-            let retreat = [high::GATE, super::wizard::NW_YELLOW, super::wizard::NW_BLUE]
-                .contains(&site)
-                .then(|| super::wizard::arrival(tower, site, stats, 0, None));
+            // Paying a northern gate commits to its whole return route.
+            // Preflight before changing either the board or the key balance.
+            let retreat = [
+                high::GATE,
+                super::wizard::NW_YELLOW,
+                super::wizard::NW_BLUE,
+                super::wizard::POTION_GATE,
+            ]
+            .contains(&site)
+            .then(|| super::wizard::arrival(tower, site, stats, 0, None));
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,
@@ -291,6 +301,15 @@ pub fn step_player(
         Some(Tile::Stairs(_)) if tower.captain.awaiting_outro(site) => ActionResult::AwaitingThief,
         Some(Tile::Stairs(stair)) => match tower.landing(site) {
             Some(to) => {
+                if site.floor == super::wizard::EAST_ENTRY || to.floor == super::wizard::EAST_ENTRY
+                {
+                    // Both F48 stair landings are unwarded, but the ordinary
+                    // path home still passes any surviving F47/F46 casters.
+                    match super::wizard::arrival(tower, to, stats, 0, None) {
+                        Ok(pulse) => stats.health -= pulse,
+                        Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+                    }
+                }
                 super::late_thief::arrive(tower, to);
                 *player = to;
                 ActionResult::ChangedFloor { to }

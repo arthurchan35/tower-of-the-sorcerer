@@ -55,6 +55,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             crate::game::wizard::ANTECHAMBER => [1, 10],
             crate::game::wizard::EAST_AISLE => [10, 9],
             crate::game::wizard::SOUTH_PASSAGE => [9, 0],
+            crate::game::wizard::EAST_ENTRY => [10, 1],
             _ => return None,
         }
         .into(),
@@ -540,7 +541,7 @@ fn walkable(
     while let Some(site) = pending.pop() {
         for dir in [Up, Down, Left, Right] {
             let at = site.at.step(dir);
-            if !at.in_bounds() {
+            if !at.in_bounds() || crate::game::wizard::central_chamber_edge(site, at) {
                 continue;
             }
             let next = Location { at, ..site };

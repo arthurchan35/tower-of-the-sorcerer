@@ -55,7 +55,8 @@ const OCTOPUS: &str = "tower-f01-f47-v2";
 const PICKAXE_CACHE: &str = "tower-f01-f47-v3";
 const EAST_APPROACH: &str = "tower-f01-f47-v4";
 const HIGH_WIZARD: &str = "tower-f01-f47-v5";
-pub(super) const CONTENT: &str = "tower-f01-f47-v6";
+const NORTHWEST: &str = "tower-f01-f47-v6";
+pub(super) const CONTENT: &str = "tower-f01-f48-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -289,7 +290,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
+            CONTENT => crate::game::wizard::EAST_ENTRY,
+            NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
                 crate::game::wizard::SOUTH_PASSAGE
             }
             WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
@@ -335,13 +337,15 @@ impl Checkpoint {
             s.floor == crate::game::wizard::SOUTH_PASSAGE && s.at.col >= 7 && s.at.row >= 2
         };
         ensure!(
-            matches!(self.content.as_str(), CONTENT | HIGH_WIZARD | EAST_APPROACH)
-                || !(east_approach(self.hero) || self.cells.iter().any(|d| east_approach(d.site))),
+            matches!(
+                self.content.as_str(),
+                CONTENT | NORTHWEST | HIGH_WIZARD | EAST_APPROACH
+            ) || !(east_approach(self.hero) || self.cells.iter().any(|d| east_approach(d.site))),
             "F47 east approach was sealed in this revision"
         );
         let north = |s: Location| east_approach(s) && s.at.row >= high::GATE.at.row;
         ensure!(
-            matches!(self.content.as_str(), CONTENT | HIGH_WIZARD)
+            matches!(self.content.as_str(), CONTENT | NORTHWEST | HIGH_WIZARD)
                 || (self.bomb_use.is_none()
                     && !north(self.hero)
                     && !self.cells.iter().any(|d| north(d.site))),
@@ -351,7 +355,7 @@ impl Checkpoint {
             s.floor == crate::game::wizard::SOUTH_PASSAGE && crate::game::wizard::northwest(s.at)
         };
         ensure!(
-            self.content == CONTENT
+            matches!(self.content.as_str(), CONTENT | NORTHWEST)
                 || !(northwest(self.hero) || self.cells.iter().any(|d| northwest(d.site))),
             "F47 northwest passage was sealed in this revision"
         );
@@ -424,11 +428,11 @@ impl Checkpoint {
         let mut staged = Tower::bundled()?;
         let supports_octopus = matches!(
             self.content.as_str(),
-            OCTOPUS | PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | CONTENT
+            OCTOPUS | PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | NORTHWEST | CONTENT
         );
         let supports_pickaxe_cache = matches!(
             self.content.as_str(),
-            PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | CONTENT
+            PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | NORTHWEST | CONTENT
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
