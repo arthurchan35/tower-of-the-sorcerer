@@ -84,7 +84,6 @@ pub enum ActionResult {
     VampireRefused {
         hp_needed: Option<i32>,
     },
-    CentralChamberClosed,
     Bumped,
     Lava,
     CaptainProtected,
@@ -157,10 +156,6 @@ pub fn step_player(
     };
     if !to.in_bounds() {
         return ActionResult::Bumped;
-    }
-
-    if super::wizard::central_chamber_edge(*player, to) {
-        return ActionResult::CentralChamberClosed;
     }
 
     // Phasing treats a solid tile as open ground for this step only.
@@ -322,7 +317,7 @@ pub fn step_player(
             // Check the prospective result, then take the pickup exactly once.
             let mut after = *stats;
             apply_item(&mut after, kind);
-            match super::wizard::arrival(tower, site, &after, 0, None) {
+            match super::wizard::arrival(tower, site, &after, 0, Some(to)) {
                 Ok(pulse) => after.health -= pulse,
                 Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
             }

@@ -5,8 +5,8 @@ use tower_of_the_sorcerer::game::{PlayerStats, StatusMessage};
 use tower_of_the_sorcerer::render::sprite_catalog::SpriteCatalog;
 
 #[test]
-fn entry_cast_center_refusal_and_separate_potions_are_visible_once_with_ordinary_keys() {
-    use KeyCode::{ArrowDown, ArrowLeft, KeyW};
+fn entry_cast_animated_guards_and_separate_potions_are_visible_with_ordinary_keys() {
+    use KeyCode::{ArrowDown, ArrowLeft, ArrowRight, KeyW};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(48));
@@ -26,6 +26,10 @@ fn entry_cast_center_refusal_and_separate_potions_are_visible_once_with_ordinary
     assert!(!drawn.contains_key(&[9, 7].into()) && !drawn.contains_key(&[10, 7].into()));
     for (at, key) in [
         ([9, 4], "apprentice_mage"),
+        ([6, 6], "high_mage"),
+        ([6, 8], "high_mage"),
+        ([8, 6], "high_mage"),
+        ([8, 8], "high_mage"),
         ([7, 3], "door_magic"),
         ([4, 9], "door_blue"),
         ([10, 9], "door_blue"),
@@ -69,14 +73,10 @@ fn entry_cast_center_refusal_and_separate_potions_are_visible_once_with_ordinary
         press(&mut app, KeyW);
     }
     press(&mut app, ArrowLeft);
-    assert!(
-        app.world()
-            .resource::<StatusMessage>()
-            .0
-            .contains("central chamber")
-    );
-    assert_eq!(app.world().get::<TilePos>(hero), Some(&[10, 7].into()));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[9, 7].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 454);
     assert_eq!(tile_entities(app.world_mut()), drawn);
+    press(&mut app, ArrowRight);
     press(&mut app, KeyW);
     press(&mut app, KeyW);
     assert!(drawn.remove(&[10, 9].into()).is_some());
@@ -94,5 +94,32 @@ fn entry_cast_center_refusal_and_separate_potions_are_visible_once_with_ordinary
     press(&mut app, ArrowLeft);
     press(&mut app, ArrowDown);
     assert_eq!(app.world().get::<TilePos>(hero), Some(&[4, 10].into()));
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    for _ in 0..6 {
+        press(&mut app, ArrowRight);
+    }
+    for _ in 0..3 {
+        press(&mut app, ArrowDown);
+    }
+    for _ in 0..4 {
+        press(&mut app, ArrowLeft);
+    }
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[6, 7].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 527);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("-527 HP")
+    );
+    press(&mut app, ArrowLeft);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("275 more HP")
+    );
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[6, 7].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 527);
     assert_eq!(tile_entities(app.world_mut()), drawn);
 }

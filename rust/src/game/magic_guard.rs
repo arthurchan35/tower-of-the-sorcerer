@@ -1,5 +1,4 @@
-//! The guard pair owns no separate phase: its occupied cells are the source
-//! of truth, including after a checkpoint restore.
+//! A guard ward is derived from its two occupied tiles, never a timer or saved phase.
 use super::{Floor, Location, PlayerStats, Shield, Tile, TilePos, Tower};
 use anyhow::{Result, ensure};
 
@@ -11,18 +10,37 @@ pub(super) const ENTRY: Location = Location {
 const MIDPOINT: TilePos = TilePos { col: 5, row: 7 };
 const ID: u32 = 31;
 
-fn has_guard(floor: &Floor, col: i32) -> bool {
-    matches!(floor.get(TilePos::new(col, MIDPOINT.row)), Some(Tile::Enemy(e)) if e.id == ID)
+fn has_guard(floor: &Floor, at: TilePos) -> bool {
+    matches!(floor.get(at), Some(Tile::Enemy(e)) if e.id == ID)
 }
 
+/// On F48 the donor's first matching brother in spawn order matters: the
+/// walkable ward belongs to (6,6) and (6,8), not the parallel pair at x=8.
+/// Pin that authored relationship rather than persisting pooled object flags.
+pub(super) fn central_pair(floor: &Floor, removed: Option<TilePos>) -> bool {
+    [TilePos::new(6, 6), TilePos::new(6, 8)]
+        .into_iter()
+        .all(|at| removed != Some(at) && has_guard(floor, at))
+}
+
+pub(super) const CENTRAL_MIDPOINT: TilePos = TilePos { col: 6, row: 7 };
+
 /// Called at the turn boundary only after a successful arrival, never on a
-/// render tick or load. This particular tile has no other authored effect.
+/// render tick or load. Neither midpoint shares a pickup, fight or flat spell.
 pub(super) fn on_arrival(tower: &Tower, at: Location, stats: &mut PlayerStats) -> Option<i32> {
-    if at.floor != FLOOR || at.at != MIDPOINT || stats.shield == Some(Shield::SacredShield) {
+    if stats.shield == Some(Shield::SacredShield) {
         return None;
     }
-    let floor = tower.floor(FLOOR);
-    if !has_guard(floor, 4) || !has_guard(floor, 6) {
+    let live = match at.floor {
+        FLOOR if at.at == MIDPOINT => [4, 6]
+            .into_iter()
+            .all(|x| has_guard(tower.floor(FLOOR), TilePos::new(x, MIDPOINT.row))),
+        super::wizard::EAST_ENTRY if at.at == CENTRAL_MIDPOINT => {
+            central_pair(tower.floor(at.floor), None)
+        }
+        _ => false,
+    };
+    if !live {
         return None;
     }
     let before = stats.health;
@@ -45,7 +63,7 @@ pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
     }
     for col in [4, 6] {
         ensure!(
-            has_guard(floor, col),
+            has_guard(floor, TilePos::new(col, MIDPOINT.row)),
             "missing F41 Magic Guard at column {col}"
         );
         // The side wings have no entrance behind either guard.

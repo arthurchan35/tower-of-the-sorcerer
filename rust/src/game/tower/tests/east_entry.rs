@@ -9,7 +9,7 @@ use crate::game::{CombatOutcome, Shield, wizard};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn stair(spare_blue: bool) -> Run {
+pub(super) fn stair(spare_blue: bool) -> Run {
     static SPARE: OnceLock<Value> = OnceLock::new();
     static EMPTY: OnceLock<Value> = OnceLock::new();
     let slot = if spare_blue { &SPARE } else { &EMPTY }.get_or_init(|| {
@@ -56,9 +56,8 @@ fn paid_cache_and_partial_loot_survive_the_real_stair_trip_without_free_keys() {
     restore(&mut r); // No cast on resuming on the ward itself.
     r.follow("U3");
     assert_eq!(r.hero, loc(48, 10, 7));
-    let center = save(&r);
-    assert!(matches!(r.step(Left), ActionResult::CentralChamberClosed));
-    assert_eq!(save(&r), center);
+    r.follow("L R"); // The central approach is open, but not a second spell.
+    assert_eq!((r.hero, r.stats.health), (loc(48, 10, 7), 454));
     r.follow("U");
     assert!(matches!(
         r.step(Up),
@@ -212,13 +211,13 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
         Some(&Tile::Door(DoorColor::Blue))
     );
     r.stats.health = 401;
-    r.follow("U2 L"); // At the first potion with a fully paid door.
+    r.follow("U2 L3"); // Only the third potion is still available.
     r.stats.health = 200;
     assert!(matches!(
         r.step(Left),
         ActionResult::WizardRefused { hp_needed: 1 }
     ));
-    assert_eq!((r.hero, r.stats.health), (loc(48, 9, 10), 200));
+    assert_eq!((r.hero, r.stats.health), (loc(48, 7, 10), 200));
     r.stats.health = 201;
     assert!(matches!(
         r.step(Left),
@@ -274,12 +273,12 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
 }
 
 #[test]
-fn checkpoints_prove_the_floor_cap_funded_gate_gallery_and_open_edge() {
+fn checkpoints_prove_the_floor_cap_funded_gate_gallery_and_live_guard_cells() {
     let mut r = stair(true);
     let start = save(&r);
     r.follow("L U7");
     let lower = save(&r);
-    for (x, y) in [(9, 7), (7, 7), (4, 7), (9, 4), (6, 4), (4, 10), (9, 10)] {
+    for (x, y) in [(6, 6), (8, 8), (4, 7), (9, 4), (6, 4), (4, 10), (9, 10)] {
         let mut bad = lower.clone();
         bad["hero"] = json!(loc(48, x, y));
         assert!(load(bad).is_err(), "unearned or unreleased hero ({x},{y})");
@@ -288,7 +287,7 @@ fn checkpoints_prove_the_floor_cap_funded_gate_gallery_and_open_edge() {
         (6, 10),
         (7, 10),
         (8, 10),
-        (6, 6),
+        (5, 6),
         (7, 3),
         (7, 1),
         (4, 9),
@@ -340,7 +339,7 @@ fn checkpoints_prove_the_floor_cap_funded_gate_gallery_and_open_edge() {
 }
 
 #[test]
-fn every_original_placement_and_only_the_eastern_footprint_is_released() {
+fn every_original_placement_and_only_the_eastern_and_central_footprint_is_released() {
     let map = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
     let rows: Vec<_> = map.into_iter().filter(|r| r.level == 48).collect();
     assert_eq!(rows.len(), 73);
@@ -360,10 +359,7 @@ fn every_original_placement_and_only_the_eastern_footprint_is_released() {
     let (floor, entry) = build(&rows).unwrap();
     assert_eq!((floor.iter().count(), entry), (72, [10, 1].into()));
     for (x, y) in [(6, 6), (8, 6), (6, 8), (8, 8)] {
-        assert_eq!(
-            floor.get([x, y].into()),
-            Some(&Tile::Blocker(Blocker::DormantEnemy(31)))
-        );
+        assert!(matches!(floor.get([x, y].into()), Some(Tile::Enemy(e)) if e.id == 31));
     }
     assert!(floor.get([9, 7].into()).is_none() && floor.get([10, 7].into()).is_none());
     assert_eq!(
@@ -379,7 +375,6 @@ fn every_original_placement_and_only_the_eastern_footprint_is_released() {
         for d in [Up, Down, Left, Right] {
             let next = at.step(d);
             if next.in_bounds()
-                && !wizard::central_chamber_edge(Location { floor: 48, at }, next)
                 && matches!(
                     floor.get(next),
                     None | Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(_))
@@ -393,9 +388,10 @@ fn every_original_placement_and_only_the_eastern_footprint_is_released() {
         .map(|y| [10, y].into())
         .chain((4..10).map(|x| [x, 10].into()))
         .chain((6..10).map(|x| [x, 4].into()))
+        .chain((4..10).map(|x| [x, 7].into()))
+        .chain([[3, 6], [4, 6], [4, 8], [6, 6], [6, 8], [8, 6], [8, 8]].map(Into::into))
         .collect();
     assert_eq!(seen, expected);
-    assert!(wizard::central_chamber_edge(loc(48, 9, 7), [10, 7].into()));
     let mut bad = rows.clone();
     bad.remove(0);
     assert!(build(&bad).is_err());
@@ -416,7 +412,7 @@ fn every_original_placement_and_only_the_eastern_footprint_is_released() {
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn developer_controls_cannot_phase_into_the_center_or_waive_a_key_or_ward() {
+fn developer_controls_cannot_phase_through_masonry_or_waive_a_key_or_ward() {
     let rules = TurnRules {
         invulnerable: true,
         no_clip: true,
@@ -430,13 +426,12 @@ fn developer_controls_cannot_phase_into_the_center_or_waive_a_key_or_ward() {
     assert!(matches!(r.step_with(Up, rules), ActionResult::Moved { .. }));
     assert!(matches!(r.step_with(Left, rules), ActionResult::Bumped));
     r.follow("U2");
-    let before = save(&r);
     assert!(matches!(
         r.step_with(Left, rules),
-        ActionResult::CentralChamberClosed
+        ActionResult::Moved { .. }
     ));
-    assert_eq!(save(&r), before);
-    r.follow("U");
+    assert!(matches!(r.step_with(Up, rules), ActionResult::Bumped));
+    r.follow("R U");
     let before = save(&r);
     assert!(matches!(
         r.step_with(Up, rules),

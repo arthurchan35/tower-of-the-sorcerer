@@ -18,14 +18,13 @@ pub(super) const POTION_GATE: Location = Location {
     at: TilePos { col: 10, row: 9 },
 };
 
-/// The central Magic Guard encounter is not active yet. The source map has
-/// open ground on both sides, not a door or a wall. Walking and checkpoint
-/// reachability must respect the same boundary in either direction.
-pub(super) fn central_chamber_edge(from: Location, to: TilePos) -> bool {
-    from.floor == EAST_ENTRY
-        && from.at.row == 7
-        && to.row == 7
-        && matches!((from.at.col, to.col), (10, 9) | (9, 10))
+/// Only these cells were unavailable before the central guard crossing.
+pub(super) fn central_footprint(at: TilePos) -> bool {
+    matches!((at.col, at.row), (4..=9, 7) | (4 | 6 | 8, 6 | 8) | (3, 6))
+}
+
+fn north_of_east_spell(at: TilePos) -> bool {
+    matches!((at.col, at.row), (10, 5..=10) | (4..=9, 10)) || central_footprint(at)
 }
 
 pub(super) const NW_YELLOW: Location = Location {
@@ -203,6 +202,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Environment, 4) => Blocker::MagicDoor,
             (Actor, 45) => Blocker::OldMan,
             (Enemy, 26) if at == [9, 4].into() => return None,
+            (Enemy, 31) if matches!((at.col, at.row), (6 | 8, 6 | 8)) => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Item, 5) if at.row == 10 && (6..=8).contains(&at.col) => return None,
             (Item, _) => Blocker::DormantItem(id),
@@ -310,7 +310,7 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         }
         // Walking home from north of the F48 Apprentice recrosses (10,4).
         // Starting on that square or in its cleared gallery incurs no extra hit.
-        (EAST_ENTRY, 10, 5..=10) | (EAST_ENTRY, 4..=9, 10) => cost(10, 4),
+        (EAST_ENTRY, _, _) if north_of_east_spell(at) => cost(10, 4),
         // The F47 passage folds back through two adjacent squares of the same
         // caster. At (4,1) an unclaimed potion is a guaranteed unwarded step
         // left: its 200 HP pays both return pulses without another fight.
@@ -357,23 +357,62 @@ fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
     local + retreat_cost(tower, return_pad, None)
 }
 
+/// HP needed *after* arriving. On the north side a paid F48 blue door gives
+/// an unwarded path through every remaining cache potion before the trip
+/// home. Keep at least one HP at each half; never credit a hypothetical key,
+/// a fight, or a potion already included in the prospective player stats.
+fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
+    let min = retreat_cost(tower, to, removed) + 1;
+    if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
+        return min;
+    }
+    let floor = tower.floor(EAST_ENTRY);
+    let available = if floor.get(POTION_GATE.at).is_none() {
+        (6..=8)
+            .map(|x| TilePos::new(x, 10))
+            .filter(|&at| {
+                Some(at) != removed && floor.get(at) == Some(&Tile::Item(ItemKind::Potion(200)))
+            })
+            .count() as i32
+            * 200
+    } else {
+        0
+    };
+    let east_min = (min - available).max(1);
+    // On the midpoint itself departure to the east is free. The five
+    // western cells require entering it again on the way back.
+    if matches!((to.at.col, to.at.row), (5, 7) | (4, 6..=8) | (3, 6))
+        && super::magic_guard::central_pair(floor, removed)
+    {
+        2 * east_min
+    } else {
+        east_min
+    }
+}
+
 /// The ordinary turn must leave the hero alive with a walkable retreat.
-/// All active doors and stair landings on these boards are clear of spells.
+/// 'removed' is a destination enemy or pickup cleared by that successful turn.
 pub(super) fn arrival(
     tower: &Tower,
     to: Location,
     stats: &PlayerStats,
     combat_loss: i32,
-    defeated: Option<TilePos>,
+    removed: Option<TilePos>,
 ) -> Result<i32, i32> {
     if !on_floor(to.floor) || stats.shield == Some(Shield::SacredShield) {
         return Ok(0);
     }
     let floor = tower.floor(to.floor);
-    let incoming = pulse(floor, to.at, defeated);
-    let hp_needed = incoming + retreat_cost(tower, to, defeated) + 1 - (stats.health - combat_loss);
-    if hp_needed > 0 {
-        Err(hp_needed)
+    let incoming = pulse(floor, to.at, removed);
+    let halves = to.floor == EAST_ENTRY
+        && to.at == super::magic_guard::CENTRAL_MIDPOINT
+        && super::magic_guard::central_pair(floor, removed);
+    let needed_after_flat = minimum_after(tower, to, removed) * if halves { 2 } else { 1 };
+    let shortage = needed_after_flat
+        .saturating_add(incoming)
+        .saturating_sub(stats.health - combat_loss);
+    if shortage > 0 {
+        Err(shortage)
     } else {
         Ok(incoming)
     }
@@ -382,5 +421,14 @@ pub(super) fn arrival(
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     !on_floor(hero.floor)
         || stats.shield == Some(Shield::SacredShield)
-        || stats.health > retreat_cost(tower, hero, None)
+        || stats.health >= minimum_after(tower, hero, None)
+}
+
+/// A save tagged as the first F48 release predates potion-backed retreats.
+pub(super) fn can_retreat_before_center(
+    tower: &Tower,
+    hero: Location,
+    stats: &PlayerStats,
+) -> bool {
+    hero.floor != EAST_ENTRY || stats.health > retreat_cost(tower, hero, None)
 }
