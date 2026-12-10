@@ -45,6 +45,7 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
             34 => [1, 10],
             35 => [5, 1],
             36 => [10, 9],
+            37 => [10, 1],
             _ => return None,
         }
         .into(),
@@ -94,6 +95,14 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
+        (37, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
+        (37, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
+        (37, 0, 0) => (Actor, 35, Tile::Story(StoryBeat::EarthquakeHint)),
+        (37, 2, 10) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        (37, 0, 8) => (Environment, 2, Tile::Door(DoorColor::Blue)),
+        (37, 0, 5) => (ResourceKind::Item, 5, Tile::Item(ItemKind::Potion(200))),
+        (37, 10, 10) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
+        (37, 4, 6) => (ResourceKind::Item, 16, Tile::Blocker(Blocker::Bomb)),
         (36, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (36, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (36, 0, 10) => (Actor, 34, Tile::Story(StoryBeat::MovementHint)),
@@ -116,6 +125,25 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (33, 7, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (33, 9, 6) => (Environment, 24, Tile::KnightVaultTrigger),
         (33, 8, 1) => (Environment, 23, Tile::Blocker(Blocker::VaultSidePassage)),
+        _ => return None,
+    })
+}
+
+/// The four rooms have a chamfered footprint; the four corner pockets belong
+/// to the outer route. Preserve the ordinary walls, including their future
+/// interaction with the Earthquake item, rather than inventing a scripted gate.
+pub(super) fn in_quake_treasury(at: TilePos) -> bool {
+    ((2..=8).contains(&at.col) && (1..=9).contains(&at.row))
+        || ((1..=9).contains(&at.col) && (2..=8).contains(&at.row))
+}
+
+pub(super) fn quake_guard(at: TilePos) -> Option<u32> {
+    Some(match (at.col, at.row) {
+        (8, 0) => 18,
+        (0, 2) | (8, 10) => 19,
+        (2, 0) => 20,
+        (10, 5) => 22,
+        (10, 2 | 8) => 24,
         _ => return None,
     })
 }
@@ -160,10 +188,29 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             }
         }
     }
-    if matches!(id, 19..=36) {
+    if matches!(id, 19..=37) {
         for x in 0..GRID_SIZE {
             for y in 0..GRID_SIZE {
                 let at = TilePos::new(x, y);
+                if id == 37 {
+                    if let Some(id) = quake_guard(at) {
+                        ensure!(
+                            matches!(floor.get(at), Some(Tile::Enemy(e)) if e.id == id),
+                            "missing F37 route guard at {at:?}"
+                        );
+                    }
+                    // Any edge exposed to the perimeter must still be masonry.
+                    if in_quake_treasury(at)
+                        && [Up, Down, Left, Right]
+                            .iter()
+                            .any(|&d| !in_quake_treasury(at.step(d)))
+                    {
+                        ensure!(
+                            floor.get(at) == Some(&Tile::Wall),
+                            "open treasury rim at {at:?}"
+                        );
+                    }
+                }
                 if id == 20
                     && at != vampire::TRIGGER.at
                     && (at == vampire::BOSS.at || vampire::reward(at).is_some())

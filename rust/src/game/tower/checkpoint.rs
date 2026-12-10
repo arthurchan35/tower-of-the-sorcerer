@@ -36,7 +36,8 @@ const KNIGHT_VAULT: &str = "tower-f01-f33-v1";
 const GUARD_CACHE: &str = "tower-f01-f34-v1";
 const LATE_RESCUE: &str = "tower-f01-f35-v1";
 const MOVEMENT_ROUTES: &str = "tower-f01-f36-v1";
-pub(super) const CONTENT: &str = "tower-f01-f36-v2";
+const KEY_BUNDLE: &str = "tower-f01-f36-v2";
+pub(super) const CONTENT: &str = "tower-f01-f37-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -213,7 +214,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | MOVEMENT_ROUTES => 36,
+            CONTENT => 37,
+            KEY_BUNDLE | MOVEMENT_ROUTES => 36,
             LATE_RESCUE => 35,
             GUARD_CACHE => 34,
             KNIGHT_VAULT => 33,
@@ -345,9 +347,10 @@ impl Checkpoint {
         // five prizes first; a missing corner delta after release means that
         // key has been picked up, whereas the central wall always needs a delta.
         let cache_open = guard_cache::stage(&mut staged, &empty)?;
-        // Only this revision can spend the F31 bundle. Check its inventory even
+        // Revisions from F36 v2 onward can spend the F31 bundle. Check inventory even
         // on an early visit, before a trip to F34 or the blue prison entrance.
-        let bundle_era = self.content == CONTENT && highest_floor >= 31;
+        let supports_bundle = matches!(self.content.as_str(), KEY_BUNDLE | CONTENT);
+        let bundle_era = supports_bundle && highest_floor >= 31;
         let initial_yellow =
             (highest_floor >= 34 || bundle_era).then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
@@ -397,10 +400,7 @@ impl Checkpoint {
                 continue;
             }
             if site == BUNDLE_MERCHANT {
-                ensure!(
-                    self.content == CONTENT,
-                    "key bundle was not sold in this revision"
-                );
+                ensure!(supports_bundle, "key bundle was not sold in this revision");
                 match changes.get(&site) {
                     Some(Cell::KeyBundleTip) => {
                         staged.set(site, Tile::Story(StoryBeat::KeyBundleTip))
@@ -459,7 +459,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=36)
+                        || matches!(site.floor, 31..=37)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
@@ -509,7 +509,8 @@ impl Checkpoint {
                     | StoryBeat::ArchmageHint
                     | StoryBeat::ReadinessHint
                     | StoryBeat::SwordsmanHint
-                    | StoryBeat::MovementHint,
+                    | StoryBeat::MovementHint
+                    | StoryBeat::EarthquakeHint,
                 )) => phase == vampire::Phase::Complete,
                 Some(Tile::Story(StoryBeat::StoneManHint)) => {
                     site == STONE_MAN_GUIDE

@@ -82,10 +82,7 @@ fn two_paid_doors_reach_the_southern_hall_and_earned_supplies_stay_collected() {
     restore(&mut r);
     r.follow("R9");
     ledger(&r, [9, 0], 1884, 2302, 2);
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert_eq!(r.tower.landing(loc(36, 10, 0)), Some(loc(37, 10, 1)));
     ledger(&r, [9, 0], 1884, 2302, 2);
     r.follow("L4 U10 R5");
     assert_eq!(r.hero, loc(35, 9, 10)); // source landing (10,9) is solid
@@ -112,10 +109,8 @@ fn eastern_fights_need_no_keys_and_the_old_man_leaves_only_when_confirmed() {
     ledger(&r, [10, 6], 2173, 2127, 3); // ordinary Ghost and Two-Handed Swordsman
     r.follow("D5");
     ledger(&r, [10, 1], 1639, 2192, 3);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(37, 10, 1)));
+    assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(36, 10, 1)));
     ledger(&r, [10, 1], 1639, 2192, 3);
     for at in [[5, 9], [5, 1], [1, 5], [9, 5]] {
         assert_eq!(

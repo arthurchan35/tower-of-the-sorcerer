@@ -282,6 +282,7 @@ fn describe(result: &ActionResult) -> String {
             Blocker::Archmage => "The Archmage waits inside his sealed chamber.",
             Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",
+            Blocker::Bomb => "The Bomb cannot be used yet.",
             Blocker::SacredSword => "The Sacred Sword is out of reach.",
             Blocker::GiantOctopus => "The Giant Octopus bars the way. Find another route.",
             Blocker::Notepad => "The notepad cannot be used yet.",

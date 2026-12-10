@@ -10,9 +10,9 @@ pub(super) struct LayeredCell {
 }
 
 impl LayeredCell {
-    pub(super) fn for_floor(floor: i32) -> Option<Self> {
+    pub(super) fn for_floor(floor: i32) -> Vec<Self> {
         use ResourceKind::{Actor, Enemy, Environment, Item};
-        let (at, pair, tile) = match floor {
+        let single = match floor {
             12 => (
                 [10, 10],
                 [(Environment, 12), (Actor, 10)],
@@ -46,14 +46,25 @@ impl LayeredCell {
                 [(Enemy, 23), (Item, 15)],
                 Tile::Blocker(Blocker::Dragon),
             ),
-            _ => return None,
+            // As on F22, both copies must exist. Neither a third wall nor a
+            // different placement on either cell is an authored overlap.
+            37 => {
+                return [[5, 3], [9, 3]]
+                    .map(|at| Self::new((at, [(Environment, 6); 2], Tile::Wall)))
+                    .into();
+            }
+            _ => return Vec::new(),
         };
-        Some(Self {
+        vec![Self::new(single)]
+    }
+
+    fn new((at, pair, tile): ([i32; 2], [(ResourceKind, u32); 2], Tile)) -> Self {
+        Self {
             at: at.into(),
             pair,
             tile,
             seen: [false; 2],
-        })
+        }
     }
 
     pub(super) fn take(&mut self, at: TilePos, row: &MapResourceInfo) -> Result<bool> {

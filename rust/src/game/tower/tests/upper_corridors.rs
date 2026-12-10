@@ -272,6 +272,18 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
         (35, [5, 5]),
         (35, [5, 0]),
         (35, [10, 10]),
+        (37, [0, 10]),
+        (37, [10, 0]),
+        (37, [0, 0]),
+        (37, [0, 5]),
+        (37, [10, 10]),
+        (37, [0, 8]),
+        (37, [2, 10]),
+        (37, [4, 6]),
+        (37, [5, 3]), // two identical source walls, not one or three
+        (37, [9, 3]),
+        (37, [1, 5]), // missing or displaced perimeter wall
+        (37, [10, 8]),
         (36, [10, 10]),
         (36, [10, 0]),
         (36, [0, 10]),
@@ -306,7 +318,7 @@ fn import_only_normalizes_the_exact_f22_pair_and_exact_source_letters_and_marker
     let i = rows.iter().position(|r| at(r) == [1, 9].into()).unwrap();
     rows[i].point.x += 1.0;
     assert!(read(23, &rows).is_err());
-    for floor in 22..=36 {
+    for floor in 22..=37 {
         let mut rows: Vec<_> = map.iter().copied().filter(|r| r.level == floor).collect();
         let i = rows
             .iter()

@@ -215,10 +215,11 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         }
         Tile::Blocker(Blocker::SacredSword) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
+        Tile::Blocker(Blocker::Bomb) => "bomb",
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
         Tile::Blocker(Blocker::Dragon) => "magic_dragon",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
-        Tile::Story(StoryBeat::MovementHint) => "movement_guide",
+        Tile::Story(StoryBeat::MovementHint | StoryBeat::EarthquakeHint) => "movement_guide",
         Tile::Story(StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Blocker(_) | Tile::Story(_) => return None,
@@ -321,9 +322,11 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
             | StoryBeat::SwordsmanHint
-            | StoryBeat::MovementHint,
+            | StoryBeat::MovementHint
+            | StoryBeat::EarthquakeHint,
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
+        Tile::Blocker(Blocker::Bomb) => Color::srgb(0.36, 0.47, 0.56),
         Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(
             StoryBeat::BlueKeyOffer
