@@ -255,12 +255,11 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         });
     }
     if floor == RED_ENTRY {
-        // The two pinned Highs are ordinary fights. Their deaths do not run
-        // the scripted center encounter or open its gates in this release.
+        // Only the lower Env4 is registered in guard_gates.json. The upper
+        // seal and the scripted center stay inert even after both Knights fall.
         return Some(match (kind, id) {
             (Environment, 4) => Blocker::MagicDoor,
             (Environment, 35) => Blocker::SorcererTrigger,
-            (Enemy, 30) => Blocker::Figure(super::Figure::BlackKnight),
             _ => return None,
         });
     }

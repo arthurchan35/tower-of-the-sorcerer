@@ -17,6 +17,11 @@ pub(super) const VETERAN_SEAL: Location = Location {
     at: TilePos { col: 1, row: 2 },
 };
 
+pub(super) const F49_LOWER: Location = Location {
+    floor: super::wizard::RED_ENTRY,
+    at: TilePos { col: 5, row: 2 },
+};
+
 #[derive(Deserialize)]
 pub(super) struct GuardGates {
     red_key: GuardGate,
@@ -28,6 +33,7 @@ pub(super) struct GuardGates {
     pub(super) slime_gate: GuardGate,
     veteran_gate: GuardGate,
     knight_shield: GuardGate,
+    pub(super) f49_lower: GuardGate,
 }
 
 impl GuardGates {
@@ -39,6 +45,7 @@ impl GuardGates {
             &mut self.slime_gate,
             &mut self.veteran_gate,
             &mut self.knight_shield,
+            &mut self.f49_lower,
         ]
         .into_iter()
         .chain(&mut self.silver_sword)
@@ -55,6 +62,7 @@ impl GuardGates {
             &self.slime_gate,
             &self.veteran_gate,
             &self.knight_shield,
+            &self.f49_lower,
         ]
         .into_iter()
         .chain(&self.silver_sword)
@@ -74,18 +82,22 @@ impl GuardGates {
                 ensure!(guards.insert(site), "guard is credited twice at {site:?}");
             }
         }
-        for (gate, seal) in [
-            (&self.veteran_gate, VETERAN_SEAL),
-            (&self.knight_shield, super::shield_trap::SOUTH),
+        // The ordinary two-guard seals watch the two lower diagonals.
+        // A descriptor that happens to name another valid enemy is still wrong.
+        for (gate, seal, enemy_id) in [
+            (&self.veteran_gate, VETERAN_SEAL, 21),
+            (&self.knight_shield, super::shield_trap::SOUTH, 21),
+            (&self.f49_lower, F49_LOWER, 27),
         ] {
             ensure!(
                 gate.door == seal
                     && gate.guards.len() == 2
-                    && gate
-                        .guards
-                        .iter()
-                        .all(|g| g.enemy_id == 21 && g.at.row == 1 && matches!(g.at.col, 0 | 2)),
-                "wrong veteran gate or guards at {seal:?}"
+                    && gate.guards.iter().all(|g| {
+                        g.enemy_id == enemy_id
+                            && g.at.row == seal.at.row - 1
+                            && g.at.col.abs_diff(seal.at.col) == 1
+                    }),
+                "wrong gate or diagonal guards at {seal:?}"
             );
         }
         // The slime formation occupies this entire row's six enemy cells. Unlike the

@@ -317,7 +317,7 @@ fn both_blue_sprites_clear_on_separate_inputs_and_the_central_ward_still_hits() 
 }
 
 #[test]
-fn the_f49_bottom_strip_redraws_only_the_paid_gate_and_each_defeated_high() {
+fn the_f49_guard_seal_redraws_only_with_the_second_high_and_not_with_a_knight() {
     use KeyCode::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
@@ -357,7 +357,7 @@ fn the_f49_bottom_strip_redraws_only_the_paid_gate_and_each_defeated_high() {
             (&expected.image, &expected.texture_atlas)
         );
     }
-    for xy in [[4, 1], [6, 1]] {
+    for xy in [[4, 1], [6, 1], [4, 3], [6, 3]] {
         assert!(
             app.world()
                 .get::<SpriteAnimation>(drawn[&xy.into()])
@@ -374,17 +374,38 @@ fn the_f49_bottom_strip_redraws_only_the_paid_gate_and_each_defeated_high() {
     press(&mut app, U);
     assert!(drawn.remove(&[4, 1].into()).is_some());
     assert_eq!(tile_entities(app.world_mut()), drawn);
-    for k in [R, R, L, U] {
-        press(&mut app, k);
+    press(&mut app, R);
+    press(&mut app, R);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("A guard seal opens.")
+    );
+    for xy in [[6, 1], [5, 2]] {
+        drawn.remove(&xy.into()).unwrap();
     }
-    assert!(drawn.remove(&[6, 1].into()).is_some());
     assert_eq!(tile_entities(app.world_mut()), drawn);
     let s = app.world().get::<PlayerStats>(hero).unwrap();
     assert_eq!((s.health, s.gold, s.red_keys), (1600, 180, 0));
+    for k in [L, U, U, U] {
+        press(&mut app, k);
+    }
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 3].into()));
     assert_eq!(
         app.world().resource::<StatusMessage>().0,
         "The magic door is sealed."
     );
-    press(&mut app, D);
-    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 0].into()));
+    press(&mut app, R);
+    drawn.remove(&[6, 3].into()).unwrap();
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    for k in [L, L] {
+        press(&mut app, k);
+    }
+    drawn.remove(&[4, 3].into()).unwrap();
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    for k in [R, U, D] {
+        press(&mut app, k);
+    }
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 2].into()));
 }
