@@ -240,7 +240,7 @@ impl Tower {
     /// F7 must not enter a story-gated room sideways through its enclosing masonry.
     /// Ordinary walls elsewhere retain their normal developer behavior.
     pub(super) fn blocks_story_phasing(&self, from: Location, site: Location) -> bool {
-        super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -284,19 +284,19 @@ fn read_floor(
     let mut start = None;
     let mut occupied = HashSet::new();
     let mut layered = layers::LayeredCell::for_floor(id);
-    for m in placements.iter().filter(|m| m.level == id) {
+    'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
-        if id == 2 || (22..=36).contains(&id) {
+        if id == 2 || (22..=37).contains(&id) {
             ensure!(
                 m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
                 "off-grid placement on floor {id}"
             );
         }
         let at = TilePos::from_origin_centered(m.point.x, m.point.y);
-        if let Some(cell) = &mut layered
-            && cell.take(at, m)?
-        {
-            continue;
+        for cell in &mut layered {
+            if cell.take(at, m)? {
+                continue 'placements;
+            }
         }
         ensure!(
             at.in_bounds() && occupied.insert(at),
@@ -382,6 +382,18 @@ fn read_floor(
                     (Actor, 1) | (Environment, 6) | (Enemy, 13 | 18..=20 | 22 | 24)
                 ),
                 "unexpected route-floor placement at {at:?}"
+            );
+        }
+        if id == 37 {
+            use ResourceKind::{Actor, Environment, Item};
+            // Perimeter landmarks and the deferred artifact are matched above.
+            ensure!(
+                matches!((m.kind, m.id), (Actor, 1) | (Environment, 6))
+                    || (m.kind == ResourceKind::Enemy && foothold::quake_guard(at) == Some(m.id))
+                    || (m.kind == Item
+                        && matches!(m.id, 1..=3 | 5..=8)
+                        && foothold::in_quake_treasury(at)),
+                "unexpected treasury-floor placement at {at:?}"
             );
         }
         let tile = match (m.kind, m.id) {
@@ -482,7 +494,7 @@ fn read_floor(
         };
         floor.set(at, tile);
     }
-    if let Some(cell) = layered {
+    for cell in layered {
         cell.finish(&mut floor)?;
     }
     if id == super::fire_jar::SITE.floor {

@@ -1,4 +1,4 @@
-Except for F31-KeyMerchant.png, F35-Encounters.png and F36-Corridors.png, the PNG files in this directory are pixel-art sprites originally distributed
+Except for F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png and F37-Bomb.png, the PNG files in this directory are pixel-art sprites originally distributed
 under the Apache License 2.0 by the open-source 魔塔 (Magic Tower) remake at
 https://gitee.com/duan-zhao-yu/MoTa.
 
@@ -18,3 +18,5 @@ the travelling old man and an Orc Warrior. No external artwork was used.
 
 F31-KeyMerchant.png: original pixel artwork drawn for this Rust port. The
 key seller and his swinging key ring use no external artwork.
+
+F37-Bomb.png: original pixel-art icon drawn for the treasury in this Rust port.

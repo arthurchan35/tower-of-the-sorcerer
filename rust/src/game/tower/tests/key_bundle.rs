@@ -28,7 +28,7 @@ fn ledger(r: &Run) -> (i32, i32, i32, i32, u32, u32, u32) {
     )
 }
 
-fn previous_floor36() -> Value {
+pub(super) fn previous_floor36() -> Value {
     static OLD_SLOT: OnceLock<Value> = OnceLock::new();
     OLD_SLOT
         .get_or_init(|| {
@@ -45,7 +45,7 @@ fn previous_floor36() -> Value {
         .clone()
 }
 
-fn at_counter() -> Run {
+pub(super) fn at_counter() -> Run {
     let old = previous_floor36();
     let mut r = load(old.clone()).unwrap();
     let mut modern = old;
@@ -68,6 +68,22 @@ fn at_counter() -> Run {
     }
     assert_eq!(r.hero, loc(31, 0, 1));
     r
+}
+
+pub(super) fn back_to_floor36(r: &mut Run) {
+    let inventory = r.stats;
+    for leg in [
+        "U4 R5 D5",
+        "U10 R5",
+        "L9",
+        "D8 R D R2 D R",
+        "U L3 D2 L2 U9 R4 U R6",
+        "L U L4 D10 R4",
+    ] {
+        r.follow(leg);
+        assert_eq!(r.stats, inventory, "no extra resources needed on {leg}");
+    }
+    assert_eq!(r.hero, loc(36, 9, 0));
 }
 
 fn omit(v: &mut Value, site: Location) {
@@ -106,22 +122,8 @@ fn the_funded_round_trip_buys_one_bundle_and_the_optional_tip_grants_nothing() {
     assert!(r.confirm(KeyBundleTip).is_none() && r.confirm(KeyBundleOffer).is_none());
     assert!(matches!(r.step(Down), ActionResult::Moved { .. }));
     r.follow("U");
-    for leg in [
-        "U4 R5 D5",
-        "U10 R5",
-        "L9",
-        "D8 R D R2 D R",
-        "U L3 D2 L2 U9 R4 U R6",
-        "L U L4 D10 R4",
-    ] {
-        r.follow(leg);
-        assert_eq!(r.stats, inventory);
-    }
-    assert_eq!(r.hero, loc(36, 9, 0));
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::UnlinkedStair { stair: Stair::Up }
-    ));
+    back_to_floor36(&mut r);
+    assert_eq!(r.stats, inventory);
     restore(&mut r);
 
     // The hint need not be dismissed before the purchases actually enter play.
