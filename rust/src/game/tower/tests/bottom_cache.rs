@@ -43,7 +43,7 @@ fn one_bat_and_three_ground_items_restore_and_retrace_independently() {
     let mut r = mouth();
     let base = r.stats;
     let mut expected = save(&r);
-    assert_eq!(expected["content"], "tower-f01-f49-v10");
+    assert_eq!(expected["content"], checkpoint::CONTENT);
     assert!(matches!(r.step(Down), ActionResult::Fought {
         at, outcome: CombatOutcome::PlayerWins { hp_lost: 139, gold_gained: 50 },
         opened_gate: None, dialogue: None
@@ -86,6 +86,9 @@ fn one_bat_and_three_ground_items_restore_and_retrace_independently() {
     assert_eq!(save(&r), expected);
     r.follow("D2 R2 L2 U2");
     assert_eq!(save(&r), expected);
+    let mut v10 = expected.clone();
+    v10["content"] = json!("tower-f01-f49-v10");
+    assert_eq!(save(&load(v10).unwrap()), expected, "keep all v10 pickups");
 }
 
 #[test]
