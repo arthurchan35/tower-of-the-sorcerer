@@ -193,7 +193,7 @@ fn reject_out_of_era_transitions_unearned_spends_and_deferred_wings() {
 }
 
 #[test]
-fn west_aisle_and_north_corridor_expose_only_the_jade_shield() {
+fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
     let tower = Tower::bundled().unwrap();
     let floor = tower.floor(43);
     let mut reached = HashSet::new();
@@ -208,6 +208,9 @@ fn west_aisle_and_north_corridor_expose_only_the_jade_shield() {
                 kind: crate::game::Shield::JadeShield,
                 defense_bonus: 50,
             })) if at == [8, 7].into() => {}
+            Some(Tile::Item(ItemKind::Potion(200))) if at == [10, 4].into() => {}
+            Some(Tile::Item(ItemKind::YellowKey)) if at == [9, 3].into() => {}
+            Some(Tile::Item(ItemKind::BlueKey)) if at == [10, 0].into() => {}
             Some(Tile::Item(_)) => panic!("unintended accessible pickup at {at:?}"),
             _ => continue,
         }
@@ -225,6 +228,10 @@ fn west_aisle_and_north_corridor_expose_only_the_jade_shield() {
                 .into_iter()
                 .flat_map(|x| [7, 8].map(|y| TilePos::new(x, y))),
         )
+        .chain([TilePos::new(10, 6), TilePos::new(10, 2)])
+        .chain((8..=10).flat_map(|x| (3..=5).map(move |y| TilePos::new(x, y))))
+        .chain((8..=10).flat_map(|x| (0..=1).map(move |y| TilePos::new(x, y))))
+        .filter(|at| *at != TilePos::new(9, 1)) // dormant Bat, not a fight
         .collect();
     assert_eq!(reached, expected);
     assert_eq!(

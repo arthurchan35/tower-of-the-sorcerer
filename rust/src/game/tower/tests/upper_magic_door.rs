@@ -115,9 +115,13 @@ fn legacy_upper_claims_and_noncanonical_or_unreachable_modern_histories_are_reje
     r.step(Right);
     defeat(&mut r, Right, true);
     let earned = save(&r);
-    let mut missing = earned.clone();
-    drop_delta(&mut missing, F49_UPPER);
-    assert!(load(missing).is_err());
+    for version in ["tower-f01-f49-v11", checkpoint::CONTENT] {
+        let mut canonical = earned.clone();
+        canonical["content"] = json!(version);
+        assert_eq!(save(&load(canonical.clone()).unwrap()), earned);
+        drop_delta(&mut canonical, F49_UPPER);
+        assert!(load(canonical).is_err(), "missing earned gate in {version}");
+    }
     for rev in [2, 10] {
         let mut bad = earned.clone();
         bad["content"] = json!(format!("tower-f01-f49-v{rev}"));
