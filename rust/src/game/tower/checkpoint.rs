@@ -48,7 +48,9 @@ const FAREWELL: &str = "tower-f01-f42-v1";
 const WEST_AISLE: &str = "tower-f01-f43-v1";
 const WIZARD_CHAMBER: &str = "tower-f01-f45-v1";
 const LATE_BLUE_TRADE: &str = "tower-f01-f45-v2";
-pub(super) const CONTENT: &str = "tower-f01-f46-v1";
+const EAST_AISLE: &str = "tower-f01-f46-v1";
+const WEST_SUPPLIES: &str = "tower-f01-f46-v2";
+pub(super) const CONTENT: &str = WEST_SUPPLIES;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -276,7 +278,7 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => crate::game::wizard::EAST_AISLE,
+            CONTENT | EAST_AISLE => crate::game::wizard::EAST_AISLE,
             LATE_BLUE_TRADE | WIZARD_CHAMBER => crate::game::wizard::ANTECHAMBER,
             WEST_AISLE => 43,
             FAREWELL => 42,
@@ -302,6 +304,17 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
+        // This pocket is on F41 but postdates the first F46 release. A
+        // floor cap alone cannot authenticate mutations inside its old seal.
+        let supports_west_supplies =
+            max_floor > crate::game::wizard::EAST_AISLE || self.content == WEST_SUPPLIES;
+        let west_supplies =
+            |s: Location| s.floor == magic_guard::FLOOR && s.at.col < 5 && s.at.row <= 6;
+        ensure!(
+            supports_west_supplies
+                || !(west_supplies(self.hero) || self.cells.iter().any(|d| west_supplies(d.site))),
+            "F41 southwest supplies were sealed in this revision"
+        );
         let supports_late_blue_trade =
             max_floor >= crate::game::wizard::EAST_AISLE || self.content == LATE_BLUE_TRADE;
         let supports_red_merchant = max_floor >= 40 || self.content == RED_MERCHANT;

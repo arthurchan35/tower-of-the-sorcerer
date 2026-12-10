@@ -169,14 +169,6 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             1,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
         ),
-        (41, 5, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
-        (41, 5, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
-        (41, 5, 2..=4) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
-        (41, 4 | 6, 5) => (
-            Environment,
-            2,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
-        ),
         // The optional west-wing wall event is dormant in this slice.
         (41, 1, 10) => (Environment, 32, Tile::Wall),
         (40, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),

@@ -1,4 +1,4 @@
-//! The F45 antechamber and F46 eastern aisle have the same arrival spell.
+//! The western F41 passage, F45 antechamber and F46 eastern aisle share one arrival spell.
 //! Their boards, activated gates and safe return paths are different.
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, Location, PlayerStats, Shield, Tile, TilePos,
@@ -11,11 +11,25 @@ pub(super) const ANTECHAMBER: i32 = 45;
 pub(super) const EAST_AISLE: i32 = 46;
 
 pub(super) fn on_floor(id: i32) -> bool {
-    matches!(id, ANTECHAMBER | EAST_AISLE)
+    matches!(id, super::magic_guard::FLOOR | ANTECHAMBER | EAST_AISLE)
 }
 
 // Original map rows, north first. Every placement, including the unimplemented
 // event doors and the actor marker, must survive loading with its source ID.
+const GUARD_BOARD: [&[u8; 11]; 11] = [
+    b"hx.i#v#i.#h",
+    b"yW..#@#..#y",
+    b"y#.##.##.#y",
+    b"y#y#G.G#y#y",
+    b"..w##.##w..",
+    b"t...b.b...t",
+    b".ts.#y#s.t.",
+    b"y##y#y#y##y",
+    b"y#h.#y#.h#y",
+    b"y#kk#.#kk#y",
+    b"p#ka#^#dk#p",
+];
+
 const ANTECHAMBER_BOARD: [&[u8; 11]; 11] = [
     b"v@........^",
     b"#####y#####",
@@ -47,6 +61,7 @@ const EAST_AISLE_BOARD: [&[u8; 11]; 11] = [
 pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> {
     use ResourceKind::{Actor, Enemy, Environment as Env, Item};
     let board = match floor {
+        super::magic_guard::FLOOR => &GUARD_BOARD,
         ANTECHAMBER => &ANTECHAMBER_BOARD,
         EAST_AISLE => &EAST_AISLE_BOARD,
         _ => return None,
@@ -61,6 +76,7 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
             b'b' => (Env, 2),
             b'r' => (Env, 3),
             b'|' => (Env, 34),
+            b'x' => (Env, 32),
             b'@' => (Actor, 1),
             b'A' => (Actor, 40),
             b'B' => (Actor, 41),
@@ -71,6 +87,7 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
             b'K' => (Enemy, 30),
             b'G' => (Enemy, 31),
             b'k' => (Item, 1),
+            b'i' => (Item, 2),
             b'p' => (Item, 6),
             b'h' => (Item, 5),
             b'a' => (Item, 7),
@@ -93,6 +110,22 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
 
 pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> Option<Blocker> {
     use ResourceKind::{Actor, Enemy, Environment, Item};
+    if floor == super::magic_guard::FLOOR {
+        // Only the west blue door and one yellow beyond it change from the
+        // center-aisle release. No generated room, gate phase or flyer.
+        let xy = (at.col, at.row);
+        return Some(match (kind, id) {
+            (Environment, 1) if !matches!(xy, (5, 2..=4) | (3, 3)) => {
+                Blocker::SealedGate(DoorColor::Yellow)
+            }
+            (Environment, 2) if xy != (4, 5) => Blocker::SealedGate(DoorColor::Blue),
+            (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2, 6) | (0, 5) | (1 | 2, 4)) => {
+                Blocker::DormantEnemy(id)
+            }
+            (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
+            _ => return None,
+        });
+    }
     if floor == EAST_AISLE {
         return Some(match (kind, id) {
             (Environment, 1) if !matches!((at.col, at.row), (10, 8 | 6 | 3)) => {
@@ -160,6 +193,18 @@ fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
 fn retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     let cost = |x, y| pulse(floor, TilePos::new(x, y), defeated);
     match (id, at.col, at.row) {
+        (super::magic_guard::FLOOR, 0..=1, 4..=6) => {
+            // Back to (3,5): cross the ward at (2,5), unless BOTH lower
+            // enemies have been cleared to open the unwarded row-4 bypass.
+            // From (0,6), a live outer bat also forces a step onto (1,6).
+            let occupied = |x, y| {
+                let p = TilePos::new(x, y);
+                Some(p) != defeated && floor.get(p).is_some()
+            };
+            let lower_blocked = occupied(1, 4) || occupied(2, 4);
+            let corner_blocked = at == [0, 6].into() && occupied(0, 5);
+            i32::from(lower_blocked) * cost(2, 5) + i32::from(corner_blocked) * cost(1, 6)
+        }
         // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),

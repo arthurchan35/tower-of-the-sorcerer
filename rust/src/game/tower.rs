@@ -269,7 +269,7 @@ impl Tower {
         let dormant_clock = site.floor == 39
             && ((site.at.col <= 7 && site.at.row >= 3) || site.at == [5, 1].into());
         // Keep the unopened upper-floor side wings sealed even in dev mode.
-        matches!(site.floor, 42 | 43) || super::wizard::on_floor(site.floor) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
+        matches!(site.floor, 42 | 43 | super::wizard::ANTECHAMBER | super::wizard::EAST_AISLE) || magic_guard::blocks_phasing(site) || gauntlet::blocks_phasing(self, site) || dormant_clock || shield_trap::blocks_phasing(site) || (site.floor == 37 && foothold::in_quake_treasury(site.at)) || super::late_thief::blocks_phasing(self, site) || guard_cache::blocks_phasing(site) || knight_vault::blocks_phasing(self, site) || (site.floor == LETTER_EXIT.floor
             && site.at.row < LETTER_PASSAGE.thief.at.row
             && (3..=7).contains(&site.at.col)
             && self.letter_passage_closed())
@@ -485,16 +485,6 @@ fn read_floor(
                     (Actor, 1) | (Environment, 6) | (Enemy, 26..=29 | 31) | (Item, 1..=3 | 6 | 8)
                 ),
                 "unexpected F42 placement at {at:?}"
-            );
-        }
-        if id == 41 {
-            use ResourceKind::{Actor, Enemy, Environment, Item};
-            ensure!(
-                matches!(
-                    (m.kind, m.id),
-                    (Actor, 1) | (Environment, 1 | 6) | (Item, 1 | 2 | 5..=8) | (Enemy, 26..=29)
-                ) || (m.kind, m.id) == (Enemy, 31) && at.row == 7 && matches!(at.col, 4 | 6),
-                "unexpected Magic Guard floor placement at {at:?}"
             );
         }
         if id == 40 {
