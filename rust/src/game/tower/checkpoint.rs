@@ -54,7 +54,8 @@ const SOUTH_PASSAGE: &str = "tower-f01-f47-v1";
 const OCTOPUS: &str = "tower-f01-f47-v2";
 const PICKAXE_CACHE: &str = "tower-f01-f47-v3";
 const EAST_APPROACH: &str = "tower-f01-f47-v4";
-pub(super) const CONTENT: &str = "tower-f01-f47-v5";
+const HIGH_WIZARD: &str = "tower-f01-f47-v5";
+pub(super) const CONTENT: &str = "tower-f01-f47-v6";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -288,7 +289,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
+            CONTENT | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
                 crate::game::wizard::SOUTH_PASSAGE
             }
             WEST_SUPPLIES | EAST_AISLE => crate::game::wizard::EAST_AISLE,
@@ -334,17 +335,25 @@ impl Checkpoint {
             s.floor == crate::game::wizard::SOUTH_PASSAGE && s.at.col >= 7 && s.at.row >= 2
         };
         ensure!(
-            matches!(self.content.as_str(), CONTENT | EAST_APPROACH)
+            matches!(self.content.as_str(), CONTENT | HIGH_WIZARD | EAST_APPROACH)
                 || !(east_approach(self.hero) || self.cells.iter().any(|d| east_approach(d.site))),
             "F47 east approach was sealed in this revision"
         );
         let north = |s: Location| east_approach(s) && s.at.row >= high::GATE.at.row;
         ensure!(
-            self.content == CONTENT
+            matches!(self.content.as_str(), CONTENT | HIGH_WIZARD)
                 || (self.bomb_use.is_none()
                     && !north(self.hero)
                     && !self.cells.iter().any(|d| north(d.site))),
             "F47 High Wizard passage was sealed in this revision"
+        );
+        let northwest = |s: Location| {
+            s.floor == crate::game::wizard::SOUTH_PASSAGE && crate::game::wizard::northwest(s.at)
+        };
+        ensure!(
+            self.content == CONTENT
+                || !(northwest(self.hero) || self.cells.iter().any(|d| northwest(d.site))),
+            "F47 northwest passage was sealed in this revision"
         );
         let supports_late_blue_trade =
             max_floor >= crate::game::wizard::EAST_AISLE || self.content == LATE_BLUE_TRADE;
@@ -415,11 +424,11 @@ impl Checkpoint {
         let mut staged = Tower::bundled()?;
         let supports_octopus = matches!(
             self.content.as_str(),
-            OCTOPUS | PICKAXE_CACHE | EAST_APPROACH | CONTENT
+            OCTOPUS | PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | CONTENT
         );
         let supports_pickaxe_cache = matches!(
             self.content.as_str(),
-            PICKAXE_CACHE | EAST_APPROACH | CONTENT
+            PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | CONTENT
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
@@ -449,6 +458,12 @@ impl Checkpoint {
                 && (self.bomb_use.is_none() || (high_departed && !high_pinned))
                 && (self.hero != high::APPROACH || high_departed),
             "inconsistent High Wizard, yellow gate or Bomb history"
+        );
+        let yellow = empty(crate::game::wizard::NW_YELLOW);
+        let blue = empty(crate::game::wizard::NW_BLUE);
+        ensure!(
+            (!yellow || (high_departed && !high_pinned)) && (!blue || yellow),
+            "F47 northwest gates must be reached and paid in order"
         );
         if high_pinned {
             ensure!(high::shift(&mut staged), "invalid High Wizard retreat");

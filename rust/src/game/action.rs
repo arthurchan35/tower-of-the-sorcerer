@@ -262,20 +262,20 @@ pub fn step_player(
             {
                 return refusal;
             }
-            // Stepping through this paid gate commits to two Apprentice
-            // pulses on the return. Do not spend the key before checking.
-            if site == high::GATE
-                && stats.yellow_keys > 0
-                && let Err(hp_needed) = super::wizard::arrival(tower, site, stats, 0, None)
-            {
-                return ActionResult::WizardRefused { hp_needed };
-            }
+            // These northern gates commit to the same two local pulses and
+            // the F46 return ward. Check before mutating either board or key.
+            let retreat = [high::GATE, super::wizard::NW_YELLOW, super::wizard::NW_BLUE]
+                .contains(&site)
+                .then(|| super::wizard::arrival(tower, site, stats, 0, None));
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,
                 DoorColor::Red => &mut stats.red_keys,
             };
             if *key > 0 {
+                if let Some(Err(hp_needed)) = retreat {
+                    return ActionResult::WizardRefused { hp_needed };
+                }
                 *key -= 1;
                 if site == vampire::DOOR {
                     vampire::unlock(tower);
