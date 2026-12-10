@@ -154,6 +154,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
             21 => sprite.color = Color::srgb(0.70, 0.78, 0.95),
             20 => sprite.color = Color::srgb(0.66, 0.88, 0.79),
             22 => sprite.color = Color::srgb(0.98, 0.52, 0.38),
+            25 => sprite.color = Color::srgb(1.0, 0.78, 0.27),
             24 => sprite.color = Color::srgb(0.73, 0.78, 1.0),
             _ => {}
         }
@@ -283,7 +284,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             20 => "high_mage",
             21 => "skeleton_soldier",
             22 => "skeleton",
-            24 => "skeleton_captain",
+            24 | 25 => "skeleton_captain",
             _ => return None,
         },
     })
@@ -329,6 +330,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(
             StoryBeat::Ambush
             | StoryBeat::VampireIntro
+            | StoryBeat::Gauntlet(_)
             | StoryBeat::KnightCharge
             | StoryBeat::KnightRetreat
             | StoryBeat::VampireVictory

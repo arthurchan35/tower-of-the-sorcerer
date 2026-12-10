@@ -673,3 +673,6 @@ mod late_rescue;
 
 #[path = "floor_scene/movement_routes.rs"]
 mod movement_routes;
+
+#[path = "floor_scene/gauntlet.rs"]
+mod gauntlet;

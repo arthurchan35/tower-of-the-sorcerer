@@ -103,6 +103,7 @@ pub enum StoryBeat {
     MovementHint,
     EarthquakeHint,
     ClockHint,
+    Gauntlet(super::GauntletCue),
     KnightCharge,
     KnightRetreat,
     FindLetters,
@@ -123,6 +124,7 @@ impl StoryBeat {
             self,
             Self::Ambush
                 | Self::VampireIntro
+                | Self::Gauntlet(super::GauntletCue::Ghosts)
                 | Self::KnightCharge
                 | Self::Captain(CaptainBeat::Muster | CaptainBeat::Outro)
         )
@@ -137,6 +139,7 @@ impl StoryBeat {
 
     pub fn dialogue(self) -> &'static str {
         match self {
+            Self::Gauntlet(cue) => cue.line(),
             Self::Captain(beat) => beat.dialogue(),
             Self::KnightCharge => {
                 "KNIGHT CAPTAIN\nSo you’ve made it this far. Let’s see what you can do!"
@@ -216,6 +219,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
 
     pub(super) fn aftermath(self) -> &'static str {
         match self {
+            Self::Gauntlet(_) => "The formation advances.",
             Self::Captain(beat) => beat.aftermath(),
             Self::KnightCharge => "The Knight Captain charges.",
             Self::KnightRetreat => "The Knight Captain leaves for floor 40.",
@@ -332,6 +336,7 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::Gauntlet(_)
             | StoryBeat::VampireIntro
             | StoryBeat::KnightCharge
             | StoryBeat::KnightRetreat
@@ -403,10 +408,17 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if tower
+        .gauntlet
+        .is_some_and(|active| active.modal() != Some(beat))
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Gauntlet(cue) => return super::gauntlet::confirm(tower, *hero, cue),
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
         StoryBeat::VampireIntro | StoryBeat::VampireVictory => {
             return super::vampire::confirm(tower, *hero, beat).map(done);

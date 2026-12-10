@@ -40,7 +40,8 @@ const KEY_BUNDLE: &str = "tower-f01-f36-v2";
 const QUAKE_TREASURY: &str = "tower-f01-f37-v1";
 const SHIELD_TRAP: &str = "tower-f01-f38-v1";
 const CLOCK_CORRIDORS: &str = "tower-f01-f39-v1";
-pub(super) const CONTENT: &str = "tower-f01-f39-v2";
+const RED_MERCHANT: &str = "tower-f01-f39-v2";
+pub(super) const CONTENT: &str = "tower-f01-f40-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -133,7 +134,7 @@ fn board_cells(tower: &Tower) -> impl Iterator<Item = Location> {
 }
 
 // Evaluate this on the projected board *before* and *after* applying pickups.
-// This includes all three one-time generated yellow-key caches (F10/F20/F34)
+// This includes all one-time generated yellow-key caches (F10/F20/F34/F40)
 // without mistaking a claimed spawn on originally empty ground for a free key.
 fn net_yellow_on_board(tower: &Tower) -> i64 {
     tower
@@ -187,7 +188,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32) -> Result
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
         ensure!(
-            tower.knight_captain.modal().is_none(),
+            tower.knight_captain.modal().is_none() && tower.gauntlet.is_none(),
             "finish the Knight Captain dialogue first"
         );
         let baseline = Tower::bundled()?;
@@ -259,7 +260,8 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | CLOCK_CORRIDORS => 39,
+            CONTENT => 40,
+            RED_MERCHANT | CLOCK_CORRIDORS => 39,
             SHIELD_TRAP => 38,
             QUAKE_TREASURY => 37,
             KEY_BUNDLE | MOVEMENT_ROUTES => 36,
@@ -279,6 +281,7 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
+        let supports_red_merchant = matches!(self.content.as_str(), RED_MERCHANT | CONTENT);
         let pre_shield = self.content == PRE_SHIELD;
         let supports_vampire = max_floor >= 21;
         ensure!(
@@ -403,18 +406,50 @@ impl Checkpoint {
         // on an early visit, before a trip to F34 or the blue prison entrance.
         let supports_bundle = matches!(
             self.content.as_str(),
-            KEY_BUNDLE | QUAKE_TREASURY | SHIELD_TRAP | CLOCK_CORRIDORS | CONTENT
+            KEY_BUNDLE | QUAKE_TREASURY | SHIELD_TRAP | CLOCK_CORRIDORS | RED_MERCHANT | CONTENT
         );
         let bundle_era = supports_bundle && highest_floor >= 31;
         let red_sold = changes.contains_key(&RED_KEY_MERCHANT);
         ensure!(
             red_sold == self.red_key_purchase.is_some()
-                && (!red_sold || self.content == CONTENT)
+                && (!red_sold || supports_red_merchant)
                 && (self.red_key_purchase != Some(RedKeyPurchase::AfterVampireDoor)
                     || !phase.dormant()),
             "invalid red-key sale history"
         );
         staged.red_key_purchase = self.red_key_purchase;
+        // Stable F40 states have the full original roster, or one released
+        // stair and exactly twelve claimable prizes. No live charge is a slot.
+        let won_gauntlet = changes.get(&gauntlet::CAPTAIN) == Some(&Cell::UpStair);
+        if won_gauntlet {
+            ensure!(
+                empty(gauntlet::DOOR) && empty(gauntlet::PLATE),
+                "unpaid Knight Captain formation"
+            );
+            gauntlet::project_victory(&mut staged);
+        }
+        if empty(gauntlet::DOOR) {
+            // HP may be lower after a paid retreat. Attack is monotone: an
+            // impenetrable roster could never have been admitted even once.
+            // Victory gems cannot retroactively pierce the enemies that yielded them.
+            let power_at_payment = self.stats.attack
+                - gauntlet::ROSTER
+                    .iter()
+                    .filter(|(s, _)| {
+                        won_gauntlet && gauntlet::prize(*s) == Some(ItemKind::RED_GEM) && empty(*s)
+                    })
+                    .count() as i32
+                    * 3;
+            for (s, _) in gauntlet::ROSTER {
+                let Some(Tile::Enemy(e)) = baseline.floor(40).get(s.at) else {
+                    bail!("missing Knight Captain roster")
+                };
+                ensure!(
+                    power_at_payment > e.stats.defense,
+                    "undamageable Knight Captain formation"
+                );
+            }
+        }
         let initial_yellow =
             (highest_floor >= 34 || bundle_era || red_sold).then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
@@ -446,6 +481,17 @@ impl Checkpoint {
                 None => expected == baseline.floor(site.floor).get(site.at),
             };
             if matches {
+                continue;
+            }
+            if site == gauntlet::PLATE
+                || site == gauntlet::CAPTAIN
+                || gauntlet::prize(site).is_some()
+            {
+                ensure!(
+                    won_gauntlet && gauntlet::prize(site).is_some() && empty(site),
+                    "incorrect Knight Captain formation or reward at {site:?}"
+                );
+                staged.clear(site);
                 continue;
             }
             if site == shield_trap::WALL || site == shield_trap::PLATE {
@@ -534,7 +580,7 @@ impl Checkpoint {
                     // penetrating damage, but cannot bypass an enemy's armor.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
-                        || matches!(site.floor, 31..=39)
+                        || matches!(site.floor, 31..=40)
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
@@ -643,8 +689,7 @@ impl Checkpoint {
                 "unreachable red-key merchant"
             );
         }
-        if !phase.dormant() || (self.content == CONTENT && highest_floor >= RED_KEY_MERCHANT.floor)
-        {
+        if !phase.dormant() || (supports_red_merchant && highest_floor >= RED_KEY_MERCHANT.floor) {
             validate_red_balance(&baseline, &staged, self.stats.red_keys)?;
         }
         if let Some(initial) = initial_yellow {
@@ -674,6 +719,13 @@ impl Checkpoint {
                             if *s == late_thief::FRIEND && jail.friend_present() {
                                 // An actor occupies this cell; the entry next door was proven above.
                                 true
+                            } else if won_gauntlet
+                                && (*s == gauntlet::CAPTAIN
+                                    || gauntlet::prize(*s).is_some() && !empty(*s))
+                            {
+                                // The release is atomic from the reachable plate. Surviving prizes
+                                // and the unlinked stair cannot be stood on; claimed prizes must be.
+                                reachable.contains(&gauntlet::PLATE)
                             } else if *s == shield_trap::WALL && plate_sprung {
                                 // Projected masonry is solid. The plate's reachable origin is checked below.
                                 true

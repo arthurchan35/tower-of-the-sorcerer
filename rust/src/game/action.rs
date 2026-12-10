@@ -4,7 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
-use super::{knight_captain, knight_vault, shield_trap, vampire};
+use super::{gauntlet, knight_captain, knight_vault, shield_trap, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -59,6 +59,9 @@ pub enum ActionResult {
     ShieldTrapUnsafeFight,
     ShieldTrapNeedsShield,
     VaultRefused {
+        hp_needed: Option<i64>,
+    },
+    GauntletRefused {
         hp_needed: Option<i64>,
     },
     KnightRefused {
@@ -124,6 +127,11 @@ pub fn step_player(
     if let Some(beat) = tower.knight_captain.modal() {
         return ActionResult::Dialogue(beat);
     }
+    if let Some(active) = tower.gauntlet {
+        return active
+            .modal()
+            .map_or(ActionResult::Bumped, ActionResult::Dialogue);
+    }
     let to = player.at.step(dir);
     let site = Location {
         floor: player.floor,
@@ -150,6 +158,9 @@ pub fn step_player(
         None => {
             player.at = to;
             ActionResult::Moved { to }
+        }
+        Some(Tile::Story(StoryBeat::Gauntlet(_))) if site == gauntlet::PLATE => {
+            gauntlet::enter(tower, stats, player)
         }
         Some(Tile::ShieldPlate) => shield_trap::enter(tower, stats, player),
         Some(Tile::KnightVaultTrigger) => knight_vault::enter(tower, stats, player),
@@ -196,6 +207,12 @@ pub fn step_player(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
+            if site == gauntlet::DOOR
+                && stats.red_keys > 0
+                && let Some(r) = gauntlet::refusal(tower, stats)
+            {
+                return r;
+            }
             if site == vampire::DOOR
                 && stats.red_keys > 0
                 && let Some(refusal) = vampire_refusal(tower, stats)
@@ -237,6 +254,9 @@ pub fn step_player(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            if gauntlet::ROSTER.contains(&(site, enemy.id)) {
+                return ActionResult::Bumped;
+            }
             match tower.captain.contact(site, enemy.id) {
                 Some(CaptainContact::Protected) => return ActionResult::CaptainProtected,
                 Some(CaptainContact::Challenge) => {

@@ -44,6 +44,31 @@ pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules
     }
 }
 
+/// Whole-encounter cost at today's equipment. Use ordinary hero-first combat
+/// even when developer invulnerability is enabled. i64 keeps a formation's
+/// total loss and feedback safe when an individual enemy would already kill.
+pub(super) fn survive_formation<'a>(
+    player: &PlayerStats,
+    enemies: impl IntoIterator<Item = &'a EnemyTile>,
+) -> Result<(), Option<i64>> {
+    let mut loss = 0_i64;
+    for enemy in enemies {
+        loss += match resolve_combat(player, enemy, TurnRules::STANDARD) {
+            CombatOutcome::PlayerWins { hp_lost, .. } => i64::from(hp_lost),
+            CombatOutcome::PlayerDies { hp_needed } => {
+                i64::from(player.health) + i64::from(hp_needed) - 1
+            }
+            CombatOutcome::Impossible => return Err(None),
+        };
+    }
+    let needed = loss + 1 - i64::from(player.health);
+    if needed > 0 {
+        Err(Some(needed))
+    } else {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

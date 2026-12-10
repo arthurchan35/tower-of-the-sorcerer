@@ -4,8 +4,7 @@
 use anyhow::{Result, ensure};
 
 use super::{
-    ActionResult, Blocker, CombatOutcome, Floor, ItemKind, Location, PlayerStats, Tile, TilePos,
-    Tower, TurnRules, Weapon, resolve_combat,
+    ActionResult, Blocker, Floor, ItemKind, Location, PlayerStats, Tile, TilePos, Tower, Weapon,
 };
 
 const fn site(x: i32, y: i32) -> Location {
@@ -92,28 +91,15 @@ pub(super) fn blocks_phasing(tower: &Tower, to: Location) -> bool {
 /// None means impenetrable armor; Some is additional HP, not an HP threshold.
 /// Account for *all* surviving counters, even when each fight alone is safe.
 pub(super) fn survival(tower: &Tower, stats: &PlayerStats) -> Result<(), Option<i64>> {
-    let mut total = 0_i64;
+    let mut guards = Vec::new();
     for (site, id) in GUARDS {
         match tower.floor(33).get(site.at) {
-            None => continue,
-            Some(Tile::Enemy(e)) if e.id == id => {
-                total += match resolve_combat(stats, e, TurnRules::STANDARD) {
-                    CombatOutcome::PlayerWins { hp_lost, .. } => i64::from(hp_lost),
-                    CombatOutcome::PlayerDies { hp_needed } => {
-                        i64::from(stats.health) + i64::from(hp_needed) - 1
-                    }
-                    CombatOutcome::Impossible => return Err(None),
-                };
-            }
+            None => (),
+            Some(Tile::Enemy(e)) if e.id == id => guards.push(e),
             _ => return Err(None),
         }
     }
-    let shortfall = total + 1 - i64::from(stats.health);
-    if shortfall > 0 {
-        Err(Some(shortfall))
-    } else {
-        Ok(())
-    }
+    super::combat::survive_formation(stats, guards)
 }
 
 pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {

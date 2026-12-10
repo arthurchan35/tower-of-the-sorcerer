@@ -38,6 +38,9 @@ impl Plugin for RenderPlugin {
             Update,
             (
                 tiles::sync_floor_tiles,
+                animation::present_charge
+                    .after(tiles::sync_floor_tiles)
+                    .run_if(in_state(AppState::GauntletCharge)),
                 (
                     animation::snap_player.run_if(resource_changed::<CurrentFloor>),
                     animation::start_player_walk.run_if(not(resource_changed::<CurrentFloor>)),

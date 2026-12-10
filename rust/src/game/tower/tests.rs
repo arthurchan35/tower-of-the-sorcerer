@@ -284,3 +284,5 @@ mod key_bundle;
 mod knight_shield;
 mod movement_routes;
 mod quake_treasury;
+
+mod final_gauntlet;
