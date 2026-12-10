@@ -56,7 +56,8 @@ const PICKAXE_CACHE: &str = "tower-f01-f47-v3";
 const EAST_APPROACH: &str = "tower-f01-f47-v4";
 const HIGH_WIZARD: &str = "tower-f01-f47-v5";
 const NORTHWEST: &str = "tower-f01-f47-v6";
-pub(super) const CONTENT: &str = "tower-f01-f48-v1";
+const EAST_ENTRY: &str = "tower-f01-f48-v1";
+pub(super) const CONTENT: &str = "tower-f01-f48-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -290,7 +291,7 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => crate::game::wizard::EAST_ENTRY,
+            CONTENT | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
                 crate::game::wizard::SOUTH_PASSAGE
             }
@@ -320,6 +321,15 @@ impl Checkpoint {
             PRE_SHIELD => 11,
             _ => bail!("incompatible tower content"),
         };
+        let center = |s: Location| {
+            s.floor == crate::game::wizard::EAST_ENTRY
+                && crate::game::wizard::central_footprint(s.at)
+        };
+        ensure!(
+            self.content == CONTENT
+                || !(center(self.hero) || self.cells.iter().any(|d| center(d.site))),
+            "F48 central guards were sealed in this revision"
+        );
         // This pocket is on F41 but postdates the first F46 release. A
         // floor cap alone cannot authenticate mutations inside its old seal.
         let supports_west_supplies =
@@ -339,23 +349,25 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | NORTHWEST | HIGH_WIZARD | EAST_APPROACH
+                CONTENT | EAST_ENTRY | NORTHWEST | HIGH_WIZARD | EAST_APPROACH
             ) || !(east_approach(self.hero) || self.cells.iter().any(|d| east_approach(d.site))),
             "F47 east approach was sealed in this revision"
         );
         let north = |s: Location| east_approach(s) && s.at.row >= high::GATE.at.row;
         ensure!(
-            matches!(self.content.as_str(), CONTENT | NORTHWEST | HIGH_WIZARD)
-                || (self.bomb_use.is_none()
-                    && !north(self.hero)
-                    && !self.cells.iter().any(|d| north(d.site))),
+            matches!(
+                self.content.as_str(),
+                CONTENT | EAST_ENTRY | NORTHWEST | HIGH_WIZARD
+            ) || (self.bomb_use.is_none()
+                && !north(self.hero)
+                && !self.cells.iter().any(|d| north(d.site))),
             "F47 High Wizard passage was sealed in this revision"
         );
         let northwest = |s: Location| {
             s.floor == crate::game::wizard::SOUTH_PASSAGE && crate::game::wizard::northwest(s.at)
         };
         ensure!(
-            matches!(self.content.as_str(), CONTENT | NORTHWEST)
+            matches!(self.content.as_str(), CONTENT | EAST_ENTRY | NORTHWEST)
                 || !(northwest(self.hero) || self.cells.iter().any(|d| northwest(d.site))),
             "F47 northwest passage was sealed in this revision"
         );
@@ -428,11 +440,17 @@ impl Checkpoint {
         let mut staged = Tower::bundled()?;
         let supports_octopus = matches!(
             self.content.as_str(),
-            OCTOPUS | PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | NORTHWEST | CONTENT
+            OCTOPUS
+                | PICKAXE_CACHE
+                | EAST_APPROACH
+                | HIGH_WIZARD
+                | NORTHWEST
+                | EAST_ENTRY
+                | CONTENT
         );
         let supports_pickaxe_cache = matches!(
             self.content.as_str(),
-            PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | NORTHWEST | CONTENT
+            PICKAXE_CACHE | EAST_APPROACH | HIGH_WIZARD | NORTHWEST | EAST_ENTRY | CONTENT
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
@@ -973,6 +991,11 @@ impl Checkpoint {
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
         self.validate_hero(&staged)?;
+        ensure!(
+            self.content != EAST_ENTRY
+                || crate::game::wizard::can_retreat_before_center(&staged, self.hero, &self.stats),
+            "hero could not retreat in the first F48 release"
+        );
         jail.validate_and_migrate(&self, &baseline, &mut staged, &empty)?;
         if pre_shield {
             staged

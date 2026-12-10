@@ -541,7 +541,7 @@ fn walkable(
     while let Some(site) = pending.pop() {
         for dir in [Up, Down, Left, Right] {
             let at = site.at.step(dir);
-            if !at.in_bounds() || crate::game::wizard::central_chamber_edge(site, at) {
+            if !at.in_bounds() {
                 continue;
             }
             let next = Location { at, ..site };
