@@ -5,7 +5,7 @@ use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower};
 use super::wizard::high;
-use super::{gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
+use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
 #[derive(Clone, Copy, Debug, Default)]
@@ -28,6 +28,7 @@ pub enum GateOpening {
     Pair([Location; 2]),
     Prison([Location; 6]),
     KeyCache([Location; 5]),
+    Archmage,
     Dragon,
 }
 
@@ -38,6 +39,7 @@ impl GateOpening {
             Self::Pair(sites) => sites,
             Self::Prison(sites) => sites,
             Self::KeyCache(sites) => sites,
+            Self::Archmage => &archmage::PRIZES,
             Self::Dragon => &super::dragon::CHANGES,
         }
     }
@@ -94,6 +96,7 @@ pub enum ActionResult {
     Lava,
     CaptainProtected,
     DragonRewardLimit,
+    ArchmageRewardLimit,
     SacredSwordLimit,
     AwaitingThief,
     Fought {
@@ -143,6 +146,11 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    if *player == archmage::WARNING
+        && tower.floor(25).get(player.at) == Some(&Tile::Story(StoryBeat::ArchmageWarning))
+    {
+        return ActionResult::Dialogue(StoryBeat::ArchmageWarning);
+    }
     if let Some(beat) = tower.demon.modal() {
         return ActionResult::Dialogue(beat);
     }
@@ -252,6 +260,11 @@ pub fn step_player(
                 changes: vampire::summon(tower),
             }
         }
+        Some(Tile::Story(StoryBeat::ArchmageWarning))
+            if *player != archmage::DOOR || !archmage::ready(tower, archmage::Phase::Paid) =>
+        {
+            return ActionResult::Bumped;
+        }
         Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
             ActionResult::Dialogue(StoryBeat::FindLetters)
         }
@@ -301,6 +314,9 @@ pub fn step_player(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
+            if site == archmage::DOOR && (player.at != [5, 0].into() || tower.archmage.is_some()) {
+                return ActionResult::Bumped;
+            }
             if site == gauntlet::DOOR
                 && stats.red_keys > 0
                 && let Some(r) = gauntlet::refusal(tower, stats)
@@ -337,6 +353,9 @@ pub fn step_player(
                     return ActionResult::WizardRefused { hp_needed };
                 }
                 *key -= 1;
+                if site == archmage::DOOR {
+                    archmage::pay(tower);
+                }
                 if site == vampire::DOOR {
                     vampire::unlock(tower);
                 } else {
@@ -392,6 +411,12 @@ pub fn step_player(
             }
             // A potion can make its own arrival survivable; a gem cannot.
             // Check the prospective result, then take the pickup exactly once.
+            if site.floor == 25
+                && kind == ItemKind::RedKey
+                && stats.red_keys >= super::stats::MAX_SAVED_STAT as u32
+            {
+                return ActionResult::ArchmageRewardLimit;
+            }
             let mut after = *stats;
             apply_item(&mut after, kind);
             match super::wizard::arrival(tower, site, &after, 0, Some(to)) {
@@ -401,12 +426,26 @@ pub fn step_player(
             if super::dragon::owns(site) && after.health > super::stats::MAX_SAVED_STAT {
                 return ActionResult::DragonRewardLimit;
             }
+            if site.floor == 25
+                && let Some(i) = archmage::PRIZES.iter().position(|s| *s == site)
+                && (kind != ItemKind::RedKey || !archmage::collect(tower, i))
+            {
+                return ActionResult::Bumped;
+            }
             *stats = after;
             tower.clear(site);
             player.at = to;
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            if target == archmage::BOSS
+                && (enemy.id != archmage::ID
+                    || !archmage::ready(tower, archmage::Phase::Warned)
+                    || tower.floor(25).get(archmage::WARNING.at).is_some()
+                    || tower.floor(25).get(player.at).is_some())
+            {
+                return ActionResult::Bumped;
+            }
             if let Some(stop) = super::demon::refusal(tower, stats, site) {
                 return stop;
             }
@@ -420,8 +459,8 @@ pub fn step_player(
                 }
                 Some(CaptainContact::Fight) | None => {}
             }
-            // A developer toggle must not pay for an authentic Dragon opening.
-            let combat_rules = if target == super::dragon::CENTER {
+            // Developer invulnerability must not earn either boss's real prizes.
+            let combat_rules = if target == super::dragon::CENTER || target == archmage::BOSS {
                 TurnRules::STANDARD
             } else {
                 rules
@@ -432,6 +471,11 @@ pub fn step_player(
                 hp_lost,
             } = outcome
             {
+                if target == archmage::BOSS
+                    && stats.gold > super::stats::MAX_SAVED_STAT - gold_gained
+                {
+                    return ActionResult::ArchmageRewardLimit;
+                }
                 if target == super::dragon::CENTER
                     && stats.gold > super::stats::MAX_SAVED_STAT - gold_gained
                 {

@@ -93,13 +93,13 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (24, 5, 10) => (Environment, 37, Tile::Blocker(Blocker::DormantPortal)),
         (25, 0, 0) | (26, 1, 1) | (27, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (25, 1, 1) | (26, 0, 0) | (27, 1, 1) => (Environment, 8, Tile::Stairs(Stair::Down)),
-        (25, 5, 1) | (26, 5, 1..=3) => (
+        (25, 5, 1) => (Environment, 3, Tile::Door(DoorColor::Red)),
+        (26, 5, 1..=3) => (
             Environment,
             3,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Red)),
         ),
-        (25, 5, 2) => (Environment, 36, Tile::Blocker(Blocker::ArchmageTrigger)),
-        (25, 5, 5) => (Enemy, 17, Tile::Blocker(Blocker::Archmage)),
+        (25, 5, 2) => (Environment, 36, Tile::Story(StoryBeat::ArchmageWarning)),
         (26, 5, 5) => (Actor, 22, Tile::Blocker(Blocker::Princess)),
         (26, 4 | 6, 3) | (26, 3..=7, 4..=6) | (26, 4..=6, 7) => (Environment, 15, Tile::Lava),
         (27, 5, 10) => (Actor, 23, Tile::Story(StoryBeat::ReadinessHint)),
@@ -396,6 +396,9 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 34 {
         guard_cache::validate_layout(floor)?;
+    }
+    if id == 25 {
+        crate::game::archmage::validate_layout(floor)?;
     }
     if id == 36 {
         // Gates alone do not describe this puzzle: swapping the Knight and the

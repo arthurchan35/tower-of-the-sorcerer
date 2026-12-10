@@ -46,12 +46,22 @@ fn outer_stairs_work_in_both_directions_oracle_is_optional_costless_and_once_onl
             matches!(r.step(ascent), ActionResult::ChangedFloor { to } if to == loc(entry, 1, 0))
         );
         r.follow("R4");
-        assert!(matches!(
-            r.step(Up),
-            ActionResult::BlockedBy {
-                blocker: Blocker::SealedGate(DoorColor::Red)
-            }
-        ));
+        let contact = r.step(Up);
+        if entry == 25 {
+            assert!(matches!(
+                contact,
+                ActionResult::LockedDoor {
+                    color: DoorColor::Red
+                }
+            ));
+        } else {
+            assert!(matches!(
+                contact,
+                ActionResult::BlockedBy {
+                    blocker: Blocker::SealedGate(DoorColor::Red)
+                }
+            ));
+        }
         assert_eq!((r.hero, r.stats), (loc(entry, 5, 0), stats));
         restore(&mut r);
         r.follow("L4");
@@ -162,9 +172,6 @@ fn check_dormant_contacts(rules: TurnRules) {
     r.stats.attack = 1000;
     let stats = r.stats;
     for (site, blocker) in [
-        (loc(25, 5, 1), Blocker::SealedGate(DoorColor::Red)),
-        (loc(25, 5, 2), Blocker::ArchmageTrigger),
-        (loc(25, 5, 5), Blocker::Archmage),
         (loc(26, 5, 1), Blocker::SealedGate(DoorColor::Red)),
         (loc(26, 5, 2), Blocker::SealedGate(DoorColor::Red)),
         (loc(26, 5, 3), Blocker::SealedGate(DoorColor::Red)),

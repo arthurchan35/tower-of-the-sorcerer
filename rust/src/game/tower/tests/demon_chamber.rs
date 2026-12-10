@@ -516,3 +516,34 @@ fn v15_remains_a_demon_capable_revision_without_granting_any_captive_reward() {
     assert!(r.stats.has_dragon_dagger);
     upgrade(&r);
 }
+
+#[test]
+fn one_actually_claimed_f49_red_can_later_pay_f25_but_a_ground_prize_cannot() {
+    let mut r = weak_court();
+    release(&mut r);
+    let without_red = save(&r);
+    assert_eq!(r.stats.red_keys, 0);
+    r.follow("U L");
+    assert_eq!(r.stats.red_keys, 1);
+    r.hero = loc(25, 5, 0);
+    restore(&mut r);
+    assert!(matches!(
+        r.step(Up),
+        ActionResult::OpenedDoor {
+            color: DoorColor::Red,
+            ..
+        }
+    ));
+    let paid = save(&r);
+    assert_eq!(
+        paid["archmage"],
+        json!({"paid":"after_f49_prize","phase":"paid"})
+    );
+    assert_eq!(save(&load(paid.clone()).unwrap()), paid);
+    let mut pre = paid.clone();
+    pre["archmage"]["paid"] = json!("after_f49_gate");
+    assert!(load(pre).is_err_and(|e| e.to_string().contains("unfunded red key")));
+    let mut ground = paid;
+    ground["demon"] = without_red["demon"].clone();
+    assert!(load(ground).is_err());
+}
