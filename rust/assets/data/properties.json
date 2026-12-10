@@ -556,6 +556,7 @@
       "ID": 31,
       "Name": "Jade Shield",
       "Info": "+50 Defense",
+      "DefenseBonus": 50,
       "Path": "Items/Item-Equipment-Shield-4",
       "IconPath": "Icons/Item-Equipment-Shield-4"
     },

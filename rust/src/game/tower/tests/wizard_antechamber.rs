@@ -81,6 +81,7 @@ fn every_cardinal_arrival_counts_only_living_casters_and_equipped_sacred_armor()
     for (kill_left, kill_right, shield, damage) in [
         (false, false, None, 300),
         (false, false, Some(Shield::KnightShield), 300),
+        (false, false, Some(Shield::JadeShield), 300),
         (true, false, None, 200),
         (false, true, None, 100),
         (true, true, None, 0),

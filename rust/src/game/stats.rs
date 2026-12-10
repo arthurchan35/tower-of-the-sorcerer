@@ -30,6 +30,7 @@ pub enum Shield {
     IronShield,
     SilverShield,
     KnightShield,
+    JadeShield,
     // The donor pairs check equipped armor ID 33. No pickup is enabled yet.
     SacredShield,
 }
@@ -40,6 +41,7 @@ impl Shield {
             Self::IronShield => "Iron Shield",
             Self::SilverShield => "Silver Shield",
             Self::KnightShield => "Knight Shield",
+            Self::JadeShield => "Jade Shield",
             Self::SacredShield => "Sacred Shield",
         }
     }

@@ -193,7 +193,7 @@ fn reject_out_of_era_transitions_unearned_spends_and_deferred_wings() {
 }
 
 #[test]
-fn west_component_contains_no_pickups_or_access_to_unported_rooms() {
+fn west_aisle_and_north_corridor_expose_only_the_jade_shield() {
     let tower = Tower::bundled().unwrap();
     let floor = tower.floor(43);
     let mut reached = HashSet::new();
@@ -204,6 +204,10 @@ fn west_component_contains_no_pickups_or_access_to_unported_rooms() {
         }
         match floor.get(at) {
             None | Some(Tile::Door(_) | Tile::Enemy(_)) => {}
+            Some(Tile::Item(ItemKind::Shield {
+                kind: crate::game::Shield::JadeShield,
+                defense_bonus: 50,
+            })) if at == [8, 7].into() => {}
             Some(Tile::Item(_)) => panic!("unintended accessible pickup at {at:?}"),
             _ => continue,
         }
@@ -214,11 +218,21 @@ fn west_component_contains_no_pickups_or_access_to_unported_rooms() {
         .map(|y| TilePos::new(0, y))
         .chain([0, 1, 2, 6, 8, 9, 10].map(|y| TilePos::new(1, y)))
         .chain([[2, 6].into(), [3, 6].into()])
+        .chain((2..=10).map(|x| TilePos::new(x, 10)))
+        .chain([5, 8, 10].map(|x| TilePos::new(x, 9)))
+        .chain(
+            [7, 8, 10]
+                .into_iter()
+                .flat_map(|x| [7, 8].map(|y| TilePos::new(x, y))),
+        )
         .collect();
     assert_eq!(reached, expected);
     assert_eq!(
         floor.get([8, 7].into()),
-        Some(&Tile::Blocker(Blocker::JadeShield))
+        Some(&Tile::Item(ItemKind::Shield {
+            kind: crate::game::Shield::JadeShield,
+            defense_bonus: 50
+        }))
     );
     assert!(!tower.floors.contains_key(&44));
 }

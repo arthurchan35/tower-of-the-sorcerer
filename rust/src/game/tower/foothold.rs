@@ -125,9 +125,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (43, 0, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (43, 0, 7) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (43, 0, 3) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
-        // Only the west aisle is open. Keep the real doors and their colors
-        // rather than charging keys for entrances to the deferred rooms.
-        (43, 2, 5 | 8 | 10) | (43, 6 | 7, 10) | (43, 10, 2 | 6) | (43, 7, 1 | 5) => (
+        (43, 2 | 6 | 7, 10) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        // Keep the real door colors, without charging for unopened side rooms.
+        (43, 2, 5 | 8) | (43, 10, 2 | 6) | (43, 7, 1 | 5) => (
             Environment,
             1,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
@@ -137,11 +137,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             2,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
         ),
-        (43, 8, 7) => (ResourceKind::Item, 31, Tile::Blocker(Blocker::JadeShield)),
         (43, 3, 7) => (Enemy, 27, Tile::Blocker(Blocker::DormantEnemy(27))),
         (43, 8, 4) => (Enemy, 26, Tile::Blocker(Blocker::DormantEnemy(26))),
-        (43, 8, 10) => (Enemy, 31, Tile::Blocker(Blocker::DormantEnemy(31))),
-        (43, 4, 4 | 10) => (Enemy, 28, Tile::Blocker(Blocker::DormantEnemy(28))),
+        (43, 4, 4) => (Enemy, 28, Tile::Blocker(Blocker::DormantEnemy(28))),
         (43, 9, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
         (43, 5, 2 | 8) | (43, 6, 7) => (
             Enemy,
@@ -299,6 +297,21 @@ pub(super) fn f42_west(s: Location) -> bool {
         || (s.floor == 42 && (0..=2).contains(&s.at.col) && matches!(s.at.row, 2 | 4))
 }
 
+pub(super) const JADE_SHIELD: Location = Location {
+    floor: 43,
+    at: TilePos { col: 8, row: 7 },
+};
+
+/// Ground newly accessible beyond F43's north-west yellow door, including
+/// the dead ends. Historical revisions only reached the western aisle.
+pub(super) fn f43_jade_approach(s: Location) -> bool {
+    s.floor == JADE_SHIELD.floor
+        && matches!(
+            (s.at.col, s.at.row),
+            (2..=10, 10) | (5 | 8 | 10, 9) | (7 | 8 | 10, 7..=8)
+        )
+}
+
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 12 {
         ensure!(
@@ -391,12 +404,26 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
         crate::game::wizard::validate_layout(id, floor)?;
     }
     if id == 43 {
-        for (at, id) in [([1, 6], 28), ([1, 2], 29)] {
+        for (at, id) in [([1, 6], 28), ([1, 2], 29), ([4, 10], 28), ([8, 10], 31)] {
             ensure!(
                 matches!(floor.get(at.into()), Some(Tile::Enemy(e)) if e.id == id),
-                "missing west aisle enemy {id} at {at:?}"
+                "missing F43 enemy {id} at {at:?}"
             );
         }
+    }
+    if id == JADE_SHIELD.floor {
+        ensure!(
+            matches!(
+                floor.get(JADE_SHIELD.at),
+                Some(Tile::Item(ItemKind::Shield {
+                    kind: crate::game::Shield::JadeShield,
+                    defense_bonus: 50
+                }))
+            ) && [[8, 8], [8, 9]]
+                .iter()
+                .all(|&at| floor.get(at.into()).is_none()),
+            "missing F43 Jade Shield or occupied approach"
+        );
     }
     if matches!(id, 19..=43) {
         for x in 0..GRID_SIZE {
