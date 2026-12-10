@@ -499,3 +499,20 @@ fn tools_do_not_bypass_admission_formation_or_temporary_seal() {
     ));
     assert_eq!(save(&r), before);
 }
+
+#[test]
+fn v15_remains_a_demon_capable_revision_without_granting_any_captive_reward() {
+    fn upgrade(r: &Run) {
+        let current = save(r);
+        let mut old = current.clone();
+        old["content"] = json!("tower-f01-f49-v15");
+        assert_eq!(save(&load(old).unwrap()), current);
+    }
+    let mut r = weak_court();
+    upgrade(&r);
+    release(&mut r);
+    upgrade(&r);
+    r.follow("U L R2");
+    assert!(r.stats.has_dragon_dagger);
+    upgrade(&r);
+}

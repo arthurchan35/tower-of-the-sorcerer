@@ -134,6 +134,8 @@ pub enum StoryBeat {
     LetterPassage,
     FireJarOffer,
     HolyWaterGift,
+    CaptiveGold,
+    CaptiveBoon,
     RedKeyOffer,
     RedKeyTip,
     BlueKeyOffer,
@@ -166,6 +168,7 @@ impl StoryBeat {
         matches!(
             self,
             Self::RedKeyOffer
+                | Self::CaptiveBoon
                 | Self::BlueKeyOffer
                 | Self::KeyBundleOffer
                 | Self::HealingOffer
@@ -223,6 +226,10 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
+            }
+            Self::CaptiveGold => "OLD MAN\nYou freed us! Please take these 1000 gold coins.",
+            Self::CaptiveBoon => {
+                "MERCHANT\nFor freeing me, I can increase your current attack and defense by 3%, free of charge. Accept now?"
             }
             Self::HolyWaterGift => {
                 "OLD MAN\nTake this Holy Water. When you drink it, it restores HP equal to your attack plus your defense."
@@ -303,6 +310,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::DragonFarewell => "The thief takes his leave. The tunnel stays open.",
             Self::UpperPassage => "The thief opens the passage to the stairs.",
             Self::StoneManHint => "The old man leaves you to prepare.",
+            Self::CaptiveGold => "Received 1000 gold.",
+            Self::CaptiveBoon => "Your attack and defense increased by 3%.",
             Self::HolyWaterGift => "Received Holy Water. Press H when you want to drink it.",
             Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
@@ -424,6 +433,8 @@ impl PrisonBreak {
             | StoryBeat::DragonFarewell
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
+            | StoryBeat::CaptiveGold
+            | StoryBeat::CaptiveBoon
             | StoryBeat::HolyWaterGift
             | StoryBeat::FireJarOffer
             | StoryBeat::RedKeyOffer
@@ -522,6 +533,8 @@ pub(super) fn confirm(
             return super::knight_captain::confirm(tower, stats, *hero, beat, rules);
         }
         StoryBeat::ReadinessHint => READINESS_GUIDE,
+        StoryBeat::CaptiveGold => super::captives::GOLD,
+        StoryBeat::CaptiveBoon => super::captives::BOON,
         StoryBeat::HolyWaterGift => super::holy_water::SITE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
@@ -572,6 +585,9 @@ pub(super) fn confirm(
     }
     if matches!(beat, StoryBeat::JailedAgain | StoryBeat::DragonFarewell) {
         return super::late_thief::confirm(tower, *hero, beat).map(done);
+    }
+    if matches!(beat, StoryBeat::CaptiveGold | StoryBeat::CaptiveBoon) {
+        return super::captives::confirm(tower, stats, *hero, beat);
     }
     if beat == StoryBeat::HolyWaterGift {
         if !super::holy_water::at_berth(tower, *hero) || stats.has_holy_water {

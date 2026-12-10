@@ -278,6 +278,7 @@ mod oracle;
 mod slime_gate;
 mod upper_corridors;
 
+mod captive_rewards;
 mod late_rescue;
 
 mod key_bundle;

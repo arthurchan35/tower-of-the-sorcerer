@@ -111,7 +111,7 @@ const UP: [&str; 32] = [
     "L9",
     "D8 R D R2 D R",
 ];
-fn go_down(r: &mut Run) {
+pub(super) fn go_down(r: &mut Run) {
     for (i, leg) in DOWN.iter().enumerate() {
         r.follow(leg);
         assert_eq!(r.hero.floor, 33 - i as i32, "descending via {leg}");
@@ -141,7 +141,7 @@ fn visit(r: &mut Run) {
     assert_eq!(tile(r, FRIEND), None);
     assert_eq!(tile(r, WALL), Some(Tile::Blocker(Blocker::ThiefWall)));
 }
-fn guards(r: &mut Run) {
+pub(super) fn guards(r: &mut Run) {
     r.follow("U8 R U R4");
     assert_eq!(r.hero, loc(2, 5, 10));
     assert_eq!(r.stats.blue_keys, 0);
@@ -223,16 +223,12 @@ fn rescued_slot() -> Value {
         r.follow("L U3 R3");
         assert!(matches!(
             r.step(Up),
-            ActionResult::BlockedBy {
-                blocker: Blocker::Merchant
-            }
+            ActionResult::Dialogue(StoryBeat::CaptiveBoon)
         ));
         r.follow("L3 U3 R3");
         assert!(matches!(
             r.step(Up),
-            ActionResult::BlockedBy {
-                blocker: Blocker::OldMan
-            }
+            ActionResult::Dialogue(StoryBeat::CaptiveGold)
         ));
         r.follow("L3 D6 R");
         assert_eq!(

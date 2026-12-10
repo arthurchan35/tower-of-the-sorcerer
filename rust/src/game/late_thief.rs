@@ -58,8 +58,10 @@ pub(super) fn validate_prison(floor: &Floor) -> Result<()> {
                 .iter()
                 .all(|s| floor.get(s.at) == Some(&Tile::Blocker(Blocker::IronDoor)))
             && floor.get(BLUE.at) == Some(&Tile::Door(DoorColor::Blue))
-            && floor.get(JAIL.at).is_none(),
-        "invalid F2 guard formation, blue entrance or thief cell"
+            && floor.get(JAIL.at).is_none()
+            && floor.get(super::captives::GOLD.at) == Some(&Tile::Story(StoryBeat::CaptiveGold))
+            && floor.get(super::captives::BOON.at) == Some(&Tile::Story(StoryBeat::CaptiveBoon)),
+        "invalid F2 guard formation, blue entrance, thief cell or captives"
     );
     Ok(())
 }

@@ -59,6 +59,7 @@ pub struct Tower {
     pub(super) demon: super::demon::Court,
     pub(super) vampire: vampire::Phase,
     pub(super) red_key_purchase: Option<RedKeyPurchase>,
+    pub(super) prison_blessing: Option<super::captives::Blessing>,
     pub(super) bomb_use: Option<super::wizard::high::BombUse>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
@@ -162,6 +163,7 @@ impl Tower {
             captain,
             red_key_purchase: None,
             bomb_use: None,
+            prison_blessing: None,
             demon: super::demon::Court::new(
                 *stats
                     .get(&super::demon::GUARD)
@@ -550,7 +552,13 @@ fn read_floor(
             (ResourceKind::Actor, 17) if id == 16 && at == [0, 0].into() => {
                 Tile::Blocker(Blocker::OldMan)
             }
-            (ResourceKind::Actor, 3..=5 | 32) => Tile::Blocker(Blocker::OldMan),
+            (ResourceKind::Actor, 32) if (Location { floor: id, at }) == super::captives::GOLD => {
+                Tile::Story(StoryBeat::CaptiveGold)
+            }
+            (ResourceKind::Actor, 33) if (Location { floor: id, at }) == super::captives::BOON => {
+                Tile::Story(StoryBeat::CaptiveBoon)
+            }
+            (ResourceKind::Actor, 3..=5) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 16) if super::fire_jar::SITE == (Location { floor: id, at }) => {
                 ensure!(
                     m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
@@ -559,7 +567,7 @@ fn read_floor(
                 Tile::Story(StoryBeat::FireJarOffer)
             }
             (ResourceKind::Actor, 15 | 16) => Tile::Blocker(Blocker::Shop),
-            (ResourceKind::Actor, 7..=9 | 11 | 33) => Tile::Blocker(Blocker::Merchant),
+            (ResourceKind::Actor, 7..=9 | 11) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
             (ResourceKind::Environment, 3) => Tile::Door(DoorColor::Red),

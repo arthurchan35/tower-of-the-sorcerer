@@ -708,3 +708,6 @@ mod holy_water;
 
 #[path = "floor_scene/demon_chamber.rs"]
 mod demon_chamber;
+
+#[path = "floor_scene/captive_rewards.rs"]
+mod captive_rewards;
