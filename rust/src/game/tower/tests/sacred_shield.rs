@@ -41,7 +41,7 @@ fn previous() -> Run {
     )
     .unwrap()
 }
-fn berth() -> Run {
+pub(super) fn berth() -> Run {
     let mut r = previous();
     let start = r.stats;
     r.follow("R4 D6 L4 D3");

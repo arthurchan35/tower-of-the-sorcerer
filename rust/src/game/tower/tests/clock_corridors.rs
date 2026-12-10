@@ -146,7 +146,7 @@ fn the_optional_three_oclock_hint_consumes_only_its_guide() {
 }
 
 #[test]
-fn clock_stays_sealed_and_f38_cannot_claim_f39() {
+fn clock_cannot_be_reached_from_an_unpaid_corridor_and_f38_cannot_claim_f39() {
     let old = ready();
     let mut v = old.clone();
     v["hero"] = json!(loc(39, 10, 9));
@@ -193,14 +193,9 @@ fn clock_stays_sealed_and_f38_cannot_claim_f39() {
     funded.confirm(StoryBeat::KeyBundleOffer).unwrap();
     funded.hero = loc(39, 1, 2);
     let wallet = funded.stats;
-    for (at, dir, color) in [
-        (loc(39, 1, 2), Up, DoorColor::Blue),
-        (loc(39, 3, 8), Up, DoorColor::Yellow),
-    ] {
+    for (at, dir) in [(loc(39, 1, 2), Up), (loc(39, 3, 8), Up)] {
         funded.hero = at;
-        assert!(
-            matches!(funded.step(dir), ActionResult::BlockedBy {blocker: Blocker::SealedGate(c)} if c == color)
-        );
+        assert!(matches!(funded.step(dir), ActionResult::Bumped));
         assert_eq!((funded.hero, funded.stats), (at, wallet));
     }
 }

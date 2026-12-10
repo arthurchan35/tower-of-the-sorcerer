@@ -2,6 +2,7 @@ pub mod action;
 mod archmage;
 pub mod captain;
 mod captives;
+mod clock;
 pub mod combat;
 mod demon;
 mod dragon;
@@ -202,6 +203,19 @@ fn advance_turn(
                 feedback.next_state.set(AppState::Playing);
                 break;
             }
+            (AppState::Playing, TurnIntent::UseMirror) => {
+                if tower.has_mirror() {
+                    feedback.status.0 = if clock::reflect(&mut tower, &mut location, rules) {
+                        // Like a load, a same-floor teleport is a scene cut, not a walk across walls.
+                        current.set_changed();
+                        "The Mirror reflects you across F39, then disappears.".into()
+                    } else {
+                        "Use the Mirror on F39 with a clear reflection and a way back. You keep it."
+                            .into()
+                    };
+                }
+                break;
+            }
             (AppState::Playing, TurnIntent::UseUpFlyer) => {
                 if tower.has_flyer() {
                     feedback.status.0 = match flyer::cast(&mut tower, &mut location, &next_stats, rules) {
@@ -278,6 +292,10 @@ fn advance_turn(
         let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
         feedback.status.0 = describe(&result);
         match result {
+            ActionResult::ClockSolved => {
+                feedback.changed.write_batch(clock::FACE.map(TileChanged));
+                break;
+            }
             ActionResult::OpenedDoor { at, .. }
             | ActionResult::RevealedPassage { at }
             | ActionResult::RevealedWall { at }
@@ -440,6 +458,13 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::SacredRoomLimit => "This reward would exceed the stat limit.".into(),
         ActionResult::SacredSwordLimit => "The full sword bonus exceeds your attack limit.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),
+        ActionResult::ClockSolved => {
+            "Three o’clock. The clock doors open; a Mirror appears at the center.".into()
+        }
+        ActionResult::PickedUp {
+            item: ItemKind::Mirror,
+            ..
+        } => "Picked up the Mirror. Press M to reflect on F39.".into(),
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)

@@ -19,7 +19,7 @@ use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
 use crate::game::{
-    archmage, captives, demon, dragon, earthquake, flyer, freeze, holy_water, late_thief,
+    archmage, captives, clock, demon, dragon, earthquake, flyer, freeze, holy_water, late_thief,
     portal_corridor, puppet, wizard::high,
 };
 
@@ -90,7 +90,8 @@ const PUPPET: &str = "tower-f01-f49-v20";
 const CORRIDOR: &str = "tower-f01-f49-v21";
 const FINALE: &str = "tower-f01-f50-v1";
 const EARTHQUAKE: &str = "tower-f01-f50-v2";
-pub(super) const CONTENT: &str = "tower-f01-f50-v3";
+const UP_FLYER: &str = "tower-f01-f50-v3";
+pub(super) const CONTENT: &str = "tower-f01-f50-v4";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -122,6 +123,8 @@ pub(crate) struct Checkpoint {
     earthquake: Option<earthquake::Scroll>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     flyer: Option<flyer::Flyer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clock: Option<clock::Face>,
     cells: Vec<Delta>,
 }
 
@@ -353,6 +356,7 @@ impl Checkpoint {
                 || demon::owns(site)
                 || dragon::owns(site)
                 || archmage::owns(site)
+                || clock::owns(site)
                 || portal_corridor::owns(site)
             {
                 continue;
@@ -383,6 +387,7 @@ impl Checkpoint {
             red_key_purchase: tower.red_key_purchase,
             earthquake: tower.earthquake,
             flyer: tower.flyer,
+            clock: tower.clock,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -443,7 +448,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let flyer_era = self.content == CONTENT;
+        let clock_era = self.content == CONTENT;
+        let flyer_era = clock_era || self.content == UP_FLYER;
         let quake_era = flyer_era || self.content == EARTHQUAKE;
         ensure!(
             quake_era || self.earthquake.is_none(),
@@ -538,6 +544,10 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        ensure!(
+            clock_era || (self.clock.is_none() && !claims(clock::room)),
+            "F39 clock before its revision"
+        );
         let chamber_claim = claims(|s| s.floor == flyer::FLOOR);
         let wearing_sacred = self.stats.shield == Some(Shield::SacredShield);
         ensure!(
@@ -823,6 +833,10 @@ impl Checkpoint {
             ensure!(
                 corridor_era || d.site != portal_corridor::DOOR,
                 "F24 Red was sealed in this revision"
+            );
+            ensure!(
+                !clock::owns(d.site),
+                "F39 clock face comes from paid doors, not cell deltas"
             );
             changes.insert(d.site, d.value);
         }
@@ -1516,6 +1530,7 @@ impl Checkpoint {
             );
             dragon::release(&mut staged, won);
         }
+        clock::restore(&mut staged, self.clock)?;
         staged.flyer = self.flyer;
         if self.flyer == Some(flyer::Flyer::Spent) {
             // Attack never falls after F3. Current HP, unlike attack, may have
@@ -1659,7 +1674,10 @@ impl Checkpoint {
             .map(|(_, keys)| i64::from(keys))
             .sum();
             ensure!(
-                initial - net_yellow_on_board(&staged) + sales == i64::from(self.stats.yellow_keys),
+                initial - net_yellow_on_board(&staged)
+                    + sales
+                    + self.clock.map_or(0, clock::Face::released)
+                    == i64::from(self.stats.yellow_keys),
                 "yellow-key pickups and paid doors do not balance"
             );
         }
