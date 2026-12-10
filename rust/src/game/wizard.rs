@@ -12,6 +12,21 @@ use anyhow::{Result, ensure};
 pub(super) const ANTECHAMBER: i32 = 45;
 pub(super) const EAST_AISLE: i32 = 46;
 pub(super) const SOUTH_PASSAGE: i32 = 47;
+pub(super) const EAST_ENTRY: i32 = 48;
+pub(super) const POTION_GATE: Location = Location {
+    floor: EAST_ENTRY,
+    at: TilePos { col: 10, row: 9 },
+};
+
+/// The central Magic Guard encounter is not active yet. The source map has
+/// open ground on both sides, not a door or a wall. Walking and checkpoint
+/// reachability must respect the same boundary in either direction.
+pub(super) fn central_chamber_edge(from: Location, to: TilePos) -> bool {
+    from.floor == EAST_ENTRY
+        && from.at.row == 7
+        && to.row == 7
+        && matches!((from.at.col, to.col), (10, 9) | (9, 10))
+}
 
 pub(super) const NW_YELLOW: Location = Location {
     floor: SOUTH_PASSAGE,
@@ -23,7 +38,7 @@ pub(super) const NW_BLUE: Location = Location {
 };
 
 /// Open ground and the two paid doors in F47's northwest passage. The
-/// unlinked stair, merchant, western High Wizard and side gate stay solid.
+/// merchant, western High Wizard and side gate stay solid.
 pub(super) fn northwest(at: TilePos) -> bool {
     matches!((at.col, at.row), (1..=6, 10) | (1 | 3 | 5, 9) | (0, 3..=9))
 }
@@ -31,7 +46,7 @@ pub(super) fn northwest(at: TilePos) -> bool {
 pub(super) fn on_floor(id: i32) -> bool {
     matches!(
         id,
-        super::magic_guard::FLOOR | ANTECHAMBER | EAST_AISLE | SOUTH_PASSAGE
+        super::magic_guard::FLOOR | ANTECHAMBER | EAST_AISLE | SOUTH_PASSAGE | EAST_ENTRY
     )
 }
 
@@ -93,6 +108,20 @@ const SOUTH_PASSAGE_BOARD: [&[u8; 11]; 11] = [
     b"..y.w.y..@v",
 ];
 
+const EAST_ENTRY_BOARD: [&[u8; 11]; 11] = [
+    b".p.#..hhh..",
+    b"..F#b#####b",
+    b".W.#.#G#G#.",
+    b"#b##.......",
+    b"..s..#G#G#.",
+    b".##y######.",
+    b"t#.w.#...w.",
+    b".#a.h##m##.",
+    b"w##y##...#.",
+    b".#.K.#.j.#@",
+    b"^#d.p#...#v",
+];
+
 pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> {
     use ResourceKind::{Actor, Enemy, Environment as Env, Item};
     let board = match floor {
@@ -100,6 +129,7 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
         ANTECHAMBER => &ANTECHAMBER_BOARD,
         EAST_AISLE => &EAST_AISLE_BOARD,
         SOUTH_PASSAGE => &SOUTH_PASSAGE_BOARD,
+        EAST_ENTRY => &EAST_ENTRY_BOARD,
         _ => return None,
     };
     Some(
@@ -132,6 +162,9 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
             b'C' => (Actor, 42),
             b'D' => (Actor, 43),
             b'E' => (Actor, 44),
+            b'F' => (Actor, 45),
+            b'm' => (Env, 4),
+            b'j' => (Item, 30),
             b'l' => (Enemy, 2),
             b'S' => (Enemy, 5),
             b'g' => (Enemy, 10),
@@ -160,6 +193,19 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
                 Blocker::DormantEnemy(id)
             }
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
+            _ => return None,
+        });
+    }
+    if floor == EAST_ENTRY {
+        return Some(match (kind, id) {
+            (Environment, 1) => Blocker::SealedGate(DoorColor::Yellow),
+            (Environment, 2) if at != POTION_GATE.at => Blocker::SealedGate(DoorColor::Blue),
+            (Environment, 4) => Blocker::MagicDoor,
+            (Actor, 45) => Blocker::OldMan,
+            (Enemy, 26) if at == [9, 4].into() => return None,
+            (Enemy, _) => Blocker::DormantEnemy(id),
+            (Item, 5) if at.row == 10 && (6..=8).contains(&at.col) => return None,
+            (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });
     }
@@ -262,6 +308,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             let corner_blocked = at == [0, 6].into() && occupied(0, 5);
             i32::from(lower_blocked) * cost(2, 5) + i32::from(corner_blocked) * cost(1, 6)
         }
+        // Walking home from north of the F48 Apprentice recrosses (10,4).
+        // Starting on that square or in its cleared gallery incurs no extra hit.
+        (EAST_ENTRY, 10, 5..=10) | (EAST_ENTRY, 4..=9, 10) => cost(10, 4),
         // The F47 passage folds back through two adjacent squares of the same
         // caster. At (4,1) an unclaimed potion is a guaranteed unwarded step
         // left: its 200 HP pays both return pulses without another fight.
@@ -292,13 +341,20 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
 
 fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
     let local = local_retreat_cost(to.floor, tower.floor(to.floor), to.at, defeated);
-    if to.floor == SOUTH_PASSAGE {
-        // The down stair lands south of F46’s Apprentice. Returning to that
-        // square is not an escape unless the next F46 pulse is survivable.
-        local + local_retreat_cost(EAST_AISLE, tower.floor(EAST_AISLE), [10, 1].into(), None)
-    } else {
-        local
-    }
+    // Follow the same authored return landings used during play. A new floor
+    // cannot turn a still-live caster on an earlier floor into a free exit.
+    let return_pad = match to.floor {
+        EAST_ENTRY => Location {
+            floor: SOUTH_PASSAGE,
+            at: [0, 9].into(),
+        },
+        SOUTH_PASSAGE => Location {
+            floor: EAST_AISLE,
+            at: [10, 1].into(),
+        },
+        _ => return local,
+    };
+    local + retreat_cost(tower, return_pad, None)
 }
 
 /// The ordinary turn must leave the hero alive with a walkable retreat.

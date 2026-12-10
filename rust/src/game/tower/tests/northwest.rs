@@ -7,7 +7,7 @@ use super::*;
 use crate::game::wizard::{NW_BLUE, NW_YELLOW, high};
 use serde_json::json;
 
-fn at_pin(route: CacheRoute, revisit: bool) -> Run {
+pub(super) fn at_pin(route: CacheRoute, revisit: bool) -> Run {
     let mut r = entrance(route);
     r.follow("L2 U3 R3 U2 L3 U4");
     if revisit {
@@ -38,7 +38,7 @@ fn funded(revisit: bool) -> Run {
 }
 
 #[test]
-fn both_gates_persist_the_unlinked_stair_and_west_column_are_not_shortcuts() {
+fn both_gates_persist_and_the_west_column_is_not_a_shortcut() {
     for tight_hp in [false, true] {
         let mut r = funded(tight_hp);
         let starting_hp = r.stats.health;
@@ -75,11 +75,8 @@ fn both_gates_persist_the_unlinked_stair_and_west_column_are_not_shortcuts() {
         );
         restore(&mut r);
         r.follow("L");
-        assert!(matches!(
-            r.step(Left),
-            ActionResult::UnlinkedStair { stair: Stair::Up }
-        ));
-        r.follow("D L");
+        assert!(matches!(r.step(Left), ActionResult::ChangedFloor { to } if to == loc(48, 10, 1)));
+        assert!(matches!(r.step(Down), ActionResult::ChangedFloor { to } if to == loc(47, 0, 9)));
         assert_eq!((r.hero, r.stats.health), (loc(47, 0, 9), starting_hp));
         restore(&mut r);
         r.follow("D4");

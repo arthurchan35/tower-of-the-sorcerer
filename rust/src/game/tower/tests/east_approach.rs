@@ -12,6 +12,7 @@ pub(super) enum CacheRoute {
     LeaveBomb,
     Skip,
     SpendSpareKeys,
+    SaveBlueForF48,
 }
 use CacheRoute::*;
 
@@ -20,8 +21,10 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     static NO_YELLOW: OnceLock<Value> = OnceLock::new();
     static NO_BOMB: OnceLock<Value> = OnceLock::new();
     static TIGHT: OnceLock<Value> = OnceLock::new();
+    static ONE_BLUE: OnceLock<Value> = OnceLock::new();
     let tight = route == SpendSpareKeys;
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT }.get_or_init(|| {
+    let spare = route == SaveBlueForF48;
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys, clear the F40
         // treasury and visit the F34, F32 and F31 reserves.
@@ -39,8 +42,14 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         r.follow("U4 R2 U2 L4 D D R2 D2 L4 U L U6 R U R3 D R2 U R4 D4 U4 L4 D L U L D6 R D3 U9");
         r.follow("R U R4 D3 L2 D7 L2 U L U3 U2 U3 L U L4 R4 D R D9 U2 R5 U3 L4 U4 L2 R2 D4 R4 D3 L2 D2 R2 D");
         r.follow("L9 R9 U L5 D2 L D L2 U3 L2 D3 R D R9 L U2 L D2 L2 U6 L U4 L U L4 D4 R10 D5");
-        r.follow("U2 L2 D3 L R U3 R2 D3 U4 L10 U5 R U R4 D2 R D7 L6 U2 R2 D3 R3 U R5 D2 L9 R9 L2 U2 L3 D3 U9");
-        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), 3633, true));
+        r.follow("U2 L2 D3 L");
+        if spare {
+            // Earn the F4 +500 potion before the F41 halving; return to the same F6 square.
+            r.follow("R U3 L3 U2 L5 U5 D R3 U2 R2 D10 L5 U4 R2 U R7 U3 L R2");
+            r.follow("L D3 L7 D L2 D5 R4 U10 L2 D2 L3 U2 D4 R5 D2 R3 D3 L");
+        }
+        r.follow("R U3 R2 D3 U4 L10 U5 R U R4 D2 R D7 L6 U2 R2 D3 R3 U R5 D2 L9 R9 L2 U2 L3 D3 U9");
+        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if spare { 4133 } else { 3633 }, true));
         // Same trip with or without the optional F37 treasury. Its three
         // yellow keys are the only difference in the final key budget.
         r.follow("D9 U R U2 L U7 R L U L4 D6 R5 D3 U9 D9 U4 D4 R5 U5 R5 U L U R9 L9");
@@ -48,19 +57,24 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         if route != Skip {
             assert!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero));
             match route {
-                CarryBomb | SpendSpareKeys => r.follow("R4 U2 L D L D L2"),
+                CarryBomb | SpendSpareKeys | SaveBlueForF48 => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
                 Skip => unreachable!(),
             }
         }
         r.follow("U3 R U L");
-        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), matches!(route, CarryBomb | SpendSpareKeys)));
+        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), matches!(route, CarryBomb | SpendSpareKeys | SaveBlueForF48)));
         if tight {
             // Spend exactly one optional blue at F38 (3,5) and retrace the cleared route.
             r.follow("R8 D R D9 L9 U3 R U2 R L D2 L D3 R9 U9 L U L8");
             assert_eq!((r.hero, r.stats.blue_keys), (loc(38,1,10), 2));
         }
-        r.follow("R9 L D3 R D2 L D4 R L4 U10 D4 L2 D3 L D2 R U U4 R2 D4");
+        if spare {
+            // Take the F38 (8,2) yellow, skip the optional F41 blue room.
+            r.follow("R8 D R D7 L2 R2 U7 L U R L D3 R D2 L D4 R L4 U10 D8");
+        } else {
+            r.follow("R9 L D3 R D2 L D4 R L4 U10 D4 L2 D3 L D2 R U U4 R2 D4");
+        }
         super::captain_farewell::encounter(&mut r);
         r.follow("R U5 L3 U4 L2 D9");
         if tight {
@@ -71,9 +85,14 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         if tight {
             r.follow("L3 R3");
         }
-        let (hp, yellow) = if tight { (1884, 1) } else if route != Skip { (1884, 3) } else { (1484, 0) };
+        let (hp, attack, gold, yellow, blue) = match route {
+            SaveBlueForF48 => (1934, 148, 785, 1, 2),
+            SpendSpareKeys => (1884, 151, 769, 1, 0),
+            Skip => (1484, 151, 769, 0, 1),
+            _ => (1884, 151, 769, 3, 1),
+        };
         assert_eq!((r.hero,r.stats.health,r.stats.attack,r.stats.defense,r.stats.gold,
-            r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,151,202,769,yellow,u32::from(!tight)));
+            r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,attack,202,gold,yellow,blue));
         let mut old = save(&r);
         old["content"] = json!("tower-f01-f47-v3");
         old

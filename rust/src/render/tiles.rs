@@ -259,7 +259,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
         Tile::Blocker(Blocker::JadeShield) => "iron_shield",
-        Tile::Blocker(Blocker::SacredSword) => "iron_sword",
+        Tile::Blocker(Blocker::SacredSword | Blocker::DormantItem(30)) => "iron_sword",
         Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
         Tile::Blocker(Blocker::GoldenJarMerchant | Blocker::ScrollMerchant) => "key_merchant",

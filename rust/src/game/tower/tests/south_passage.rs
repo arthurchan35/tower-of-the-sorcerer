@@ -192,7 +192,8 @@ fn minimum_healing_route_and_old_or_unreachable_save_claims() {
         );
     }
     let mut next_floor = returned.clone();
-    next_floor["hero"] = json!(loc(48, 0, 0));
+    next_floor["content"] = json!("tower-f01-f47-v6");
+    next_floor["hero"] = json!(loc(48, 10, 1));
     assert!(
         load(next_floor).is_err(),
         "F48 is not part of this revision"
@@ -310,7 +311,10 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
     assert_eq!(floor.get([0, 10].into()), Some(&Tile::Stairs(Stair::Up)));
     // A fresh tower would mask an accidentally linked stair behind F20’s
     // victory gate. Check with the genuine late-game tower instead.
-    assert_eq!(prepared().tower.landing(loc(47, 0, 10)), None);
+    assert_eq!(
+        prepared().tower.landing(loc(47, 0, 10)),
+        Some(loc(48, 10, 1))
+    );
     let mut seen = HashSet::new();
     let mut pending = vec![start];
     while let Some(at) = pending.pop() {
