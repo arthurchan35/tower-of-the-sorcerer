@@ -200,22 +200,28 @@ pub(super) fn budget(
     stats: &PlayerStats,
     down: u8,
     extra_corner: bool,
-) -> Result<(), Option<i64>> {
+) -> Result<(), ActionResult> {
     let left = (CARDINAL & !down).count_ones() as usize + usize::from(extra_corner);
     let weak = tower.demon.weak();
+    let fights = std::iter::repeat_n(&tower.demon.guard, left).chain([&weak]);
     super::combat::survive_with_reserve(
         stats,
-        std::iter::repeat_n(&tower.demon.guard, left).chain([&weak]),
+        fights.clone(),
         super::wizard::minimum_after(tower, F49_UPPER, None),
     )
+    .map_err(|hp_needed| ActionResult::DemonRefused { hp_needed })?;
+    if !super::combat::coin_rewards_fit(stats, fights) {
+        return Err(ActionResult::CombatRewardLimit);
+    }
+    Ok(())
 }
 
 pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {
     if *hero != F49_UPPER || tower.demon.phase != Phase::Dormant || !prerequisites(tower) {
         return ActionResult::Bumped;
     }
-    if let Err(hp_needed) = budget(tower, stats, 0, false) {
-        return ActionResult::DemonRefused { hp_needed };
+    if let Err(refusal) = budget(tower, stats, 0, false) {
+        return refusal;
     }
     *hero = TRIGGER;
     let changes = project(tower, Stable::Active { fallen: 0 });
@@ -242,9 +248,7 @@ pub(super) fn refusal(
     if down & CARDINAL != CARDINAL {
         return Some(ActionResult::DemonFormation);
     }
-    budget(tower, stats, down, corner)
-        .err()
-        .map(|hp_needed| ActionResult::DemonRefused { hp_needed })
+    budget(tower, stats, down, corner).err()
 }
 
 pub(super) fn victory(tower: &mut Tower, site: Location, id: u32) -> Option<StoryBeat> {

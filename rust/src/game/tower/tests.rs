@@ -264,6 +264,7 @@ mod clock_mirror;
 mod cross;
 mod down_flyer;
 mod foothold;
+mod lucky_coin;
 mod scepter;
 
 mod silver_sword;

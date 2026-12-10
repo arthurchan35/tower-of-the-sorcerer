@@ -363,6 +363,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
+            ItemKind::LuckyCoin => "lucky_coin",
             ItemKind::Mirror => "mirror",
             ItemKind::UpFlyer | ItemKind::DownFlyer => "up_flyer",
             ItemKind::DragonDagger => "iron_sword",

@@ -1,6 +1,7 @@
 {
   "tile_size": 32,
   "sheets": {
+    "F0-LuckyCoin.png": { "columns": 4, "rows": 1 },
     "F39-Mirror.png": { "columns": 1, "rows": 1 },
     "F44-UpFlyer.png": { "columns": 1, "rows": 1 },
     "F26-Puppet.png": { "columns": 1, "rows": 1 },
@@ -59,6 +60,7 @@
     }
   },
   "entries": {
+    "lucky_coin": { "sheet": "F0-LuckyCoin.png", "frames": [[0, 0], [1, 0], [2, 0], [3, 0]], "fps": 3.0 },
     "mirror": { "sheet": "F39-Mirror.png", "frames": [[0, 0]], "fps": 0.0 },
     "up_flyer": { "sheet": "F44-UpFlyer.png", "frames": [[0, 0]], "fps": 0.0 },
     "giant_octopus": { "sheet": "F15-Octopus.png", "frames": [[0, 0], [1, 0]], "fps": 2.0 },

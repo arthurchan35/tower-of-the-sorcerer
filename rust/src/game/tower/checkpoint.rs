@@ -20,7 +20,7 @@ use crate::game::{
 };
 use crate::game::{
     archmage, captives, clock, demon, down_flyer, dragon, earthquake, flyer, freeze, holy_water,
-    late_thief, portal_corridor, puppet, scepter, wizard::high,
+    late_thief, lucky_coin, portal_corridor, puppet, scepter, wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -93,7 +93,8 @@ const EARTHQUAKE: &str = "tower-f01-f50-v2";
 const UP_FLYER: &str = "tower-f01-f50-v3";
 const CLOCK: &str = "tower-f01-f50-v4";
 const SCEPTER: &str = "tower-f01-f50-v5";
-pub(super) const CONTENT: &str = "tower-f01-f50-v6";
+const DOWN_FLYER: &str = "tower-f01-f50-v6";
+pub(super) const CONTENT: &str = "tower-f01-f50-v7";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -460,7 +461,9 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let down_era = self.content == CONTENT;
+        let coin_era = self.content == CONTENT;
+        let spent_down = self.down_flyer == Some(down_flyer::Phase::Spent);
+        let down_era = coin_era || self.content == DOWN_FLYER;
         let scepter_era = down_era || self.content == SCEPTER;
         let reflected_here = self
             .clock
@@ -580,6 +583,11 @@ impl Checkpoint {
         ensure!(
             down_era || !claims(down_flyer::new_room),
             "sealed historical F41 side room"
+        );
+        ensure!(
+            (!spent_down || coin_era)
+                && (spent_down || !(self.stats.has_lucky_coin || claims(|s| s.floor == 0))),
+            "F0 or Lucky Coin without a current spent Down Flyer"
         );
         let chamber_claim = claims(|s| s.floor == flyer::FLOOR);
         let wearing_sacred = self.stats.shield == Some(Shield::SacredShield);
@@ -907,6 +915,15 @@ impl Checkpoint {
         ensure!(
             !center_claimed || empty(foothold::F43_CENTER_GATE),
             "F43 center cache reached without its paid yellow gate"
+        );
+        ensure!(
+            self.stats.has_lucky_coin == empty(lucky_coin::ITEM)
+                && self
+                    .cells
+                    .iter()
+                    .filter(|d| d.site.floor == 0)
+                    .all(|d| d.site == lucky_coin::ITEM && d.value == Cell::Empty),
+            "Lucky Coin and F0 board disagree"
         );
         let took_jade_shield = changes.get(&foothold::JADE_SHIELD) == Some(&Cell::Empty);
         ensure!(
@@ -1576,6 +1593,17 @@ impl Checkpoint {
         }
         clock::restore(&mut staged, self.clock)?;
         down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
+        if spent_down {
+            // Down Flyer restoration already proves the real F41 pickup route.
+            // F0 is not a stair/search root for any other floor or receipt.
+            ensure!(
+                lucky_coin::route(&staged)
+                    && (self.hero.floor != 0 || staged.rooted_ground(lucky_coin::ENTRY, self.hero))
+                    && (!self.stats.has_lucky_coin
+                        || staged.rooted_ground(lucky_coin::ENTRY, lucky_coin::ITEM)),
+                "unreachable F0 room or coin"
+            );
+        }
         staged.flyer = self.flyer;
         if self.flyer == Some(flyer::Flyer::Spent) {
             // Attack never falls after F3. Current HP, unlike attack, may have
@@ -1595,8 +1623,13 @@ impl Checkpoint {
             }
             ensure!(
                 self.hero.floor != flyer::FLOOR
-                    || crate::game::combat::survive_formation(&self.stats, remaining).is_ok(),
-                "unfunded F44 combat"
+                    || (crate::game::combat::survive_formation(
+                        &self.stats,
+                        remaining.iter().copied()
+                    )
+                    .is_ok()
+                        && crate::game::combat::rewards_fit(&self.stats, remaining)),
+                "unfunded F44 combat or reward"
             );
         }
         staged.earthquake = self.earthquake;

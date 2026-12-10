@@ -55,6 +55,11 @@ pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location)
                 hp_needed: Some(hp_needed),
             };
         }
+        CombatOutcome::PlayerWins { .. }
+            if !super::combat::coin_rewards_fit(stats, [&tower.knight_captain.enemy]) =>
+        {
+            return ActionResult::CombatRewardLimit;
+        }
         CombatOutcome::PlayerWins { .. } => {}
     }
     *hero = TRIGGER;

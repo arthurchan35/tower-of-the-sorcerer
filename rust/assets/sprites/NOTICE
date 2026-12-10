@@ -1,4 +1,4 @@
-Except for F15-Octopus.png, F26-Puppet.png, F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png, F37-Bomb.png, F39-Mirror.png and F44-UpFlyer.png, the PNG files in this directory are pixel-art sprites originally distributed
+Except for F0-LuckyCoin.png, F15-Octopus.png, F26-Puppet.png, F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png, F37-Bomb.png, F39-Mirror.png and F44-UpFlyer.png, the PNG files in this directory are pixel-art sprites originally distributed
 under the Apache License 2.0 by the open-source 魔塔 (Magic Tower) remake at
 https://gitee.com/duan-zhao-yu/MoTa.
 
@@ -30,3 +30,5 @@ this Rust port. No external artwork was used.
 F39-Mirror.png: original looking-glass pixel art drawn for this Rust port.
 
 F44-UpFlyer.png: original winged-device pixel art drawn for this Rust port.
+
+F0-LuckyCoin.png: original four-frame spinning coin drawn for this Rust port.

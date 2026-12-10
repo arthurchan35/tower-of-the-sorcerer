@@ -23,12 +23,7 @@ fn earned() -> Run {
 fn build_earned() -> Value {
     let mut r = super::clock_mirror::entrance();
     r.follow("U R U5 R D R2 D L2 D3 L2 D3 R3 U R2 D R4 D R"); // F40 bank → F39 on the descent.
-    r.follow("U4 R U2 L U4 R L9 D L D9 R10 U9 L3 D L6 D9 R2 U2 R3 D2 L3 U L U8 L R9 L U L4 D10 L");
-    r.follow("U9 D9 U9 L4 D L D9 R9 L8 U L U L");
-    r.follow("D4 L10 U5 D4 U9 D9 U2 L4 U L U6 R U R4 R D6 L D3 U9");
-    r.follow("D9 U2 R3 D3 R2 L9 R9 U L5 D2 L D L2 U3 L2 D3 R D R5 U7 L U3 L U L4");
-    r.follow("D4 R10 D5 U4 L10 U5 D R2 U2 R3 D10 L5 U3 R10 D4 L2 U6 L2 D L D5 L4 U9");
-    assert_eq!(r.hero, loc(1, 1, 10));
+    descend_f39_to_f1(&mut r);
     r.follow("R9 D7 L6 U5 L2 D L D7"); // Real southwestern pickup.
     assert!(r.tower.has_scepter());
     r.follow("U8 R3 D5 R6 U7 L9");
@@ -53,6 +48,41 @@ fn build_earned() -> Value {
     );
     assert!(r.tower.has_mirror() && !r.tower.visited_f42);
     save(&r)
+}
+fn descend_f39_to_f1(r: &mut Run) {
+    r.follow("U4 R U2 L U4 R L9 D L D9 R10 U9 L3 D L6 D9 R2 U2 R3 D2 L3 U L U8 L R9 L U L4 D10 L");
+    r.follow("U9 D9 U9 L4 D L D9 R9 L8 U L U L");
+    r.follow("D4 L10 U5 D4 U9 D9 U2 L4 U L U6 R U R4 R D6 L D3 U9");
+    r.follow("D9 U2 R3 D3 R2 L9 R9 U L5 D2 L D L2 U3 L2 D3 R D R5 U7 L U3 L U L4");
+    r.follow("D4 R10 D5 U4 L10 U5 D R2 U2 R3 D10 L5 U3 R10 D4 L2 U6 L2 D L D5 L4 U9");
+    assert_eq!(r.hero, loc(1, 1, 10));
+}
+
+pub(super) fn banked_f1() -> Run {
+    static SLOT: OnceLock<Value> = OnceLock::new();
+    load(
+        SLOT.get_or_init(|| {
+            let mut r = earned();
+            west(&mut r, true);
+            wall(&mut r);
+            r.follow("L R D3 L D L4 D3");
+            assert!(clock::reflect(
+                &mut r.tower,
+                &mut r.hero,
+                TurnRules::STANDARD
+            ));
+            r.follow("D U2"); // Pick up the separate Flyer; reach the north stair.
+            assert!(r.tower.has_down_flyer());
+            r.follow("U D9 R5");
+            assert_eq!(r.hero, loc(39, 9, 0));
+            descend_f39_to_f1(&mut r);
+            r.follow("R9 D7 L5 D3");
+            assert_eq!((r.hero, r.stats.gold), (loc(1, 5, 0), 836));
+            save(&r)
+        })
+        .clone(),
+    )
+    .unwrap()
 }
 fn west(r: &mut Run, visit: bool) {
     if visit {

@@ -44,11 +44,12 @@ pub(super) enum Phase {
     Pinned,
     Ground,
     Held,
+    Spent,
 }
 
 impl Phase {
     pub(super) fn split(self) -> bool {
-        matches!(self, Self::Ground | Self::Held)
+        matches!(self, Self::Ground | Self::Held | Self::Spent)
     }
     fn hidden(self) -> bool {
         matches!(self, Self::Hidden | Self::HiddenShifted)
@@ -58,7 +59,7 @@ impl Phase {
             Self::Hidden | Self::Exposed => Some(EAST),
             Self::HiddenShifted | Self::ExposedShifted => Some(SHIFT),
             Self::Pinned => Some(PIN),
-            Self::Ground | Self::Held => None,
+            Self::Ground | Self::Held | Self::Spent => None,
         }
     }
 }
@@ -296,7 +297,7 @@ pub(super) fn restore(
         Phase::Exposed | Phase::ExposedShifted | Phase::Pinned => {
             t.set(p.actor().unwrap(), Tile::Enemy(t.down_high))
         }
-        Phase::Ground | Phase::Held => {
+        Phase::Ground | Phase::Held | Phase::Spent => {
             t.set(CUT, Tile::Wall);
             if p == Phase::Ground {
                 t.set(DROP, Tile::Item(ItemKind::DownFlyer));

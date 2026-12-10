@@ -141,12 +141,7 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
         yellow_keys: 2,
         blue_keys: 1,
         red_keys: 3,
-        has_cross: false,
-        has_pickaxe: false,
-        has_bomb: false,
-        has_holy_water: false,
-        has_dragon_dagger: false,
-        has_freeze_charm: false,
+        ..PlayerStats::default()
     };
     let before = run.stats;
     assert!(run.confirm(StoryBeat::Ambush).is_none());

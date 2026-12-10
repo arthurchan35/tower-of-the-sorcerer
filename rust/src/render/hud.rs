@@ -106,6 +106,7 @@ pub fn sync_stats(
     );
     if let Ok(mut gear) = gear_label.single_mut() {
         **gear = [
+            p.has_lucky_coin.then_some("Lucky Coin"),
             p.weapon.map(|w| w.name()),
             p.shield.map(|s| s.name()),
             p.has_cross.then_some("Cross"),
@@ -115,7 +116,7 @@ pub fn sync_stats(
             tower.has_mirror().then_some("Mirror [M]"),
             tower.has_earthquake().then_some("Earthquake [E]"),
             tower.has_flyer().then_some("Up Flyer [U]"),
-            tower.has_down_flyer().then_some("Down Flyer"),
+            tower.has_down_flyer().then_some("Down Flyer [J]"),
             p.has_pickaxe.then_some("Pickaxe [P]"),
             p.has_bomb.then_some("Bomb [B]"),
             p.has_holy_water.then_some("Holy Water [H]"),

@@ -88,23 +88,28 @@ pub(super) fn blocks_phasing(tower: &Tower, to: Location) -> bool {
         && ((to.at.col == 7 && to.at.row <= 7) || (to.at.col >= 8 && matches!(to.at.row, 3 | 7)))
 }
 
-/// None means impenetrable armor; Some is additional HP, not an HP threshold.
-/// Account for *all* surviving counters, even when each fight alone is safe.
-pub(super) fn survival(tower: &Tower, stats: &PlayerStats) -> Result<(), Option<i64>> {
+/// Account for all surviving guards before sealing both exits; room for
+/// the last Coin payout matters even when each fight alone would fit.
+pub(super) fn survival(tower: &Tower, stats: &PlayerStats) -> Result<(), ActionResult> {
     let mut guards = Vec::new();
     for (site, id) in GUARDS {
         match tower.floor(33).get(site.at) {
             None => (),
             Some(Tile::Enemy(e)) if e.id == id => guards.push(e),
-            _ => return Err(None),
+            _ => return Err(ActionResult::VaultRefused { hp_needed: None }),
         }
     }
-    super::combat::survive_formation(stats, guards)
+    super::combat::survive_formation(stats, guards.iter().copied())
+        .map_err(|hp_needed| ActionResult::VaultRefused { hp_needed })?;
+    if !super::combat::coin_rewards_fit(stats, guards) {
+        return Err(ActionResult::CombatRewardLimit);
+    }
+    Ok(())
 }
 
 pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {
-    if let Err(hp_needed) = survival(tower, stats) {
-        return ActionResult::VaultRefused { hp_needed };
+    if let Err(refusal) = survival(tower, stats) {
+        return refusal;
     }
     *hero = TRIGGER;
     let has_guards = GUARDS
