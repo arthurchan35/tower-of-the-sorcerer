@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::game::stats::MAX_SAVED_STAT;
 use crate::game::story::{
-    HEALING_MERCHANT, LATE_BLUE_KEYS, LATE_BLUE_MERCHANT, YELLOW_KEY_MERCHANT, YELLOW_KEYS,
+    EARLY_YELLOWS, HEALING_MERCHANT, LATE_BLUE_KEYS, LATE_BLUE_MERCHANT, YELLOW_KEY_MERCHANT,
+    YELLOW_KEYS,
 };
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
@@ -94,7 +95,8 @@ const UP_FLYER: &str = "tower-f01-f50-v3";
 const CLOCK: &str = "tower-f01-f50-v4";
 const SCEPTER: &str = "tower-f01-f50-v5";
 const DOWN_FLYER: &str = "tower-f01-f50-v6";
-pub(super) const CONTENT: &str = "tower-f01-f50-v7";
+const LUCKY_COIN: &str = "tower-f01-f50-v7";
+pub(super) const CONTENT: &str = "tower-f01-f50-v8";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -164,6 +166,7 @@ enum Cell {
     RedKeyTip,
     MerchantTip,
     KeyBundleTip,
+    EarlyYellowKeyTip,
     YellowKeyTip,
     LateBlueKeyTip,
     HealingTip,
@@ -198,6 +201,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::RedKeyTip)) => Self::RedKeyTip,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
+            Some(Tile::Story(StoryBeat::EarlyYellowKeyTip)) => Self::EarlyYellowKeyTip,
             Some(Tile::Story(StoryBeat::YellowKeyTip)) => Self::YellowKeyTip,
             Some(Tile::Story(StoryBeat::EarthquakeTip)) => Self::EarthquakeTip,
             Some(Tile::Story(StoryBeat::HealingTip)) => Self::HealingTip,
@@ -461,7 +465,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let coin_era = self.content == CONTENT;
+        let early_yellow_era = self.content == CONTENT;
+        let coin_era = early_yellow_era || self.content == LUCKY_COIN;
         let spent_down = self.down_flyer == Some(down_flyer::Phase::Spent);
         let down_era = coin_era || self.content == DOWN_FLYER;
         let scepter_era = down_era || self.content == SCEPTER;
@@ -602,6 +607,10 @@ impl Checkpoint {
         ensure!(
             !chamber_claim || self.flyer == Some(flyer::Flyer::Spent),
             "F44 without a spent Up Flyer"
+        );
+        ensure!(
+            early_yellow_era || !claims(|s| s == EARLY_YELLOW_MERCHANT),
+            "F7 merchant was inactive in this revision"
         );
         let center_claimed = claims(foothold::f43_center_cache);
         ensure!(
@@ -1213,8 +1222,18 @@ impl Checkpoint {
         if farewell {
             crate::game::farewell::complete(&mut staged);
         }
-        let initial_yellow =
-            (highest_floor >= 34 || bundle_era || red_sold).then(|| net_yellow_on_board(&staged));
+        let early_yellow_sold = changes.contains_key(&EARLY_YELLOW_MERCHANT);
+        // Once a shop approach has been opened, removing its receipt must not
+        // turn the same five keys into a new unsold offer (including on v7).
+        let f7_market = early_yellow_sold
+            || [[4, 6], [6, 6]].into_iter().any(|at| {
+                empty(Location {
+                    at: at.into(),
+                    ..EARLY_YELLOW_MERCHANT
+                })
+            });
+        let initial_yellow = (highest_floor >= 34 || bundle_era || red_sold || f7_market)
+            .then(|| net_yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
         let Some(&Tile::Item(ItemKind::Weapon {
             attack_bonus: knight_bonus,
@@ -1322,6 +1341,16 @@ impl Checkpoint {
                     Some(Cell::HealingTip) => staged.set(site, Tile::Story(StoryBeat::HealingTip)),
                     Some(Cell::Empty) => staged.clear(site),
                     _ => bail!("invalid F45 merchant stage"),
+                }
+                continue;
+            }
+            if site == EARLY_YELLOW_MERCHANT {
+                match changes.get(&site) {
+                    Some(Cell::EarlyYellowKeyTip) => {
+                        staged.set(site, Tile::Story(StoryBeat::EarlyYellowKeyTip))
+                    }
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid F7 merchant stage"),
                 }
                 continue;
             }
@@ -1742,8 +1771,19 @@ impl Checkpoint {
                 ),
             "unreachable F45 healing merchant"
         );
+        // The three original berths all connect on open ground at (5,9),
+        // independently of which of the two original shop doors was paid.
+        ensure!(
+            !early_yellow_sold
+                || staged.f7_shop_ground(Location {
+                    at: [5, 9].into(),
+                    ..EARLY_YELLOW_MERCHANT
+                }),
+            "unreachable F7 yellow-key merchant"
+        );
         if let Some(initial) = initial_yellow {
             let sales: i64 = [
+                (EARLY_YELLOW_MERCHANT, EARLY_YELLOWS),
                 (BUNDLE_MERCHANT, BUNDLE_YELLOWS),
                 (YELLOW_KEY_MERCHANT, YELLOW_KEYS),
             ]
@@ -1897,7 +1937,7 @@ impl Checkpoint {
                 "save contains an unreachable foothold cell"
             );
         }
-        if bundle_era || red_sold || empty(late_thief::BLUE) {
+        if bundle_era || red_sold || empty(late_thief::BLUE) || early_yellow_sold {
             // Count each authored sale once, whether its merchant stays for a tip or has left.
             let blue_balance: i64 =
                 board_cells(&baseline)

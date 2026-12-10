@@ -8,7 +8,7 @@ fn gate_present(run: &Run) -> bool {
     )
 }
 
-pub(super) fn after_red_key_supplies() -> Run {
+pub(super) fn after_red_key() -> Run {
     let mut run = super::shield::after_post_shield_slime();
     run.follow("U L U R5 U3 D3 L5 U3 L U L4");
     assert_eq!(run.hero, loc(7, 0, 9));
@@ -64,6 +64,11 @@ pub(super) fn after_red_key_supplies() -> Run {
     ));
     assert_eq!(run.hero, loc(8, 9, 9));
     assert_eq!((run.stats.health, run.stats.red_keys), (500, 1));
+    run
+}
+
+pub(super) fn after_red_key_supplies() -> Run {
+    let mut run = after_red_key();
     run.follow("D L R2 U2 L2");
     assert_eq!(run.hero, loc(8, 8, 10));
     assert_eq!(

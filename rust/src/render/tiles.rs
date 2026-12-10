@@ -352,6 +352,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             | StoryBeat::RedKeyTip
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
+            | StoryBeat::EarlyYellowKeyOffer
+            | StoryBeat::EarlyYellowKeyTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
             | StoryBeat::EarthquakeOffer
@@ -510,6 +512,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
+            | StoryBeat::EarlyYellowKeyOffer
+            | StoryBeat::EarlyYellowKeyTip
             | StoryBeat::YellowKeyOffer
             | StoryBeat::YellowKeyTip
             | StoryBeat::EarthquakeOffer
