@@ -30,7 +30,7 @@ fn mouth() -> Run {
 fn one_paid_door_one_melee_and_three_ground_potions_survive_each_restart() {
     let mut r = mouth();
     let mut expected = save(&r);
-    assert_eq!(expected["content"], "tower-f01-f49-v13");
+    assert_eq!(expected["content"], checkpoint::CONTENT);
     let before = r.stats;
     assert!(matches!(
         r.step(Left),

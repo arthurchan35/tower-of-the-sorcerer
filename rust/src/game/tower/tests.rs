@@ -292,6 +292,7 @@ mod magic_guards;
 mod captain_farewell;
 mod west_aisle;
 
+mod center_cache;
 mod central_guards;
 mod east_approach;
 mod east_entry;
