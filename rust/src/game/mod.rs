@@ -1,5 +1,6 @@
 pub mod action;
 pub mod captain;
+mod captives;
 pub mod combat;
 mod demon;
 pub use demon::Cue as DemonCue;
@@ -286,6 +287,9 @@ fn advance_turn(
 
 fn describe(result: &ActionResult) -> String {
     match result {
+        ActionResult::Dialogue(story::StoryBeat::CaptiveBoon) => {
+            "Enter to accept, Esc to decline.".into()
+        }
         ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
         ActionResult::ShieldTrapSprung => "A wall rises north of the pressure plate.".into(),
         ActionResult::ShieldTrapNeedsKeys(keys) => {

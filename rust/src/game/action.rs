@@ -239,6 +239,17 @@ pub fn step_player(
         Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
             ActionResult::Dialogue(StoryBeat::FindLetters)
         }
+        Some(Tile::Story(beat @ (StoryBeat::CaptiveGold | StoryBeat::CaptiveBoon)))
+            if !super::captives::can_speak(tower, *player, site) =>
+        {
+            ActionResult::BlockedBy {
+                blocker: if beat == StoryBeat::CaptiveGold {
+                    Blocker::OldMan
+                } else {
+                    Blocker::Merchant
+                },
+            }
+        }
         Some(Tile::Story(StoryBeat::HolyWaterGift))
             if site != super::holy_water::SITE || !super::holy_water::at_berth(tower, *player) =>
         {

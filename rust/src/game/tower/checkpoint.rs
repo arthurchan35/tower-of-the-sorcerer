@@ -18,7 +18,7 @@ use crate::game::story::{
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
-use crate::game::{demon, holy_water, late_thief, wizard::high};
+use crate::game::{captives, demon, holy_water, late_thief, wizard::high};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -78,7 +78,8 @@ const UPPER_GATE: &str = "tower-f01-f49-v11";
 const EAST_RIM: &str = "tower-f01-f49-v12";
 const SOUTH_CACHE: &str = "tower-f01-f49-v13";
 const CENTER_CACHE: &str = "tower-f01-f49-v14";
-pub(super) const CONTENT: &str = "tower-f01-f49-v15";
+const DEMON: &str = "tower-f01-f49-v15";
+pub(super) const CONTENT: &str = "tower-f01-f49-v16";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,6 +97,8 @@ pub(crate) struct Checkpoint {
     bomb_use: Option<high::BombUse>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     demon: Option<demon::Stable>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prison_blessing: Option<captives::Blessing>,
     cells: Vec<Delta>,
 }
 
@@ -290,6 +293,7 @@ impl Checkpoint {
             red_key_purchase: tower.red_key_purchase,
             bomb_use: tower.bomb_use,
             demon,
+            prison_blessing: tower.prison_blessing,
             cells,
         };
         ensure!(
@@ -343,13 +347,15 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
+        let captives_era = self.content == CONTENT;
+        let demon_era = captives_era || self.content == DEMON;
         let court = self.demon;
         ensure!(
-            court.is_none_or(|s| self.content == CONTENT && s.valid())
+            court.is_none_or(|s| demon_era && s.valid())
                 && self.stats.has_dragon_dagger == court.is_some_and(demon::Stable::dagger),
             "invalid Demon King era, roster, prizes or Dagger"
         );
-        let center_cache = self.content == CONTENT || self.content == CENTER_CACHE;
+        let center_cache = demon_era || self.content == CENTER_CACHE;
         let south_cache = center_cache || self.content == SOUTH_CACHE;
         let east_rim = south_cache || self.content == EAST_RIM;
         let upper_gate = east_rim || self.content == UPPER_GATE;
@@ -963,6 +969,13 @@ impl Checkpoint {
             if matches {
                 continue;
             }
+            if captives::SITES.contains(&site) {
+                ensure!(
+                    captives_era && empty(site),
+                    "invalid captive reward era or delta"
+                );
+                continue; // Require both ordinary approaches before removing either actor.
+            }
             if site == gauntlet::PLATE
                 || site == gauntlet::CAPTAIN
                 || gauntlet::prize(site).is_some()
@@ -1233,6 +1246,13 @@ impl Checkpoint {
             }
             staged.clear(site);
         }
+        captives::restore(
+            &mut staged,
+            &baseline,
+            captives::SITES.map(&empty),
+            self.prison_blessing,
+            self.stats,
+        )?;
         // First prove and apply the ordinary guard/door deltas. Only then may
         // the summoned actors and their separate temporary seal occupy those cells.
         if let Some(court) = court {

@@ -139,7 +139,9 @@ pub fn sync_dialogue(
         return;
     };
     if let AppState::Dialogue(beat) = state.get() {
-        let prompt = if beat.is_offer() {
+        let prompt = if *beat == crate::game::story::StoryBeat::CaptiveBoon {
+            "[Enter] Accept    [Esc] Decline"
+        } else if beat.is_offer() {
             "[Enter] Buy    [Esc] Decline"
         } else {
             "[Enter] Continue"
