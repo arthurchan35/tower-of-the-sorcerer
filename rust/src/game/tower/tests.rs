@@ -314,3 +314,4 @@ mod red_entry;
 mod west_bat_supplies;
 
 mod holy_water;
+mod yellow_merchant;

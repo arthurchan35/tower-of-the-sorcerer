@@ -237,6 +237,12 @@ pub fn step_player(
         {
             ActionResult::Bumped
         }
+        Some(Tile::Story(StoryBeat::YellowKeyOffer | StoryBeat::YellowKeyTip))
+            if tower.floor(player.floor).get(player.at).is_some() =>
+        {
+            // Phasing into the masonry below the counter is not a shopping stance.
+            ActionResult::Bumped
+        }
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {
                 player.at = to;

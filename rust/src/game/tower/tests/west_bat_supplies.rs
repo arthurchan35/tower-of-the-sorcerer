@@ -44,7 +44,7 @@ fn omit(slot: &mut Value, site: Location) {
 fn ordinary_yellow_bat_and_three_loose_supplies_resume_one_turn_at_a_time() {
     let mut r = mouth();
     let mut expected = save(&r);
-    assert_eq!(expected["content"], "tower-f01-f49-v6");
+    assert_eq!(expected["content"], "tower-f01-f49-v7");
     assert!(
         matches!(r.step(Down), ActionResult::OpenedDoor { at, color: DoorColor::Yellow } if at == DOOR.at)
     );

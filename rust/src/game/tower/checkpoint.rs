@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 use crate::game::stats::MAX_SAVED_STAT;
-use crate::game::story::{LATE_BLUE_KEYS, LATE_BLUE_MERCHANT};
+use crate::game::story::{LATE_BLUE_KEYS, LATE_BLUE_MERCHANT, YELLOW_KEY_MERCHANT, YELLOW_KEYS};
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
@@ -67,7 +67,8 @@ const LOWER_GATE: &str = "tower-f01-f49-v2";
 const JADE: &str = "tower-f01-f49-v3";
 const NORTH_RED: &str = "tower-f01-f49-v4";
 const WEST_BAT: &str = "tower-f01-f49-v5";
-pub(super) const CONTENT: &str = "tower-f01-f49-v6";
+const HOLY_WATER: &str = "tower-f01-f49-v6";
+pub(super) const CONTENT: &str = "tower-f01-f49-v7";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -113,6 +114,7 @@ enum Cell {
     RedKeyTip,
     MerchantTip,
     KeyBundleTip,
+    YellowKeyTip,
     LateBlueKeyTip,
     HolyWaterGift,
     JailedAgain,
@@ -144,6 +146,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::RedKeyTip)) => Self::RedKeyTip,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
+            Some(Tile::Story(StoryBeat::YellowKeyTip)) => Self::YellowKeyTip,
             Some(Tile::Story(StoryBeat::LateBlueKeyTip)) => Self::LateBlueKeyTip,
             Some(Tile::Story(StoryBeat::HolyWaterGift)) => Self::HolyWaterGift,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
@@ -313,8 +316,14 @@ impl Checkpoint {
 
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
+        // Newer F49 saves inherit the earlier playable pockets and prizes.
+        let yellow_trade = self.content == CONTENT;
+        let supports_water = yellow_trade || self.content == HOLY_WATER;
+        let supports_west = supports_water || self.content == WEST_BAT;
+        let supports_north = supports_west || self.content == NORTH_RED;
+        let supports_jade = supports_north || self.content == JADE;
         let max_floor = match self.content.as_str() {
-            CONTENT | WEST_BAT | NORTH_RED | JADE | LOWER_GATE | RED_ENTRY => {
+            v if supports_jade || matches!(v, LOWER_GATE | RED_ENTRY) => {
                 crate::game::wizard::RED_ENTRY
             }
             NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
@@ -351,18 +360,21 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        ensure!(
+            yellow_trade || !claims(|s| s == YELLOW_KEY_MERCHANT),
+            "F38 merchant was inactive in this revision"
+        );
         let west_claimed = claims(foothold::f42_west);
         let west_prizes = claims(|s| foothold::f42_west(s) && s.at.row == 2);
         ensure!(
-            !west_claimed || matches!(self.content.as_str(), CONTENT | WEST_BAT),
+            !west_claimed || supports_west,
             "F42 west supplies were sealed in this revision"
         );
         let north_claimed = claims(foothold::f42_north);
         ensure!(
-            !north_claimed || matches!(self.content.as_str(), CONTENT | WEST_BAT | NORTH_RED),
+            !north_claimed || supports_north,
             "F42 north room was sealed in this revision"
         );
-        let supports_jade = matches!(self.content.as_str(), CONTENT | WEST_BAT | NORTH_RED | JADE);
         ensure!(
             supports_jade
                 || !(pickaxe_cache::jade_contains(self.hero)
@@ -593,7 +605,7 @@ impl Checkpoint {
         );
         let water = changes.get(&holy_water::SITE);
         ensure!(
-            (water.is_none() || self.content == CONTENT)
+            (water.is_none() || supports_water)
                 && (!self.stats.has_holy_water || water == Some(&Cell::Empty)),
             "Holy Water was not claimed from its giver in this revision"
         );
@@ -875,6 +887,16 @@ impl Checkpoint {
                 }
                 continue;
             }
+            if site == YELLOW_KEY_MERCHANT {
+                match changes.get(&site) {
+                    Some(Cell::YellowKeyTip) => {
+                        staged.set(site, Tile::Story(StoryBeat::YellowKeyTip))
+                    }
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid F38 merchant stage"),
+                }
+                continue;
+            }
             if site == LATE_BLUE_MERCHANT {
                 ensure!(
                     supports_late_blue_trade,
@@ -1095,15 +1117,22 @@ impl Checkpoint {
         if !phase.dormant() || (supports_red_merchant && highest_floor >= RED_KEY_MERCHANT.floor) {
             validate_red_balance(&baseline, &staged, self.stats.red_keys)?;
         }
+        ensure!(
+            !changes.contains_key(&YELLOW_KEY_MERCHANT)
+                || foothold::yellow_merchant_reachable(&staged),
+            "unreachable F38 yellow-key merchant"
+        );
         if let Some(initial) = initial_yellow {
+            let sales: i64 = [
+                (BUNDLE_MERCHANT, BUNDLE_YELLOWS),
+                (YELLOW_KEY_MERCHANT, YELLOW_KEYS),
+            ]
+            .into_iter()
+            .filter(|(site, _)| changes.contains_key(site))
+            .map(|(_, keys)| i64::from(keys))
+            .sum();
             ensure!(
-                initial - net_yellow_on_board(&staged)
-                    + if changes.contains_key(&BUNDLE_MERCHANT) {
-                        i64::from(BUNDLE_YELLOWS)
-                    } else {
-                        0
-                    }
-                    == i64::from(self.stats.yellow_keys),
+                initial - net_yellow_on_board(&staged) + sales == i64::from(self.stats.yellow_keys),
                 "yellow-key pickups and paid doors do not balance"
             );
         }
@@ -1153,6 +1182,7 @@ impl Checkpoint {
                                 cell,
                                 Cell::Cross
                                     | Cell::RevealedWall
+                                    | Cell::YellowKeyTip
                                     | Cell::KeyBundleTip
                                     | Cell::LateBlueKeyTip
                             ) {
