@@ -113,8 +113,9 @@ fn slime_ledge_survives_on_real_east_potions_and_unsafe_door_keeps_the_last_key(
     let before = save(&r);
     assert!(matches!(
         r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(29)
+        ActionResult::Fought {
+            outcome: CombatOutcome::PlayerDies { hp_needed: 539 },
+            ..
         }
     ));
     assert_eq!(save(&r), before);

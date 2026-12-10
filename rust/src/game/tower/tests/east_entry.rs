@@ -361,6 +361,9 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
     for (x, y) in [(6, 6), (8, 6), (6, 8), (8, 8)] {
         assert!(matches!(floor.get([x, y].into()), Some(Tile::Enemy(e)) if e.id == 31));
     }
+    for (y, id) in [(4, 29), (2, 26)] {
+        assert!(matches!(floor.get([0, y].into()), Some(Tile::Enemy(e)) if e.id == id));
+    }
     assert!(floor.get([9, 7].into()).is_none() && floor.get([10, 7].into()).is_none());
     assert_eq!(
         floor.get([4, 9].into()),
@@ -391,6 +394,7 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
         .chain((4..10).map(|x| [x, 7].into()))
         .chain([[3, 6], [4, 6], [4, 8], [6, 6], [6, 8], [8, 6], [8, 8]].map(Into::into))
         .chain([[0, 6], [1, 6], [2, 6], [0, 5], [3, 5]].map(Into::into))
+        .chain((1..=4).map(|y| [0, y].into()))
         .chain((2..=4).flat_map(|x| (3..=4).map(move |y| [x, y].into())))
         .collect();
     assert_eq!(seen, expected);
