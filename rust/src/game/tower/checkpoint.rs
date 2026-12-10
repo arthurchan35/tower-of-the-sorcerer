@@ -75,7 +75,8 @@ const HEALING_TRADE: &str = "tower-f01-f49-v8";
 const JADE_SHIELD: &str = "tower-f01-f49-v9";
 const BOTTOM_CACHE: &str = "tower-f01-f49-v10";
 const UPPER_GATE: &str = "tower-f01-f49-v11";
-pub(super) const CONTENT: &str = "tower-f01-f49-v12";
+const EAST_RIM: &str = "tower-f01-f49-v12";
+pub(super) const CONTENT: &str = "tower-f01-f49-v13";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -326,7 +327,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let east_rim = self.content == CONTENT;
+        let south_cache = self.content == CONTENT;
+        let east_rim = south_cache || self.content == EAST_RIM;
         let upper_gate = east_rim || self.content == UPPER_GATE;
         let bottom_cache = upper_gate || self.content == BOTTOM_CACHE;
         let jade_shield_era = bottom_cache || self.content == JADE_SHIELD;
@@ -374,6 +376,11 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        let south_claimed = claims(foothold::f43_south_cache);
+        ensure!(
+            south_cache || !south_claimed,
+            "F43 south cache was sealed in this revision"
+        );
         let rim_claimed = claims(foothold::f43_east_rim);
         let lower_rim_claimed = claims(foothold::f43_lower_rim);
         ensure!(
@@ -620,6 +627,12 @@ impl Checkpoint {
             (!rim_claimed || empty(foothold::F43_RIM_GATE))
                 && (!lower_rim_claimed || empty(foothold::F43_LOWER_GATE)),
             "F43 east rim reached without its paid yellow gate"
+        );
+        // The rooted walk below also requires the defeated Knight to reach
+        // the western side, and cannot cross any unclaimed ground potion.
+        ensure!(
+            !south_claimed || empty(foothold::F43_SOUTH_GATE),
+            "F43 south cache reached without its paid yellow gate"
         );
         let took_jade_shield = changes.get(&foothold::JADE_SHIELD) == Some(&Cell::Empty);
         ensure!(

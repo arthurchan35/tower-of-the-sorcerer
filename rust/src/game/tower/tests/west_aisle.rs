@@ -211,6 +211,8 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
             Some(Tile::Item(ItemKind::Potion(200))) if at == [10, 4].into() => {}
             Some(Tile::Item(ItemKind::YellowKey)) if at == [9, 3].into() => {}
             Some(Tile::Item(ItemKind::BlueKey)) if at == [10, 0].into() => {}
+            Some(Tile::Item(ItemKind::LARGE_POTION))
+                if at.col == 3 && (0..=2).contains(&at.row) => {}
             Some(Tile::Item(_)) => panic!("unintended accessible pickup at {at:?}"),
             _ => continue,
         }
@@ -231,6 +233,21 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
         .chain([TilePos::new(10, 6), TilePos::new(10, 2)])
         .chain((8..=10).flat_map(|x| (3..=5).map(move |y| TilePos::new(x, y))))
         .chain((8..=10).flat_map(|x| (0..=1).map(move |y| TilePos::new(x, y))))
+        .chain(
+            [
+                [7, 1],
+                [6, 2],
+                [6, 1],
+                [6, 0],
+                [5, 2],
+                [4, 2],
+                [3, 2],
+                [3, 1],
+                [3, 0],
+                [4, 0],
+            ]
+            .map(TilePos::from),
+        )
         .filter(|at| *at != TilePos::new(9, 1)) // dormant Bat, not a fight
         .collect();
     assert_eq!(reached, expected);
