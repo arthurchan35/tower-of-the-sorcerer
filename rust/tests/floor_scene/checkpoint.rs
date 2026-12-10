@@ -31,7 +31,7 @@ fn manual_load_restores_door_on_same_floor_or_across_a_restart_and_keeps_the_sce
         assert_eq!(app.world().resource::<StatusMessage>().0, "Game saved.");
         let json = |s: &[u8]| serde_json::from_slice::<serde_json::Value>(s).unwrap();
         let mut expected = json(manual::V1);
-        expected["content"] = "tower-f01-f48-v4".into();
+        expected["content"] = "tower-f01-f48-v5".into();
         assert_eq!(json(&fs::read(&slot.0).unwrap()), expected);
     }
     #[cfg(feature = "dev-tools")]

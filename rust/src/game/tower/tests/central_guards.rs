@@ -26,8 +26,8 @@ fn leaving_the_three_potions_for_the_return_makes_the_west_explorable() {
     let before = save(&r);
     assert!(matches!(
         r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
+        ActionResult::LockedDoor {
+            color: DoorColor::Blue
         }
     ));
     assert_eq!(save(&r), before);

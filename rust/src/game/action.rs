@@ -269,10 +269,11 @@ pub fn step_player(
                 super::wizard::NW_YELLOW,
                 super::wizard::NW_BLUE,
                 super::wizard::POTION_GATE,
+                super::wizard::NORTH_SHORTCUT,
                 super::wizard::WEST_YELLOW,
             ]
             .contains(&site)
-            .then(|| super::wizard::arrival(tower, site, stats, 0, None));
+            .then(|| super::wizard::arrival(tower, site, stats, 0, Some(to)));
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,

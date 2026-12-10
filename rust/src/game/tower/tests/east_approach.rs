@@ -14,6 +14,7 @@ pub(super) enum CacheRoute {
     SpendSpareKeys,
     SaveBlueForF48,
     FundStairApproach,
+    FundNorthShortcut,
 }
 use CacheRoute::*;
 
@@ -24,21 +25,27 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     static TIGHT: OnceLock<Value> = OnceLock::new();
     static ONE_BLUE: OnceLock<Value> = OnceLock::new();
     static STAIR: OnceLock<Value> = OnceLock::new();
-    let strong = route == FundStairApproach;
+    static SHORTCUT: OnceLock<Value> = OnceLock::new();
+    let shortcut = route == FundNorthShortcut;
+    let strong = matches!(route, FundStairApproach | FundNorthShortcut);
     let tight = route == SpendSpareKeys;
-    let spare = matches!(route, SaveBlueForF48 | FundStairApproach);
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR }.get_or_init(|| {
+    let spare = route == SaveBlueForF48 || strong;
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
-        // Before crossing F41's Guards, buy the F39 keys, clear the F40
-        // treasury and visit the F34, F32 and F31 reserves.
+        // Before crossing F41's Guards, buy the F39 keys and visit the F34,
+        // F32 and F31 reserves. The optional F40 treasury costs one blue.
         r.follow("D9 R5 U4 R U2 L U3");
         assert!(matches!(r.step(Left), ActionResult::Dialogue(LateBlueKeyOffer)));
         r.confirm(LateBlueKeyOffer).unwrap();
-        r.follow("D3 R D2 L D4 R L9 U2 R D2 R9");
-        r.follow("U4 R U2 L U2 R U2 L9 D L D8 R D R9 L D L4 U10 R5 L5 D L4 D9 R2 U2 R3 D2 R5 D L U L4");
+        if shortcut {
+            r.follow("R U L9"); // Keep the F40 treasury's blue for the F48 shortcut.
+        } else {
+            r.follow("D3 R D2 L D4 R L9 U2 R D2 R9 U4 R U2 L U2 R U2 L9");
+        }
+        r.follow("D L D8 R D R9 L D L4 U10 R5 L5 D L4 D9 R2 U2 R3 D2 R5 D L U L4");
         r.follow("L3 D L2 R2 U R3 L3 U L U7 R4 U D R4 U L R2 D L10 U R9 L U L4 D2 R2 D5 R3 U L");
         r.follow("D L2 U5 L2 D8 L U4 R5 U4 L U D R D4 L5 D4");
-        assert_eq!((r.hero, r.stats.health), (loc(31,5,1), 2833));
+        assert_eq!((r.hero, r.stats.health), (loc(31,5,1), if shortcut { 2429 } else { 2833 }));
         // Return to F15 through the already cleared floors, defeat the Octopus,
         // and collect the earlier F15/F14/F9/F6 supply pockets on the way back.
         r.follow("U9 D9 U9 L4 D L D9 R9 L8 U L U L D4 L10 U5 D4 U9 D9");
@@ -51,16 +58,24 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             // supplies before the F41 half. Return to the exact departure tile.
             r.follow("R U3 L3 U2 L5 U5 D R3 D2 L3 D R D3 L R2 L U3 L U R3 U2 U2 R2 D10 L5");
             r.follow("U4 R2 U R7 U3 L R2 L D3 L7 D L2 D4 U3 R7 D3 L R2 L U3 R3 D4");
-            r.follow("L2 U6 D3 R3 U D L3 U3 L7 D3 R D L U4 U4 R D L D3 R7 D6 R3");
+            r.follow("L2 U6 D3 R3 U D L3 U3 L7 D3 R D L U4 U4 R D L D3");
+            if shortcut {
+                // Three F2 yellow keys and the still-unclaimed F1 gems/potion
+                // fund the climb without paying the optional F40 treasury.
+                r.follow("R4 D6 L4 U3 R3 D R2 U3 L3 U R D R2 D3 L2 U L3 U6");
+                r.follow("R9 D7 L6 U2 R4 U3 L2 D R R D2 L4 D2 R6 U7 L10 D9 R3 U6 R3 D6 R3");
+            } else {
+                r.follow("R7 D6 R3");
+            }
             r.follow("U3 L10 D4 R4 U10 L2 D2 L3 U2 D4 R5 U5 R5 D2 L3 R3 U2 L5 D7 R3 D3 L");
-            assert_eq!((r.hero, r.stats.health, r.stats.attack, r.stats.defense), (loc(6,7,0),5333,154,208));
+            assert_eq!((r.hero, r.stats.health, r.stats.attack, r.stats.defense), (loc(6,7,0),if shortcut {5129} else {5333},154,208));
         } else if spare {
             // Earn the F4 +500 potion before the F41 halving; return to the same F6 square.
             r.follow("R U3 L3 U2 L5 U5 D R3 U2 R2 D10 L5 U4 R2 U R7 U3 L R2");
             r.follow("L D3 L7 D L2 D5 R4 U10 L2 D2 L3 U2 D4 R5 D2 R3 D3 L");
         }
         r.follow("R U3 R2 D3 U4 L10 U5 R U R4 D2 R D7 L6 U2 R2 D3 R3 U R5 D2 L9 R9 L2 U2 L3 D3 U9");
-        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if strong { 5333 } else if spare { 4133 } else { 3633 }, true));
+        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if shortcut { 5129 } else if strong { 5333 } else if spare { 4133 } else { 3633 }, true));
         // Same trip with or without the optional F37 treasury. Its three
         // yellow keys are the only difference in the final key budget.
         r.follow("D9 U R U2 L U7 R L U L4 D6 R5 D3 U9 D9 U4 D4 R5 U5 R5 U L U R9 L9");
@@ -73,13 +88,13 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         if route != Skip {
             assert!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero));
             match route {
-                CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach => r.follow("R4 U2 L D L D L2"),
+                CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
                 Skip => unreachable!(),
             }
         }
         r.follow("U3 R U L");
-        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), matches!(route, CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach)));
+        assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), matches!(route, CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut)));
         if tight {
             // Spend exactly one optional blue at F38 (3,5) and retrace the cleared route.
             r.follow("R8 D R D9 L9 U3 R U2 R L D2 L D3 R9 U9 L U L8");
@@ -102,6 +117,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("L3 R3");
         }
         let (hp, attack, defense, gold, yellow, blue) = match route {
+            FundNorthShortcut => (2456, 157, 208, 825, 2, 3),
             FundStairApproach => (2558, 157, 208, 879, 1, 2),
             SaveBlueForF48 => (1934, 148, 202, 785, 1, 2),
             SpendSpareKeys => (1884, 151, 202, 769, 1, 0),

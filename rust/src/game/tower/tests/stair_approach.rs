@@ -9,7 +9,7 @@ use crate::game::{CombatOutcome, wizard};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn landing() -> Run {
+pub(super) fn landing() -> Run {
     static ENTRY: OnceLock<Value> = OnceLock::new();
     let slot = ENTRY.get_or_init(|| {
         let mut r = at_pin(CacheRoute::FundStairApproach, false);
@@ -210,7 +210,7 @@ fn stair_approach_reserve_depends_on_the_actual_midpoint_pair_and_paid_cache() {
 }
 
 #[test]
-fn only_v4_can_record_the_stair_approach_and_only_after_reaching_it() {
+fn v4_is_the_first_revision_that_can_record_the_reached_stair_approach() {
     let base = save(&landing());
     for old in 1..=3 {
         let mut slot = base.clone();

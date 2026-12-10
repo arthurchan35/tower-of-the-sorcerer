@@ -297,6 +297,7 @@ mod east_approach;
 mod east_entry;
 mod eastern_aisle;
 mod high_wizard;
+mod north_shortcut;
 mod northwest;
 mod south_passage;
 mod stair_approach;
