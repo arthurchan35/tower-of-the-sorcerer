@@ -118,6 +118,7 @@ pub enum StoryBeat {
     FindLetters,
     LetterPassage,
     FireJarOffer,
+    HolyWaterGift,
     RedKeyOffer,
     RedKeyTip,
     BlueKeyOffer,
@@ -201,6 +202,9 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::Ambush => {
                 "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
             }
+            Self::HolyWaterGift => {
+                "OLD MAN\nTake this Holy Water. When you drink it, it restores HP equal to your attack plus your defense."
+            }
             Self::FireJarOffer => {
                 "FIRE JAR\nSpend 50 gold for one random gift: health, attack, defense, or gold?"
             }
@@ -268,6 +272,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::DragonFarewell => "The thief takes his leave. The tunnel stays open.",
             Self::UpperPassage => "The thief opens the passage to the stairs.",
             Self::StoneManHint => "The old man leaves you to prepare.",
+            Self::HolyWaterGift => "Received Holy Water. Press H when you want to drink it.",
             Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
             Self::BlueKeyOffer => "Bought one blue key for 200 gold.",
@@ -382,6 +387,7 @@ impl PrisonBreak {
             | StoryBeat::DragonFarewell
             | StoryBeat::UpperPassage
             | StoryBeat::StoneManHint
+            | StoryBeat::HolyWaterGift
             | StoryBeat::FireJarOffer
             | StoryBeat::RedKeyOffer
             | StoryBeat::RedKeyTip
@@ -471,6 +477,7 @@ pub(super) fn confirm(
             return super::knight_captain::confirm(tower, stats, *hero, beat, rules);
         }
         StoryBeat::ReadinessHint => READINESS_GUIDE,
+        StoryBeat::HolyWaterGift => super::holy_water::SITE,
         StoryBeat::FireJarOffer => super::fire_jar::SITE,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
         StoryBeat::RedKeyOffer | StoryBeat::RedKeyTip => RED_KEY_MERCHANT,
@@ -516,6 +523,14 @@ pub(super) fn confirm(
     }
     if matches!(beat, StoryBeat::JailedAgain | StoryBeat::DragonFarewell) {
         return super::late_thief::confirm(tower, *hero, beat).map(done);
+    }
+    if beat == StoryBeat::HolyWaterGift {
+        if !super::holy_water::at_berth(tower, *hero) || stats.has_holy_water {
+            return None;
+        }
+        tower.clear(site);
+        stats.has_holy_water = true;
+        return Some(done(vec![site]));
     }
     if beat == StoryBeat::FireJarOffer {
         return Some(Confirmation {

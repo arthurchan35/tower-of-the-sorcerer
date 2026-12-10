@@ -591,6 +591,19 @@ pub(super) fn red_merchant_reachable(tower: &Tower) -> bool {
     })
 }
 
+/// The giver is solid until claimed: even after he leaves, his own cell
+/// cannot establish access. Start at the actual stair landing from F15.
+pub(super) fn holy_water_reachable(tower: &Tower) -> bool {
+    use crate::game::holy_water::{BERTH, SITE};
+    let from = Location {
+        floor: 15,
+        at: [5, 10].into(),
+    };
+    tower
+        .landing(from)
+        .is_some_and(|enter| walkable(tower, enter, 16..=16, false, Some(SITE)).contains(&BERTH))
+}
+
 /// Prove the original F14 approach and F15 pickup without using the
 /// Octopus's own northern seal (which only opens after the fight).
 pub(super) fn pickaxe_reachable(tower: &Tower) -> bool {

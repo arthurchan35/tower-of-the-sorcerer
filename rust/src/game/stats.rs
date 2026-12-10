@@ -59,6 +59,8 @@ pub struct PlayerStats {
     pub has_pickaxe: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_bomb: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_holy_water: bool,
     pub gold: i32,
     pub yellow_keys: u32,
     pub blue_keys: u32,
@@ -76,6 +78,7 @@ impl Default for PlayerStats {
             has_cross: false,
             has_pickaxe: false,
             has_bomb: false,
+            has_holy_water: false,
             gold: 0,
             yellow_keys: 0,
             blue_keys: 0,

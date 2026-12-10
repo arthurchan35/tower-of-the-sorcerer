@@ -16,7 +16,7 @@ use crate::game::story::{LATE_BLUE_KEYS, LATE_BLUE_MERCHANT};
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
-use crate::game::{late_thief, wizard::high};
+use crate::game::{holy_water, late_thief, wizard::high};
 
 const SCHEMA: u32 = 1;
 // Same wire schema; the previous board had an inert F11 guard door and shield.
@@ -66,7 +66,8 @@ const RED_ENTRY: &str = "tower-f01-f49-v1";
 const LOWER_GATE: &str = "tower-f01-f49-v2";
 const JADE: &str = "tower-f01-f49-v3";
 const NORTH_RED: &str = "tower-f01-f49-v4";
-pub(super) const CONTENT: &str = "tower-f01-f49-v5";
+const WEST_BAT: &str = "tower-f01-f49-v5";
+pub(super) const CONTENT: &str = "tower-f01-f49-v6";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -113,6 +114,7 @@ enum Cell {
     MerchantTip,
     KeyBundleTip,
     LateBlueKeyTip,
+    HolyWaterGift,
     JailedAgain,
     DragonFarewell,
     Cross,
@@ -143,6 +145,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
             Some(Tile::Story(StoryBeat::LateBlueKeyTip)) => Self::LateBlueKeyTip,
+            Some(Tile::Story(StoryBeat::HolyWaterGift)) => Self::HolyWaterGift,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             Some(Tile::Item(ItemKind::Pickaxe)) => Self::Pickaxe,
             Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
@@ -311,7 +314,9 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | NORTH_RED | JADE | LOWER_GATE | RED_ENTRY => crate::game::wizard::RED_ENTRY,
+            CONTENT | WEST_BAT | NORTH_RED | JADE | LOWER_GATE | RED_ENTRY => {
+                crate::game::wizard::RED_ENTRY
+            }
             NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
             | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
@@ -349,15 +354,15 @@ impl Checkpoint {
         let west_claimed = claims(foothold::f42_west);
         let west_prizes = claims(|s| foothold::f42_west(s) && s.at.row == 2);
         ensure!(
-            !west_claimed || self.content == CONTENT,
+            !west_claimed || matches!(self.content.as_str(), CONTENT | WEST_BAT),
             "F42 west supplies were sealed in this revision"
         );
         let north_claimed = claims(foothold::f42_north);
         ensure!(
-            !north_claimed || matches!(self.content.as_str(), CONTENT | NORTH_RED),
+            !north_claimed || matches!(self.content.as_str(), CONTENT | WEST_BAT | NORTH_RED),
             "F42 north room was sealed in this revision"
         );
-        let supports_jade = matches!(self.content.as_str(), CONTENT | NORTH_RED | JADE);
+        let supports_jade = matches!(self.content.as_str(), CONTENT | WEST_BAT | NORTH_RED | JADE);
         ensure!(
             supports_jade
                 || !(pickaxe_cache::jade_contains(self.hero)
@@ -585,6 +590,12 @@ impl Checkpoint {
                 | STAIR_APPROACH
                 | NORTH_SHORTCUT
                 | NORTHEAST_CACHE
+        );
+        let water = changes.get(&holy_water::SITE);
+        ensure!(
+            (water.is_none() || self.content == CONTENT)
+                && (!self.stats.has_holy_water || water == Some(&Cell::Empty)),
+            "Holy Water was not claimed from its giver in this revision"
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
         let pickaxe_taken = changes.get(&octopus::CENTER) == Some(&Cell::Empty);
@@ -846,6 +857,16 @@ impl Checkpoint {
                 staged.clear(site);
                 continue;
             }
+            if site == holy_water::SITE {
+                match changes.get(&site) {
+                    Some(Cell::HolyWaterGift) => {
+                        staged.set(site, Tile::Story(StoryBeat::HolyWaterGift))
+                    }
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid Holy Water giver stage"),
+                }
+                continue;
+            }
             if site == RED_KEY_MERCHANT {
                 match changes.get(&site) {
                     Some(Cell::RedKeyTip) => staged.set(site, Tile::Story(StoryBeat::RedKeyTip)),
@@ -1044,6 +1065,10 @@ impl Checkpoint {
         ensure!(
             !jade_taken || self.stats.weapon != Some(Weapon::IronSword) || iron_collected,
             "equipped iron sword has not been collected"
+        );
+        ensure!(
+            water.is_none() || foothold::holy_water_reachable(&staged),
+            "Holy Water giver could not be approached from the F16 entry"
         );
         ensure!(
             !supports_jade || !pickaxe_taken || foothold::pickaxe_reachable(&staged),

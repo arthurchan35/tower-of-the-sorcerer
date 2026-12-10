@@ -19,6 +19,7 @@ cargo run --locked
 | Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
 | P | Spend the Pickaxe once: F37 northwest for the Bomb, F37 northeast for a red key, or the F48 landing for the Jade Sword. Elsewhere you keep it. |
 | B | Use the carried Bomb beside the pinned High Wizard on F47. It grants no gold; elsewhere you keep it. |
+| H | Drink the carried Holy Water once to restore HP equal to current attack + defense. |
 | F5 / F9 | Save / load one slot between turns, outside dialogue or forced combat. No autosave. |
 
 For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerability) and **F7** (no-clip). Both start off. This build can load a normal save but cannot write one; see the [control limits](docs/PLAYTHROUGH.md#developer-control-limits).

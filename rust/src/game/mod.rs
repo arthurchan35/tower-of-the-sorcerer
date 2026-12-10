@@ -9,6 +9,7 @@ pub use gauntlet::Cue as GauntletCue;
 pub mod floor;
 mod guard_cache;
 mod guard_gate;
+mod holy_water;
 mod knight_captain;
 mod knight_vault;
 mod late_thief;
@@ -180,6 +181,15 @@ fn advance_turn(
                 }
                 break;
             }
+            (AppState::Playing, TurnIntent::DrinkHolyWater) => {
+                if let Some(healed) = holy_water::drink(&mut next_stats) {
+                    feedback.status.0 = format!("You drink the Holy Water: +{healed} HP.");
+                } else if next_stats.has_holy_water {
+                    feedback.status.0 =
+                        "The full blessing exceeds your HP limit. You keep the Holy Water.".into();
+                }
+                break;
+            }
             (AppState::Playing, TurnIntent::UseBomb) => {
                 if wizard::high::use_bomb(&mut tower, &mut next_stats, location) {
                     feedback.changed.write(TileChanged(wizard::high::PIN));
@@ -226,6 +236,13 @@ fn advance_turn(
             }
             ActionResult::WizardRetreated { changes, .. } => {
                 feedback.changed.write_batch(changes.map(TileChanged));
+            }
+            ActionResult::RevealedGiver { at } => {
+                feedback.changed.write(TileChanged(Location {
+                    floor: location.floor,
+                    at,
+                }));
+                break; // The next contact, not a second queued turn, starts the conversation.
             }
             ActionResult::ShieldTrapSprung => {
                 feedback
@@ -331,6 +348,9 @@ fn describe(result: &ActionResult) -> String {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
         }
         ActionResult::LockedDoor { color } => format!("Need a {color:?} key."),
+        ActionResult::RevealedGiver { .. } => {
+            "The loose wall opens. An old man waits inside.".into()
+        }
         ActionResult::RevealedWall { .. } => "A hidden wall appears where you touched it.".into(),
         ActionResult::RevealedPassage { .. } => "A loose section of wall opens.".into(),
         ActionResult::PickedUp {

@@ -284,7 +284,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Dragon) => "magic_dragon",
         Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
         Tile::Story(
-            StoryBeat::MovementHint
+            StoryBeat::HolyWaterGift
+            | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
             | StoryBeat::WizardHint,
@@ -412,7 +413,8 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         ) => Color::srgb(0.46, 0.30, 0.53),
         Tile::Blocker(Blocker::OldMan | Blocker::SymmetryGuide)
         | Tile::Story(
-            StoryBeat::StoneManHint
+            StoryBeat::HolyWaterGift
+            | StoryBeat::StoneManHint
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint

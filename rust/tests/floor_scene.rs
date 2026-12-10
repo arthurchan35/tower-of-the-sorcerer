@@ -702,3 +702,6 @@ mod east_entry;
 mod octopus;
 #[path = "floor_scene/pickaxe_cache.rs"]
 mod pickaxe_cache;
+
+#[path = "floor_scene/holy_water.rs"]
+mod holy_water;
