@@ -107,7 +107,10 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
             | Tile::ShieldPlate
             | Tile::LetterWall(LetterWall::Hidden)
             | Tile::Blocker(
-                Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody
+                Blocker::DormantPortal
+                    | Blocker::ArchmageTrigger
+                    | Blocker::SorcererTrigger
+                    | Blocker::DragonBody
             )
     ) {
         return;
@@ -363,9 +366,12 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::KnightVaultTrigger
         | Tile::ShieldPlate
         | Tile::LetterWall(LetterWall::Hidden)
-        | Tile::Blocker(Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::DragonBody) => {
-            Color::NONE
-        }
+        | Tile::Blocker(
+            Blocker::DormantPortal
+            | Blocker::ArchmageTrigger
+            | Blocker::SorcererTrigger
+            | Blocker::DragonBody,
+        ) => Color::NONE,
         Tile::Blocker(Blocker::Figure(_)) => Color::srgb(0.75, 0.53, 0.77),
         Tile::Blocker(Blocker::Archmage) => Color::srgb(0.48, 0.31, 0.67),
         Tile::Blocker(Blocker::Princess) => Color::srgb(0.90, 0.69, 0.75),

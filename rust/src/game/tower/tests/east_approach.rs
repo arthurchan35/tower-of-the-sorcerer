@@ -15,6 +15,7 @@ pub(super) enum CacheRoute {
     SaveBlueForF48,
     FundStairApproach,
     FundNorthShortcut,
+    FundF49Red,
 }
 use CacheRoute::*;
 
@@ -26,11 +27,13 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     static ONE_BLUE: OnceLock<Value> = OnceLock::new();
     static STAIR: OnceLock<Value> = OnceLock::new();
     static SHORTCUT: OnceLock<Value> = OnceLock::new();
-    let shortcut = route == FundNorthShortcut;
-    let strong = matches!(route, FundStairApproach | FundNorthShortcut);
+    static RED: OnceLock<Value> = OnceLock::new();
+    let red = route == FundF49Red;
+    let shortcut = route == FundNorthShortcut || red;
+    let strong = route == FundStairApproach || shortcut;
     let tight = route == SpendSpareKeys;
     let spare = route == SaveBlueForF48 || strong;
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT }.get_or_init(|| {
+    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT, FundF49Red => &RED }.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys and visit the F34,
         // F32 and F31 reserves. The optional F40 treasury costs one blue.
@@ -63,19 +66,43 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
                 // Three F2 yellow keys and the still-unclaimed F1 gems/potion
                 // fund the climb without paying the optional F40 treasury.
                 r.follow("R4 D6 L4 U3 R3 D R2 U3 L3 U R D R2 D3 L2 U L3 U6");
-                r.follow("R9 D7 L6 U2 R4 U3 L2 D R R D2 L4 D2 R6 U7 L10 D9 R3 U6 R3 D6 R3");
+                r.follow("R9 D7 L6 U2 R4 U3 L2 D R");
+                if red {
+                    // F1 western +600 HP, then the southeast +500 potion.
+                    r.follow("R D2 L4 U3 L4 R D3 L R D4 L D U R R D U L U7 R3 D5 R5 D3 U3 R U7 L10");
+                } else {
+                    r.follow("R D2 L4 D2 R6 U7 L10");
+                }
+                r.follow("D9 R3 U6 R3 D6 R3");
             } else {
                 r.follow("R7 D6 R3");
             }
             r.follow("U3 L10 D4 R4 U10 L2 D2 L3 U2 D4 R5 U5 R5 D2 L3 R3 U2 L5 D7 R3 D3 L");
-            assert_eq!((r.hero, r.stats.health, r.stats.attack, r.stats.defense), (loc(6,7,0),if shortcut {5129} else {5333},154,208));
+            assert_eq!((r.hero, r.stats.health, r.stats.attack, r.stats.defense), (loc(6,7,0),if red {6229} else if shortcut {5129} else {5333},154,208));
         } else if spare {
             // Earn the F4 +500 potion before the F41 halving; return to the same F6 square.
             r.follow("R U3 L3 U2 L5 U5 D R3 U2 R2 D10 L5 U4 R2 U R7 U3 L R2");
             r.follow("L D3 L7 D L2 D5 R4 U10 L2 D2 L3 U2 D4 R5 D2 R3 D3 L");
         }
-        r.follow("R U3 R2 D3 U4 L10 U5 R U R4 D2 R D7 L6 U2 R2 D3 R3 U R5 D2 L9 R9 L2 U2 L3 D3 U9");
-        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if shortcut { 5129 } else if strong { 5333 } else if spare { 4133 } else { 3633 }, true));
+        r.follow("R U3 R2 D3 U4 L10 U5 R U R4");
+        if red {
+            r.follow("D2 L D L4 R U L U2 R L D3 R4 U R U2"); // F9: +3 DEF.
+        }
+        r.follow("D2 R D7 L6 U2 R2 D3 R3 U R5 D2");
+        if red {
+            r.follow("L4 U");
+            // Replay the three normally paid gifts observed in the native run;
+            // deterministic categories here, no rerolls or bonus items.
+            for (category, amount) in [(61, 10), (0, 310), (61, 17)] {
+                assert!(matches!(r.step(Up), ActionResult::Dialogue(StoryBeat::FireJarOffer)));
+                crate::game::fire_jar::replay(&mut r.stats, category, amount);
+            }
+            r.follow("D L5");
+        } else {
+            r.follow("L9");
+        }
+        r.follow("R9 L2 U2 L3 D3 U9");
+        assert_eq!((r.hero, r.stats.health, r.stats.has_pickaxe), (loc(16,5,9), if red { 6539 } else if shortcut { 5129 } else if strong { 5333 } else if spare { 4133 } else { 3633 }, true));
         // Same trip with or without the optional F37 treasury. Its three
         // yellow keys are the only difference in the final key budget.
         r.follow("D9 U R U2 L U7 R L U L4 D6 R5 D3 U9 D9 U4 D4 R5 U5 R5 U L U R9 L9");
@@ -85,15 +112,20 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("R5 U4 L3 D2 U2 R3 D4 L5");
         }
         r.follow("D5 U10 R5 L9 D8 R D R2 D R U L3 D2 L2 U9 R4 U R6 L U L4 D10 R5 L D L8 U L U5");
-        if route != Skip {
+        if red {
+            r.follow("U3 R U R5");
+            assert_eq!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero), Some(pickaxe_cache::NORTHEAST.wall));
+            r.follow("D4 R2 U L U L U2 L6");
+            assert_eq!((r.hero, r.stats.red_keys, r.stats.has_bomb), (loc(38,1,10), 1, false));
+        } else if route != Skip {
             assert_eq!(pickaxe_cache::use_pickaxe(&mut r.tower, &mut r.stats, r.hero), Some(pickaxe_cache::NORTHWEST.wall));
             match route {
                 CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut => r.follow("R4 U2 L D L D L2"),
                 LeaveBomb => r.follow("R2 U R U R D L D L3"),
-                Skip => unreachable!(),
+                Skip | FundF49Red => unreachable!(),
             }
         }
-        r.follow("U3 R U L");
+        if !red { r.follow("U3 R U L"); }
         assert_eq!((r.hero, r.stats.has_bomb), (loc(38,1,10), matches!(route, CarryBomb | SpendSpareKeys | SaveBlueForF48 | FundStairApproach | FundNorthShortcut)));
         if tight {
             // Spend exactly one optional blue at F38 (3,5) and retrace the cleared route.
@@ -117,6 +149,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("L3 R3");
         }
         let (hp, attack, defense, gold, yellow, blue) = match route {
+            FundF49Red => (3381, 157, 238, 703, 1, 3),
             FundNorthShortcut => (2456, 157, 208, 825, 2, 3),
             FundStairApproach => (2558, 157, 208, 879, 1, 2),
             SaveBlueForF48 => (1934, 148, 202, 785, 1, 2),
@@ -127,7 +160,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
         assert_eq!((r.hero,r.stats.health,r.stats.attack,r.stats.defense,r.stats.gold,
             r.stats.yellow_keys,r.stats.blue_keys), (loc(47,9,0),hp,attack,defense,gold,yellow,blue));
         let mut old = save(&r);
-        old["content"] = json!("tower-f01-f47-v3");
+        old["content"] = json!(if red { "tower-f01-f48-v6" } else { "tower-f01-f47-v3" });
         old
     });
     load(slot.clone()).unwrap()

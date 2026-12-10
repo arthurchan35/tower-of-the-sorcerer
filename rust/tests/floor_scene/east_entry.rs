@@ -224,7 +224,6 @@ fn ordinary_bat_and_apprentice_sprites_clear_only_on_victory_and_stair_stays_vis
         (3, 1542, 50, "Wizard magic: -100 HP."),
         (2, 906, 130, "Won at (0, 2): -636 HP, +80 gold."),
         (1, 906, 130, "Moved to (0, 1)."),
-        (1, 906, 130, "The next floor is not available yet."),
     ] {
         press(&mut app, ArrowDown);
         assert_eq!(app.world().resource::<StatusMessage>().0, msg);
@@ -315,4 +314,77 @@ fn both_blue_sprites_clear_on_separate_inputs_and_the_central_ward_still_hits() 
             .contains("-894 HP")
     );
     assert_eq!(tile_entities(app.world_mut()), drawn);
+}
+
+#[test]
+fn the_f49_bottom_strip_redraws_only_the_paid_gate_and_each_defeated_high() {
+    use KeyCode::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
+    let mut app = game();
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(49));
+    // Presentation fixture, not an alternate way to enter the actual campaign.
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(1, 0),
+        PlayerStats {
+            health: 2000,
+            attack: 330,
+            defense: 241,
+            red_keys: 1,
+            ..default()
+        },
+    ));
+    app.update();
+    let mut drawn = tile_entities(app.world_mut());
+    assert_eq!(drawn.len(), 46); // 48 source rows minus actor marker and invisible later trigger.
+    assert!(!drawn.contains_key(&[5, 5].into()));
+    for (xy, key) in [
+        ([2, 0], "door_red"),
+        ([4, 1], "high_mage"),
+        ([6, 1], "high_mage"),
+        ([5, 2], "door_magic"),
+        ([5, 4], "door_magic"),
+        ([4, 3], "skeleton_captain"),
+        ([6, 3], "skeleton_captain"),
+    ] {
+        let sprite = app.world().get::<Sprite>(drawn[&xy.into()]).unwrap();
+        let expected = app
+            .world()
+            .resource::<SpriteCatalog>()
+            .make_sprite(key, 64.)
+            .unwrap();
+        assert_eq!(
+            (&sprite.image, &sprite.texture_atlas),
+            (&expected.image, &expected.texture_atlas)
+        );
+    }
+    for xy in [[4, 1], [6, 1]] {
+        assert!(
+            app.world()
+                .get::<SpriteAnimation>(drawn[&xy.into()])
+                .is_some()
+        );
+    }
+    press(&mut app, R);
+    assert!(drawn.remove(&[2, 0].into()).is_some());
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    for k in [R, R] {
+        press(&mut app, k);
+    }
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 1800);
+    press(&mut app, U);
+    assert!(drawn.remove(&[4, 1].into()).is_some());
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    for k in [R, R, L, U] {
+        press(&mut app, k);
+    }
+    assert!(drawn.remove(&[6, 1].into()).is_some());
+    assert_eq!(tile_entities(app.world_mut()), drawn);
+    let s = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((s.health, s.gold, s.red_keys), (1600, 180, 0));
+    assert_eq!(
+        app.world().resource::<StatusMessage>().0,
+        "The magic door is sealed."
+    );
+    press(&mut app, D);
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 0].into()));
 }

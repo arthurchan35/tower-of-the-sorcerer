@@ -387,7 +387,9 @@ fn describe(result: &ActionResult) -> String {
                 "This gate is sealed; no key was spent."
             }
             Blocker::SealedGate(DoorColor::Red) => "This red gate is sealed; no key was spent.",
-            Blocker::DormantPortal | Blocker::ArchmageTrigger => "Nothing happens here yet.",
+            Blocker::DormantPortal | Blocker::ArchmageTrigger | Blocker::SorcererTrigger => {
+                "Nothing happens here yet."
+            }
             Blocker::Archmage => "The Archmage waits inside his sealed chamber.",
             Blocker::Princess => "The Princess remains beyond the lava.",
             Blocker::DormantBat => "The bats hold their formation.",

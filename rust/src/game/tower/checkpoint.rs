@@ -61,7 +61,8 @@ const CENTRAL_GUARDS: &str = "tower-f01-f48-v2";
 const WEST_POCKET: &str = "tower-f01-f48-v3";
 const STAIR_APPROACH: &str = "tower-f01-f48-v4";
 const NORTH_SHORTCUT: &str = "tower-f01-f48-v5";
-pub(super) const CONTENT: &str = "tower-f01-f48-v6";
+const NORTHEAST_CACHE: &str = "tower-f01-f48-v6";
+pub(super) const CONTENT: &str = "tower-f01-f49-v1";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -295,7 +296,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
+            CONTENT => crate::game::wizard::RED_ENTRY,
+            NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
             | EAST_ENTRY => crate::game::wizard::EAST_ENTRY,
             NORTHWEST | HIGH_WIZARD | EAST_APPROACH | PICKAXE_CACHE | OCTOPUS | SOUTH_PASSAGE => {
                 crate::game::wizard::SOUTH_PASSAGE
@@ -333,7 +335,12 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET | CENTRAL_GUARDS
+                CONTENT
+                    | NORTHEAST_CACHE
+                    | NORTH_SHORTCUT
+                    | STAIR_APPROACH
+                    | WEST_POCKET
+                    | CENTRAL_GUARDS
             ) || !(center(self.hero) || self.cells.iter().any(|d| center(d.site))),
             "F48 central guards were sealed in this revision"
         );
@@ -343,7 +350,7 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET
+                CONTENT | NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH | WEST_POCKET
             ) || !(west(self.hero) || self.cells.iter().any(|d| west(d.site))),
             "F48 west pocket was sealed in this revision"
         );
@@ -353,19 +360,21 @@ impl Checkpoint {
         ensure!(
             matches!(
                 self.content.as_str(),
-                CONTENT | NORTH_SHORTCUT | STAIR_APPROACH
+                CONTENT | NORTHEAST_CACHE | NORTH_SHORTCUT | STAIR_APPROACH
             ) || !(stair_approach(self.hero) || self.cells.iter().any(|d| stair_approach(d.site))),
             "F48 stair approach was sealed in this revision"
         );
         let shortcut = crate::game::wizard::NORTH_SHORTCUT;
         ensure!(
-            matches!(self.content.as_str(), CONTENT | NORTH_SHORTCUT)
-                || (self.hero != shortcut && self.cells.iter().all(|d| d.site != shortcut)),
+            matches!(
+                self.content.as_str(),
+                CONTENT | NORTHEAST_CACHE | NORTH_SHORTCUT
+            ) || (self.hero != shortcut && self.cells.iter().all(|d| d.site != shortcut)),
             "F48 northwest blue door was sealed in this revision"
         );
         let northeast = pickaxe_cache::NORTHEAST;
         ensure!(
-            self.content == CONTENT
+            matches!(self.content.as_str(), CONTENT | NORTHEAST_CACHE)
                 || !(northeast.contains(self.hero)
                     || self.cells.iter().any(|d| northeast.contains(d.site))),
             "F37 northeast cache was sealed in this revision"
@@ -390,6 +399,7 @@ impl Checkpoint {
             matches!(
                 self.content.as_str(),
                 CONTENT
+                    | NORTHEAST_CACHE
                     | NORTH_SHORTCUT
                     | STAIR_APPROACH
                     | WEST_POCKET
@@ -406,6 +416,7 @@ impl Checkpoint {
             matches!(
                 self.content.as_str(),
                 CONTENT
+                    | NORTHEAST_CACHE
                     | NORTH_SHORTCUT
                     | STAIR_APPROACH
                     | WEST_POCKET
@@ -425,6 +436,7 @@ impl Checkpoint {
             matches!(
                 self.content.as_str(),
                 CONTENT
+                    | NORTHEAST_CACHE
                     | NORTH_SHORTCUT
                     | STAIR_APPROACH
                     | WEST_POCKET
@@ -513,6 +525,7 @@ impl Checkpoint {
                 | WEST_POCKET
                 | STAIR_APPROACH
                 | NORTH_SHORTCUT
+                | NORTHEAST_CACHE
                 | CONTENT
         );
         let supports_pickaxe_cache = matches!(
@@ -526,6 +539,7 @@ impl Checkpoint {
                 | WEST_POCKET
                 | STAIR_APPROACH
                 | NORTH_SHORTCUT
+                | NORTHEAST_CACHE
                 | CONTENT
         );
         let octopus_won = changes.contains_key(&octopus::CENTER);
