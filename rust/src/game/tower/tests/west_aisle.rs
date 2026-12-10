@@ -212,7 +212,7 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
             Some(Tile::Item(ItemKind::YellowKey)) if at == [9, 3].into() => {}
             Some(Tile::Item(ItemKind::BlueKey)) if at == [10, 0].into() => {}
             Some(Tile::Item(ItemKind::LARGE_POTION))
-                if at.col == 3 && (0..=2).contains(&at.row) => {}
+                if (at.col == 3 && (0..=2).contains(&at.row)) || at == [5, 5].into() => {}
             Some(Tile::Item(_)) => panic!("unintended accessible pickup at {at:?}"),
             _ => continue,
         }
@@ -224,6 +224,8 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
         .chain([0, 1, 2, 6, 8, 9, 10].map(|y| TilePos::new(1, y)))
         .chain([[2, 6].into(), [3, 6].into()])
         .chain((2..=10).map(|x| TilePos::new(x, 10)))
+        .chain((2..=6).map(|x| TilePos::new(x, 4)))
+        .chain([2, 5, 6].map(|x| TilePos::new(x, 5)))
         .chain([5, 8, 10].map(|x| TilePos::new(x, 9)))
         .chain(
             [7, 8, 10]

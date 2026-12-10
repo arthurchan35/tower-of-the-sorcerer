@@ -488,6 +488,7 @@ fn read_floor(
                 ) || matches!(
                     (m.kind, m.id, at.col, at.row),
                     (Enemy, 28, 1, 6)
+                        | (Enemy, 28, 4, 4)
                         | (Enemy, 29, 1, 2)
                         | (Enemy, 28, 4, 10)
                         | (Enemy, 31, 8, 10)

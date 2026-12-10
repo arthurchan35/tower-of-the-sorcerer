@@ -76,7 +76,8 @@ const JADE_SHIELD: &str = "tower-f01-f49-v9";
 const BOTTOM_CACHE: &str = "tower-f01-f49-v10";
 const UPPER_GATE: &str = "tower-f01-f49-v11";
 const EAST_RIM: &str = "tower-f01-f49-v12";
-pub(super) const CONTENT: &str = "tower-f01-f49-v13";
+const SOUTH_CACHE: &str = "tower-f01-f49-v13";
+pub(super) const CONTENT: &str = "tower-f01-f49-v14";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -327,7 +328,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let south_cache = self.content == CONTENT;
+        let center_cache = self.content == CONTENT;
+        let south_cache = center_cache || self.content == SOUTH_CACHE;
         let east_rim = south_cache || self.content == EAST_RIM;
         let upper_gate = east_rim || self.content == UPPER_GATE;
         let bottom_cache = upper_gate || self.content == BOTTOM_CACHE;
@@ -376,6 +378,11 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        let center_claimed = claims(foothold::f43_center_cache);
+        ensure!(
+            center_cache || !center_claimed,
+            "F43 center cache was sealed in this revision"
+        );
         let south_claimed = claims(foothold::f43_south_cache);
         ensure!(
             south_cache || !south_claimed,
@@ -633,6 +640,10 @@ impl Checkpoint {
         ensure!(
             !south_claimed || empty(foothold::F43_SOUTH_GATE),
             "F43 south cache reached without its paid yellow gate"
+        );
+        ensure!(
+            !center_claimed || empty(foothold::F43_CENTER_GATE),
+            "F43 center cache reached without its paid yellow gate"
         );
         let took_jade_shield = changes.get(&foothold::JADE_SHIELD) == Some(&Cell::Empty);
         ensure!(

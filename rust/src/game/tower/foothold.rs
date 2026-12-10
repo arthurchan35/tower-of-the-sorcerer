@@ -118,16 +118,16 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
         // Authored masonry separates the two paid doors from the open pockets
         // on either side, and the west dead end from the unported chambers.
-        (43, 1, 3..=5 | 7) | (43, 2, 0..=2 | 7 | 9) | (43, 3, 5) | (43, 4, 6) => {
+        (43, 1, 3..=5 | 7) | (43, 2, 0..=3 | 7 | 9) | (43, 3 | 4, 5) | (43, 4..=6, 6) => {
             (Environment, 6, Tile::Wall)
         }
         (43, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (43, 0, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (43, 0, 7) => (Environment, 2, Tile::Door(DoorColor::Blue)),
-        (43, 0, 3) | (43, 7, 1) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        (43, 0, 3) | (43, 2, 5) | (43, 7, 1) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (43, 2 | 6 | 7, 10) | (43, 10, 2 | 6) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         // Keep the real door colors, without charging for unopened side rooms.
-        (43, 2, 5 | 8) | (43, 7, 5) => (
+        (43, 2, 8) | (43, 7, 5) => (
             Environment,
             1,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
@@ -141,11 +141,10 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (43, 7, 0 | 3 | 4) | (43, 7..=9, 2 | 6) | (43, 9, 7) | (43, 3..=6, 3) | (43, 4..=5, 1) => {
             (Environment, 6, Tile::Wall)
         }
-        (43, 3, 0..=2) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
+        (43, 3, 0..=2) | (43, 5, 5) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
         (43, 10, 4) => (ResourceKind::Item, 5, Tile::Item(ItemKind::Potion(200))),
         (43, 9, 3) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
         (43, 10, 0) => (ResourceKind::Item, 2, Tile::Item(ItemKind::BlueKey)),
-        (43, 4, 4) => (Enemy, 28, Tile::Blocker(Blocker::DormantEnemy(28))),
         (43, 9, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
         (43, 5, 8) | (43, 6, 7) => (
             Enemy,
@@ -360,6 +359,16 @@ pub(super) fn f43_south_cache(s: Location) -> bool {
             ))
 }
 
+pub(super) const F43_CENTER_GATE: Location = Location {
+    floor: 43,
+    at: TilePos { col: 2, row: 5 },
+};
+
+pub(super) fn f43_center_cache(s: Location) -> bool {
+    s == F43_CENTER_GATE
+        || (s.floor == 43 && matches!((s.at.col, s.at.row), (2..=6, 4) | (5..=6, 5)))
+}
+
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 12 {
         ensure!(
@@ -456,6 +465,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     if id == 43 {
         for (at, id) in [
             ([1, 6], 28),
+            ([4, 4], 28),
             ([1, 2], 29),
             ([4, 10], 28),
             ([8, 10], 31),
@@ -469,8 +479,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
         }
     }
     if id == 43 {
-        // Keep the paths around the eastern ward and on either side of the
-        // southern guard open. The blue door between the two alcoves stays solid.
+        // Preserve the clear paths and dead ends around the three F43 caches.
         for at in [
             [8, 3],
             [8, 5],
@@ -487,6 +496,11 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             [6, 2],
             [4, 2],
             [4, 0],
+            [2, 4],
+            [3, 4],
+            [5, 4],
+            [6, 4],
+            [6, 5],
         ] {
             ensure!(
                 floor.get(at.into()).is_none(),
