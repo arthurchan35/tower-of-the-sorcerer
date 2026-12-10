@@ -124,7 +124,6 @@ pub enum Blocker {
     Thief,
     OldMan,
     Merchant,
-    KeyMerchant,
     Shop,
     Notepad,
     ConcealedMerchant,

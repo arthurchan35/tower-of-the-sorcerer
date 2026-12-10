@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::*;
 use crate::game::late_thief;
 use crate::game::stats::MAX_SAVED_STAT;
+use crate::game::story::{LATE_BLUE_KEYS, LATE_BLUE_MERCHANT};
 use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
@@ -45,7 +46,8 @@ const GAUNTLET: &str = "tower-f01-f40-v1";
 const MAGIC_GUARD: &str = "tower-f01-f41-v1";
 const FAREWELL: &str = "tower-f01-f42-v1";
 const WEST_AISLE: &str = "tower-f01-f43-v1";
-pub(super) const CONTENT: &str = "tower-f01-f45-v1";
+const WIZARD_CHAMBER: &str = "tower-f01-f45-v1";
+pub(super) const CONTENT: &str = "tower-f01-f45-v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,6 +91,7 @@ enum Cell {
     RedKeyTip,
     MerchantTip,
     KeyBundleTip,
+    LateBlueKeyTip,
     JailedAgain,
     DragonFarewell,
     Cross,
@@ -117,6 +120,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::RedKeyTip)) => Self::RedKeyTip,
             Some(Tile::Story(StoryBeat::BlueKeyTip)) => Self::MerchantTip,
             Some(Tile::Story(StoryBeat::KeyBundleTip)) => Self::KeyBundleTip,
+            Some(Tile::Story(StoryBeat::LateBlueKeyTip)) => Self::LateBlueKeyTip,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
             _ => return None,
@@ -271,7 +275,7 @@ impl Checkpoint {
     pub(crate) fn stage(self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         let max_floor = match self.content.as_str() {
-            CONTENT => crate::game::wizard::FLOOR,
+            CONTENT | WIZARD_CHAMBER => crate::game::wizard::FLOOR,
             WEST_AISLE => 43,
             FAREWELL => 42,
             MAGIC_GUARD => 41,
@@ -541,6 +545,20 @@ impl Checkpoint {
                 }
                 continue;
             }
+            if site == LATE_BLUE_MERCHANT {
+                ensure!(
+                    self.content == CONTENT,
+                    "F39 merchant was inactive in this revision"
+                );
+                match changes.get(&site) {
+                    Some(Cell::LateBlueKeyTip) => {
+                        staged.set(site, Tile::Story(StoryBeat::LateBlueKeyTip))
+                    }
+                    Some(Cell::Empty) => staged.clear(site),
+                    _ => bail!("invalid F39 merchant stage"),
+                }
+                continue;
+            }
             if site == BUNDLE_MERCHANT {
                 ensure!(supports_bundle, "key bundle was not sold in this revision");
                 match changes.get(&site) {
@@ -766,7 +784,10 @@ impl Checkpoint {
                                 true
                             } else if matches!(
                                 cell,
-                                Cell::Cross | Cell::RevealedWall | Cell::KeyBundleTip
+                                Cell::Cross
+                                    | Cell::RevealedWall
+                                    | Cell::KeyBundleTip
+                                    | Cell::LateBlueKeyTip
                             ) {
                                 // Contact reveals these without entering the cell. An uncollected
                                 // Cross, a visible letter wall and a paid merchant remain solid.
@@ -791,8 +812,7 @@ impl Checkpoint {
             );
         }
         if bundle_era || red_sold || empty(late_thief::BLUE) {
-            // F2 was already checked whenever its blue door was open. Both
-            // one-time merchants provide a single blue key, even after departure.
+            // Count each authored sale once, whether its merchant stays for a tip or has left.
             let blue_balance: i64 =
                 board_cells(&baseline)
                     .map(|site| {
@@ -804,6 +824,9 @@ impl Checkpoint {
                             Some(Tile::Story(
                                 StoryBeat::BlueKeyOffer | StoryBeat::KeyBundleOffer,
                             )) if before != after => 1,
+                            Some(Tile::Story(StoryBeat::LateBlueKeyOffer)) if before != after => {
+                                i64::from(LATE_BLUE_KEYS)
+                            }
                             _ => 0,
                         }
                     })

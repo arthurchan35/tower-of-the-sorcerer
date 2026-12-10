@@ -19,7 +19,7 @@ fn old_stair() -> Run {
     r
 }
 
-fn ready() -> Run {
+pub(super) fn ready() -> Run {
     prepared(true)
 }
 fn prepared(buy: bool) -> Run {

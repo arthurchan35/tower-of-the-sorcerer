@@ -282,6 +282,7 @@ mod late_rescue;
 
 mod key_bundle;
 mod knight_shield;
+mod late_blue_merchant;
 mod movement_routes;
 mod quake_treasury;
 

@@ -272,9 +272,10 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             StoryBeat::RedKeyOffer
             | StoryBeat::RedKeyTip
             | StoryBeat::KeyBundleOffer
-            | StoryBeat::KeyBundleTip,
-        )
-        | Tile::Blocker(Blocker::KeyMerchant) => "key_merchant",
+            | StoryBeat::KeyBundleTip
+            | StoryBeat::LateBlueKeyOffer
+            | StoryBeat::LateBlueKeyTip,
+        ) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
             ItemKind::Cross => "cross",
@@ -404,11 +405,11 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::BlueKeyOffer
             | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleOffer
-            | StoryBeat::KeyBundleTip,
+            | StoryBeat::KeyBundleTip
+            | StoryBeat::LateBlueKeyOffer
+            | StoryBeat::LateBlueKeyTip,
         )
-        | Tile::Blocker(Blocker::Merchant | Blocker::KeyMerchant | Blocker::Shop) => {
-            Color::srgb(0.37, 0.65, 0.60)
-        }
+        | Tile::Blocker(Blocker::Merchant | Blocker::Shop) => Color::srgb(0.37, 0.65, 0.60),
         Tile::Item(_) => Color::srgb(0.80, 0.55, 0.20),
 
         Tile::Enemy(e) if e.id == 25 => Color::srgb(0.77, 0.63, 0.30),
