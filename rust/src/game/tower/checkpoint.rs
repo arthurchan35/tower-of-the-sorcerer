@@ -72,7 +72,8 @@ const WEST_BAT: &str = "tower-f01-f49-v5";
 const HOLY_WATER: &str = "tower-f01-f49-v6";
 const YELLOW_TRADE: &str = "tower-f01-f49-v7";
 const HEALING_TRADE: &str = "tower-f01-f49-v8";
-pub(super) const CONTENT: &str = "tower-f01-f49-v9";
+const JADE_SHIELD: &str = "tower-f01-f49-v9";
+pub(super) const CONTENT: &str = "tower-f01-f49-v10";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -323,7 +324,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let jade_shield_era = self.content == CONTENT;
+        let bottom_cache = self.content == CONTENT;
+        let jade_shield_era = bottom_cache || self.content == JADE_SHIELD;
         let healing_trade = jade_shield_era || self.content == HEALING_TRADE;
         let yellow_trade = healing_trade || self.content == YELLOW_TRADE;
         let supports_water = yellow_trade || self.content == HOLY_WATER;
@@ -381,6 +383,12 @@ impl Checkpoint {
             yellow_trade || !claims(|s| s == YELLOW_KEY_MERCHANT),
             "F38 merchant was inactive in this revision"
         );
+        let bottom_claimed = claims(foothold::f42_bottom);
+        ensure!(
+            !bottom_claimed || bottom_cache,
+            "F42 bottom cache was sealed in this revision"
+        );
+        let bottom_prizes = claims(|s| foothold::f42_bottom(s) && s.at.row == 0);
         let west_claimed = claims(foothold::f42_west);
         let west_prizes = claims(|s| foothold::f42_west(s) && s.at.row == 2);
         ensure!(
@@ -825,6 +833,25 @@ impl Checkpoint {
             !west_prizes || empty(foothold::WEST_BAT),
             "F42 west supplies are behind the living Vampire Bat"
         );
+        if bottom_claimed {
+            // The only approach crosses every original west pickup, ending
+            // at the large potion directly above the second Bat.
+            ensure!(
+                won_gauntlet
+                    && farewell
+                    && empty(foothold::WEST_DOOR)
+                    && empty(foothold::WEST_BAT)
+                    && (0..=2).all(|x| empty(Location {
+                        floor: 42,
+                        at: [x, 2].into()
+                    })),
+                "F42 bottom cache requires the cleared western supply corridor"
+            );
+            ensure!(
+                !bottom_prizes || empty(foothold::BOTTOM_BAT),
+                "F42 bottom cache is behind the living Vampire Bat"
+            );
+        }
         if farewell {
             crate::game::farewell::complete(&mut staged);
         }

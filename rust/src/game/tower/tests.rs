@@ -305,6 +305,7 @@ mod west_pocket;
 mod west_supplies;
 mod wizard_antechamber;
 
+mod bottom_cache;
 mod jade_shield;
 mod jade_sword;
 mod lower_magic_door;

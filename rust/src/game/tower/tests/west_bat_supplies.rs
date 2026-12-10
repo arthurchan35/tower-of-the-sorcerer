@@ -77,15 +77,13 @@ fn ordinary_yellow_bat_and_three_loose_supplies_resume_one_turn_at_a_time() {
         expected["hero"] = json!(site);
         expected["stats"][counter] = json!(value);
         assert_eq!(save(&r), expected);
+        let mut old = expected.clone();
+        old["content"] = json!("tower-f01-f49-v9");
+        assert_eq!(save(&load(old).unwrap()), expected);
         restore(&mut r);
     }
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(29)
-        }
-    ));
-    assert_eq!(save(&r), expected);
+    // The optional second Bat has not been fought or paid out.
+    assert!(matches!(r.tower.floor(42).get([0, 1].into()), Some(Tile::Enemy(e)) if e.id == 29));
     r.follow("R2 U2 L2 U2");
     expected["hero"] = json!(loc(42, 0, 6));
     assert_eq!(save(&r), expected);
@@ -243,11 +241,9 @@ fn v5_requires_payment_the_won_fight_and_a_connected_approach_not_a_reward_proje
             .contains("do not balance")
     );
     let mut fake = claimed;
+    fake["content"] = json!("tower-f01-f49-v5");
     append(&mut fake, loc(42, 0, 1), "empty");
-    assert!(
-        load(fake).is_err(),
-        "the next Bat cannot already be defeated"
-    );
+    assert!(load(fake).is_err(), "the next Bat was sealed in v5");
 }
 
 #[test]
@@ -285,10 +281,7 @@ fn map_preserves_the_exact_door_fight_supplies_boundary_and_masonry() {
         ),
         (29, 200, 390, 90, 50)
     );
-    assert_eq!(
-        floor.get([0, 1].into()),
-        Some(&Tile::Blocker(Blocker::DormantEnemy(29)))
-    );
+    assert!(matches!(floor.get([0, 1].into()), Some(Tile::Enemy(e)) if e.id == 29));
     for (x, y) in [
         (0, 5),
         (2, 3),
@@ -296,6 +289,11 @@ fn map_preserves_the_exact_door_fight_supplies_boundary_and_masonry() {
         (1, 2),
         (2, 2),
         (0, 1),
+        (0, 0),
+        (1, 0),
+        (2, 0),
+        (3, 0),
+        (3, 1),
         (1, 1),
         (2, 1),
         (0, 3),
@@ -331,7 +329,7 @@ fn map_preserves_the_exact_door_fight_supplies_boundary_and_masonry() {
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn no_clip_cannot_waive_payment_cross_the_masonry_or_clear_the_dormant_bat() {
+fn no_clip_cannot_waive_payment_or_cross_the_western_masonry() {
     let mut r = mouth();
     let dev = TurnRules {
         no_clip: true,
@@ -346,13 +344,8 @@ fn no_clip_cannot_waive_payment_cross_the_masonry_or_clear_the_dormant_bat() {
     ));
     assert_eq!((r.hero, r.stats.yellow_keys), (DOOR, 1));
     assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped));
-    r.follow("D R2 D2 L2");
+    r.follow("D R2 D2 L");
     let before = save(&r);
-    assert!(matches!(
-        r.step_with(Down, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(29)
-        }
-    ));
+    assert!(matches!(r.step_with(Down, dev), ActionResult::Bumped));
     assert_eq!(save(&r), before);
 }

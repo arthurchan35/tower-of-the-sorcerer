@@ -144,6 +144,9 @@ fn older_slots_cannot_claim_new_ground_and_current_slots_need_paid_rooted_histor
     assert!(load(equipped).is_err());
     r.follow("R7 D3");
     let picked = save(&r);
+    let mut v9 = picked.clone();
+    v9["content"] = json!("tower-f01-f49-v9");
+    assert_eq!(save(&load(v9).unwrap()), picked);
     for tag in ["tower-f01-f49-v7", "tower-f01-f49-v8"] {
         let mut old = picked.clone();
         old["content"] = json!(tag);
