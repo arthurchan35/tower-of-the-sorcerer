@@ -119,6 +119,7 @@ pub enum StoryBeat {
     VampireVictory,
     ArchmageHint,
     ArchmageWarning,
+    Puppet(super::PuppetCue),
     LetterHint,
     ReadinessHint,
     SwordsmanHint,
@@ -223,6 +224,10 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::ReadinessHint => {
                 "OLD MAN\nA traveler who reaches this floor with 1500 HP, 80 attack, 98 defense, one blue key and five yellow keys is well prepared for the climb."
             }
+            Self::Puppet(super::PuppetCue::Challenge) => {
+                "PRINCESS\nChosen child, this is your destiny. If you do not fear death, cross time and space to reach me!"
+            }
+            Self::Puppet(super::PuppetCue::Recognition) => "HERO\nWhat? It’s a doll?",
             Self::ArchmageWarning => "MYSTERIOUS STRANGER\nKill! The! Intruder!",
             Self::ArchmageHint => {
                 "OLD MAN\nThis tower belongs to the Archmage on floor 25. Find stronger equipment before you face him."
@@ -305,6 +310,8 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::LetterPassage => "The thief opens the wall and leaves. The stairs are clear.",
             Self::ReadinessHint => "The old man leaves you to choose your own path.",
+            Self::Puppet(super::PuppetCue::Challenge) => "Press Enter to continue.",
+            Self::Puppet(super::PuppetCue::Recognition) => "The doll stays put.",
             Self::ArchmageWarning => "The Archmage waits. You can still turn back.",
             Self::ArchmageHint => "The old man leaves. The path back remains open.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
@@ -428,6 +435,7 @@ impl PrisonBreak {
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
             | StoryBeat::VampireVictory
+            | StoryBeat::Puppet(_)
             | StoryBeat::ArchmageWarning
             | StoryBeat::ArchmageHint
             | StoryBeat::LetterHint
@@ -493,6 +501,12 @@ pub(super) fn confirm(
         status: beat.aftermath().into(),
         next: None,
     };
+    if tower
+        .puppet_cue
+        .is_some_and(|cue| beat != StoryBeat::Puppet(cue))
+    {
+        return None;
+    }
     if tower.demon.modal().is_some_and(|active| active != beat) {
         return None;
     }
@@ -520,6 +534,7 @@ pub(super) fn confirm(
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Puppet(cue) => return super::puppet::confirm(tower, *hero, stats, cue),
         StoryBeat::Demon(cue) => return super::demon::confirm(tower, *hero, cue),
         StoryBeat::Execution(cue) => return super::farewell::confirm(tower, *hero, cue),
         StoryBeat::WizardHint => super::farewell::GUIDE,

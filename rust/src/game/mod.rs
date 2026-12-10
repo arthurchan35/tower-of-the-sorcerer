@@ -22,6 +22,8 @@ mod late_thief;
 mod magic_guard;
 mod octopus;
 mod pickaxe_cache;
+mod puppet;
+pub use puppet::Cue as PuppetCue;
 pub mod save_slot;
 mod shield_trap;
 pub mod stats;
@@ -447,7 +449,7 @@ fn describe(result: &ActionResult) -> String {
             }
             Blocker::SealedGate(DoorColor::Red) => "This red gate is sealed; no key was spent.",
             Blocker::DormantPortal | Blocker::SorcererTrigger => "Nothing happens here yet.",
-            Blocker::Princess => "The Princess remains beyond the lava.",
+            Blocker::Princess => "You cannot reach the Princess from here.",
             Blocker::DormantBat => "The bats hold their formation.",
             Blocker::UpFlyer => "The upward flying device is out of reach.",
             Blocker::SymmetryGuide => "The guide is beyond the sealed gate.",

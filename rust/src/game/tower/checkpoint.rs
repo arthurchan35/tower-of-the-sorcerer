@@ -19,7 +19,7 @@ use crate::game::{
     Direction, GRID_SIZE, LetterWall, PlayerStats, Shield, Weapon, captain::StablePhase,
 };
 use crate::game::{
-    archmage, captives, demon, dragon, freeze, holy_water, late_thief, wizard::high,
+    archmage, captives, demon, dragon, freeze, holy_water, late_thief, puppet, wizard::high,
 };
 
 const SCHEMA: u32 = 1;
@@ -84,7 +84,8 @@ const DEMON: &str = "tower-f01-f49-v15";
 const CAPTIVES: &str = "tower-f01-f49-v16";
 const DRAGON: &str = "tower-f01-f49-v17";
 const SACRED: &str = "tower-f01-f49-v18";
-pub(super) const CONTENT: &str = "tower-f01-f49-v19";
+const ARCHMAGE: &str = "tower-f01-f49-v19";
+pub(super) const CONTENT: &str = "tower-f01-f49-v20";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,6 +109,8 @@ pub(crate) struct Checkpoint {
     dragon: Option<dragon::Victory>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     archmage: Option<archmage::Receipt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plot18: Option<puppet::Plot18>,
     cells: Vec<Delta>,
 }
 
@@ -223,7 +226,9 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
     let (mut through_shield, mut through_gauntlet, mut whole_tower) = (sale, sale, sale);
     for s in board_cells(baseline) {
         // F25's optional door and four generated keys have explicit dates below.
-        if archmage::owns(s) {
+        // F26's three optional tolls yield no Red or access to another key.
+        // They can be paid after every historical gate; debit only today's wallet.
+        if archmage::owns(s) || puppet::DOORS.contains(&s) {
             continue;
         }
         let before = baseline.floor(s.floor).get(s.at);
@@ -252,6 +257,10 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
         whole_tower += delta;
     }
     use archmage::Epoch::*;
+    let f26_paid = puppet::DOORS
+        .iter()
+        .filter(|s| staged.floor(s.floor).get(s.at).is_none())
+        .count() as i64;
     let f25 = staged.archmage;
     let net = |date| f25.map_or(0, |r| r.net_until(date));
     if let Some(r) = f25 {
@@ -274,7 +283,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
             && through_gauntlet + net(BeforeF40) >= 0
             // The reward in F49 cannot retroactively pay the original F49 red gate.
             && whole_tower + net(BeforeF49) >= 0
-            && i64::from(wallet) == whole_tower + i64::from(win_red) + net(AfterF49Prize),
+            && i64::from(wallet) == whole_tower + i64::from(win_red) + net(AfterF49Prize) - f26_paid,
         "unfunded red key or earlier chapter"
     );
     Ok(())
@@ -288,6 +297,10 @@ impl Checkpoint {
                 && tower.gauntlet.is_none()
                 && tower.farewell.is_none(),
             "finish the Knight Captain dialogue first"
+        );
+        ensure!(
+            tower.puppet_cue.is_none(),
+            "finish the Princess dialogue first"
         );
         let demon = demon::capture(tower)?;
         let baseline = Tower::bundled()?;
@@ -325,6 +338,7 @@ impl Checkpoint {
             prison_blessing: tower.prison_blessing,
             dragon: dragon::capture(tower),
             archmage: tower.archmage,
+            plot18: tower.plot18,
             cells,
         };
         ensure!(
@@ -378,7 +392,8 @@ impl Checkpoint {
     pub(crate) fn stage(mut self) -> Result<(Tower, Location, PlayerStats)> {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
-        let archmage_era = self.content == CONTENT;
+        let puppet_era = self.content == CONTENT;
+        let archmage_era = puppet_era || self.content == ARCHMAGE;
         ensure!(
             archmage_era || self.archmage.is_none(),
             "F25 chamber was sealed in this revision"
@@ -1181,7 +1196,7 @@ impl Checkpoint {
                 };
             }
             let removable = match expected {
-                Some(Tile::Lava) => site.floor == freeze::FLOOR,
+                Some(Tile::Lava) => freeze::supports(site.floor),
                 Some(Tile::Item(ItemKind::Weapon {
                     kind: Weapon::SacredSword,
                     ..
@@ -1319,11 +1334,22 @@ impl Checkpoint {
             self.stats,
         )?;
         freeze::validate(
+            freeze::FLOOR,
             baseline.floor(freeze::FLOOR),
             staged.floor(freeze::FLOOR),
             self.hero,
             admits_thaw,
         )?;
+        let f26 = staged.floor(puppet::FLOOR);
+        let seen = freeze::validate(
+            puppet::FLOOR,
+            baseline.floor(puppet::FLOOR),
+            f26,
+            self.hero,
+            puppet_era && admits_thaw,
+        )?;
+        puppet::validate(f26, &seen, puppet_era, self.plot18)?;
+        staged.plot18 = self.plot18;
         if let Some(won) = self.dragon {
             let enemy = dragon::live(&baseline).context("missing Dragon")?;
             ensure!(

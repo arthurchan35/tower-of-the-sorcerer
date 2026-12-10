@@ -151,6 +151,9 @@ pub fn step_player(
     {
         return ActionResult::Dialogue(StoryBeat::ArchmageWarning);
     }
+    if let Some(cue) = tower.puppet_cue {
+        return ActionResult::Dialogue(StoryBeat::Puppet(cue));
+    }
     if let Some(beat) = tower.demon.modal() {
         return ActionResult::Dialogue(beat);
     }
@@ -260,6 +263,7 @@ pub fn step_player(
                 changes: vampire::summon(tower),
             }
         }
+        Some(Tile::Story(StoryBeat::Puppet(_))) => super::puppet::enter(tower, *player, stats),
         Some(Tile::Story(StoryBeat::ArchmageWarning))
             if *player != archmage::DOOR || !archmage::ready(tower, archmage::Phase::Paid) =>
         {
@@ -314,6 +318,9 @@ pub fn step_player(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
+            if !super::puppet::may_pay(tower, *player, site) {
+                return ActionResult::Bumped;
+            }
             if site == archmage::DOOR && (player.at != [5, 0].into() || tower.archmage.is_some()) {
                 return ActionResult::Bumped;
             }

@@ -1,4 +1,4 @@
-//! Continue the real F24 route through the two sealed chambers' outer halls.
+//! Continue the real F24 route through the outer halls without paying either chamber’s admission.
 use super::checkpoints::restore;
 use super::upper_corridors::{append, at_floor24, load, save};
 use super::*;
@@ -47,21 +47,12 @@ fn outer_stairs_work_in_both_directions_oracle_is_optional_costless_and_once_onl
         );
         r.follow("R4");
         let contact = r.step(Up);
-        if entry == 25 {
-            assert!(matches!(
-                contact,
-                ActionResult::LockedDoor {
-                    color: DoorColor::Red
-                }
-            ));
-        } else {
-            assert!(matches!(
-                contact,
-                ActionResult::BlockedBy {
-                    blocker: Blocker::SealedGate(DoorColor::Red)
-                }
-            ));
-        }
+        assert!(matches!(
+            contact,
+            ActionResult::LockedDoor {
+                color: DoorColor::Red
+            }
+        ));
         assert_eq!((r.hero, r.stats), (loc(entry, 5, 0), stats));
         restore(&mut r);
         r.follow("L4");
@@ -164,33 +155,18 @@ fn older_revisions_cannot_claim_new_floors_and_sealed_rooms_cannot_be_forged() {
     assert!(load(before_vampire).is_err());
 }
 
-// Isolate contact with all deferred tiles (even from inside locked rooms).
-// These deliberately unreachable fixtures do not supply the normal route above.
-fn check_dormant_contacts(rules: TurnRules) {
+// A fixture inside still-solid lava cannot speak to the doll. The real
+// ordinary approaches and the three paid doors are covered in puppet_chamber.
+fn check_unthawed_contacts(rules: TurnRules) {
     let mut r = load(previous_slot()).unwrap();
-    r.stats.red_keys = 3;
-    r.stats.attack = 1000;
     let stats = r.stats;
-    for (site, blocker) in [
-        (loc(26, 5, 1), Blocker::SealedGate(DoorColor::Red)),
-        (loc(26, 5, 2), Blocker::SealedGate(DoorColor::Red)),
-        (loc(26, 5, 3), Blocker::SealedGate(DoorColor::Red)),
-        (loc(26, 5, 5), Blocker::Princess),
-    ] {
-        let from = Location {
-            at: site.at.step(Down),
-            ..site
-        };
-        r.hero = from;
-        assert!(
-            matches!(r.step_with(Up, rules), ActionResult::BlockedBy { blocker: b } if b == blocker)
-        );
-        assert_eq!((r.hero, r.stats), (from, stats));
-        assert_eq!(
-            r.tower.floor(site.floor).get(site.at),
-            Some(&Tile::Blocker(blocker))
-        );
-    }
+    r.hero = loc(26, 5, 4);
+    assert!(matches!(
+        r.step_with(Up, rules),
+        ActionResult::BlockedBy {
+            blocker: Blocker::Princess
+        }
+    ));
     let lava: Vec<_> = r
         .tower
         .floor(26)
@@ -216,14 +192,14 @@ fn check_dormant_contacts(rules: TurnRules) {
 }
 
 #[test]
-fn spare_keys_and_strength_do_not_spend_or_trigger_future_encounters() {
-    check_dormant_contacts(TurnRules::STANDARD);
+fn unthawed_moat_blocks_contact_but_not_the_outer_stairs() {
+    check_unthawed_contacts(TurnRules::STANDARD);
 }
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn dev_controls_neither_defeat_the_archmage_nor_start_the_princess_plot() {
-    check_dormant_contacts(TurnRules {
+fn dev_controls_do_not_activate_the_puppet_through_lava() {
+    check_unthawed_contacts(TurnRules {
         no_clip: true,
         invulnerable: true,
     });
