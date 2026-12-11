@@ -5,10 +5,89 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 
+use super::story::EARLY_BLUE_MERCHANT;
+
 pub(super) const ITEM: Location = Location {
     floor: 5,
     at: TilePos { col: 3, row: 2 },
 };
+
+/// Only authored, heard lines can enter a journal. Its order is the player's, not the floor order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Note {
+    F4GuardDoors,
+    F6ElderTrading,
+    F6MerchantBosses,
+}
+
+impl Note {
+    pub(super) const fn speaker(self) -> Location {
+        match self {
+            Self::F4GuardDoors => Elder::GuardDoors.site(),
+            Self::F6ElderTrading => Elder::MerchantAdvice.site(),
+            Self::F6MerchantBosses => EARLY_BLUE_MERCHANT,
+        }
+    }
+
+    pub(super) const fn line(self) -> &'static str {
+        match self {
+            Self::F4GuardDoors => {
+                "F4 ELDER\nKeys cannot open some doors. Defeat their guards to open them."
+            }
+            Self::F6ElderTrading => {
+                "F6 ELDER\nAfter buying something, speak to the merchant again for useful information."
+            }
+            Self::F6MerchantBosses => {
+                "F6 MERCHANT\nThe tower has 50 floors. Every ten floors a boss guards the way. Defeat it to enter the next area."
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(transparent)]
+pub(super) struct Journal(Vec<Note>);
+
+impl Journal {
+    pub(super) fn entries(&self) -> impl ExactSizeIterator<Item = Note> + '_ {
+        self.0.iter().copied()
+    }
+
+    /// There are only three possible IDs; a fourth distinct note is unrepresentable.
+    pub(super) fn record(&mut self, note: Note) -> bool {
+        if self.0.contains(&note) {
+            return false;
+        }
+        self.0.push(note);
+        true
+    }
+}
+
+impl<'de> Deserialize<'de> for Journal {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Notes;
+        impl<'de> serde::de::Visitor<'de> for Notes {
+            type Value = Journal;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("up to three distinct authored notes in discovery order")
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<Journal, A::Error> {
+                let mut journal = Journal::default();
+                while let Some(note) = seq.next_element()? {
+                    if !journal.record(note) {
+                        return Err(serde::de::Error::custom("repeated Notepad entry"));
+                    }
+                }
+                Ok(journal)
+            }
+        }
+        deserializer.deserialize_seq(Notes)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Elder {
@@ -30,15 +109,15 @@ impl Elder {
         }
     }
 
-    pub(super) const fn line(self) -> &'static str {
+    const fn note(self) -> Note {
         match self {
-            Self::GuardDoors => {
-                "F4 ELDER\nKeys cannot open some doors. Defeat their guards to open them."
-            }
-            Self::MerchantAdvice => {
-                "F6 ELDER\nAfter buying something, speak to the merchant again for useful information."
-            }
+            Self::GuardDoors => Note::F4GuardDoors,
+            Self::MerchantAdvice => Note::F6ElderTrading,
         }
+    }
+
+    pub(super) const fn line(self) -> &'static str {
+        self.note().line()
     }
 
     pub(super) const fn tile(self) -> Tile {
@@ -59,16 +138,7 @@ impl Elder {
         }
         let recorded = tower.has_notepad();
         if recorded {
-            match self {
-                Self::GuardDoors => {
-                    tower.f4_guard_note = Some(if tower.f6_merchant_note {
-                        GuardNote::AfterF6
-                    } else {
-                        GuardNote::First
-                    })
-                }
-                Self::MerchantAdvice => tower.f6_merchant_note = true,
-            }
+            tower.journal.record(self.note());
         }
         tower.clear(site);
         Some(Confirmation {
@@ -89,14 +159,6 @@ pub(super) const SITES: [(Location, Tile); 3] = [
     (Elder::GuardDoors.site(), Elder::GuardDoors.tile()),
     (Elder::MerchantAdvice.site(), Elder::MerchantAdvice.tile()),
 ];
-
-/// V11 already records F6 as a boolean. Only F4's position in the journal is new.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum GuardNote {
-    First,
-    AfterF6,
-}
 
 pub(super) fn can_touch(tower: &Tower, hero: Location, site: Location, rules: TurnRules) -> bool {
     !rules.invulnerable

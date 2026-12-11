@@ -10,6 +10,7 @@ use crate::game::{
 };
 use serde_json::json;
 
+mod blue_merchant;
 mod guard_doors;
 
 const ELDER: Location = Elder::MerchantAdvice.site();
@@ -86,8 +87,8 @@ fn the_five_ordinary_ownership_departure_and_recording_states_round_trip() {
         );
         let data = save(&r);
         assert_eq!(
-            data.get("f6_merchant_note"),
-            pickup_first.then_some(&json!(true))
+            data.get("journal"),
+            pickup_first.then_some(&json!(["f6_elder_trading"]))
         );
     }
 }
@@ -149,7 +150,7 @@ fn checkpoint_proves_both_landmarks_without_declaring_every_departure_a_note() {
         assert!(load(bad).is_err(), "forged without {site:?}");
     }
     let mut bad = before;
-    bad["f6_merchant_note"] = json!(true);
+    bad["journal"] = json!(["f6_elder_trading"]);
     assert!(load(bad).is_err());
     for site in [ITEM, ELDER] {
         let mut bad = save(&Run::new());

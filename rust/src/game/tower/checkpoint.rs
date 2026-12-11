@@ -100,7 +100,16 @@ const EARLY_YELLOW_SHOP: &str = "tower-f01-f50-v8";
 const EARLY_BLUE_SHOP: &str = "tower-f01-f50-v9";
 const HANDBOOK: &str = "tower-f01-f50-v10";
 const F5_NOTEPAD: &str = "tower-f01-f50-v11";
-pub(super) const CONTENT: &str = "tower-f01-f50-v12";
+const F4_ELDER: &str = "tower-f01-f50-v12";
+pub(super) const CONTENT: &str = "tower-f01-f50-v13";
+
+/// Version 12 added the guard elder's order relative to the existing F6 elder.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum GuardNote {
+    First,
+    AfterF6,
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -140,10 +149,12 @@ pub(crate) struct Checkpoint {
     down_flyer: Option<down_flyer::Phase>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     visited_f42: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    f6_merchant_note: bool,
+    #[serde(default, skip_serializing)]
+    f6_merchant_note: Option<bool>,
+    #[serde(default, skip_serializing)]
+    f4_guard_note: Option<GuardNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    f4_guard_note: Option<crate::game::notepad::GuardNote>,
+    journal: Option<crate::game::notepad::Journal>,
     cells: Vec<Delta>,
 }
 
@@ -419,8 +430,9 @@ impl Checkpoint {
             stair_visits: tower.stair_visits,
             down_flyer: tower.down_flyer,
             visited_f42: tower.visited_f42,
-            f6_merchant_note: tower.f6_merchant_note,
-            f4_guard_note: tower.f4_guard_note,
+            f6_merchant_note: None,
+            f4_guard_note: None,
+            journal: (tower.journal.entries().len() > 0).then(|| tower.journal.clone()),
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -481,7 +493,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let guard_elder_era = self.content == CONTENT;
+        let ordered_journal = self.content == CONTENT;
+        let guard_elder_era = ordered_journal || self.content == F4_ELDER;
         let journal_era = guard_elder_era || self.content == F5_NOTEPAD;
         let handbook_era = journal_era || self.content == HANDBOOK;
         let early_blue_era = handbook_era || self.content == EARLY_BLUE_SHOP;
@@ -630,8 +643,17 @@ impl Checkpoint {
         );
         use crate::game::{
             handbook::GIVER,
-            notepad::{self, Elder, GuardNote},
+            notepad::{self, Elder, Journal, Note},
         };
+        ensure!(
+            if ordered_journal {
+                self.f6_merchant_note.is_none() && self.f4_guard_note.is_none()
+            } else {
+                self.journal.is_none()
+            },
+            "Notepad receipt format does not match its revision"
+        );
+        let legacy_f6 = self.f6_merchant_note.unwrap_or(false);
         ensure!(
             guard_elder_era
                 || (self.f4_guard_note.is_none() && !claims(|s| s == Elder::GuardDoors.site())),
@@ -639,7 +661,7 @@ impl Checkpoint {
         );
         ensure!(
             journal_era
-                || !(self.f6_merchant_note
+                || !(legacy_f6
                     || claims(|s| s == notepad::ITEM || s == Elder::MerchantAdvice.site())),
             "F5 Notepad or F6 clue before its revision"
         );
@@ -1843,20 +1865,31 @@ impl Checkpoint {
                 staged.clear(site);
             }
         }
-        ensure!(
-            !self.f6_merchant_note || (empty(notepad::ITEM) && empty(Elder::MerchantAdvice.site())),
-            "recorded F6 advice without Notepad and elder departure"
-        );
-        if let Some(position) = self.f4_guard_note {
+        // Never infer notes from vanished speakers: any of them could have left
+        // before the player picked up the pad (or before that note was supported).
+        let journal = if ordered_journal {
+            self.journal.take().unwrap_or_default()
+        } else {
+            let mut legacy = Journal::default();
+            if matches!(self.f4_guard_note, Some(GuardNote::First)) {
+                legacy.record(Note::F4GuardDoors);
+            }
+            if legacy_f6 {
+                legacy.record(Note::F6ElderTrading);
+            }
+            if matches!(self.f4_guard_note, Some(GuardNote::AfterF6)) {
+                ensure!(legacy_f6, "F4 note after an unrecorded F6 note");
+                legacy.record(Note::F4GuardDoors);
+            }
+            legacy
+        };
+        for note in journal.entries() {
             ensure!(
-                empty(notepad::ITEM)
-                    && empty(Elder::GuardDoors.site())
-                    && (position != GuardNote::AfterF6 || self.f6_merchant_note),
-                "recorded F4 advice without Notepad, elder departure or preceding F6 note"
+                empty(notepad::ITEM) && empty(note.speaker()),
+                "recorded advice without Notepad or actual speaker departure"
             );
         }
-        staged.f6_merchant_note = self.f6_merchant_note;
-        staged.f4_guard_note = self.f4_guard_note;
+        staged.journal = journal;
         if empty(GIVER) {
             ensure!(
                 staged.prison.escaped(&staged) && staged.handbook_berths().next().is_some(),
