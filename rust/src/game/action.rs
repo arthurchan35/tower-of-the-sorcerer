@@ -104,6 +104,7 @@ pub enum ActionResult {
     DemonRefused {
         hp_needed: Option<i64>,
     },
+    VampireFormation,
     VampireRefused {
         hp_needed: Option<i32>,
     },
@@ -189,6 +190,7 @@ pub fn step_player(
     }
     // Core turns cannot run ahead of the live Vampire modal, including queued inputs.
     match tower.vampire {
+        vampire::Phase::Forming(_) => return ActionResult::VampireFormation,
         vampire::Phase::Intro => return ActionResult::Dialogue(StoryBeat::VampireIntro),
         vampire::Phase::Victory => return ActionResult::Dialogue(StoryBeat::VampireVictory),
         _ => {}
@@ -321,10 +323,8 @@ pub fn step_player(
                 return refusal;
             }
             player.at = to;
-            ActionResult::Scene {
-                beat: StoryBeat::VampireIntro,
-                changes: vampire::summon(tower),
-            }
+            tower.vampire = vampire::Phase::Forming(std::time::Duration::ZERO);
+            ActionResult::VampireFormation
         }
         Some(Tile::Blocker(Blocker::DormantPortal)) if site == super::finale::PORTAL => {
             super::finale::enter(tower, stats, player)

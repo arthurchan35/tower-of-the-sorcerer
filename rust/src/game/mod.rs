@@ -44,7 +44,7 @@ pub mod story;
 pub mod tower;
 pub(crate) mod upper_thief;
 pub use upper_thief::Cue as UpperThiefCue;
-mod vampire;
+pub(crate) mod vampire;
 mod wizard;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
@@ -147,7 +147,7 @@ fn advance_turn(
     if intents.is_empty()
         && !matches!(
             feedback.state.get(),
-            AppState::GauntletCharge | AppState::ThiefTravel
+            AppState::GauntletCharge | AppState::ThiefTravel | AppState::VampireFormation
         )
     {
         return;
@@ -159,6 +159,20 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
+    if feedback.state.get() == &AppState::VampireFormation {
+        // Drop even a confirm on the terminal frame. The Intro needs a fresh press.
+        intents.clear();
+        if let Some(changes) = vampire::tick(&mut tower, feedback.time.delta()) {
+            feedback
+                .changed
+                .write_batch(changes.into_iter().map(TileChanged));
+            feedback.status.0 = "Press Enter to continue.".into();
+            feedback
+                .next_state
+                .set(AppState::Dialogue(story::StoryBeat::VampireIntro));
+        }
+        return;
+    }
     if feedback.state.get() == &AppState::ThiefTravel {
         use captain::thief::{self, Milestone};
         intents.clear();
@@ -388,6 +402,10 @@ fn advance_turn(
         let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
         feedback.status.0 = describe(&result);
         match result {
+            ActionResult::VampireFormation => {
+                feedback.next_state.set(AppState::VampireFormation);
+                break;
+            }
             ActionResult::ThiefTravel => {
                 feedback.next_state.set(AppState::ThiefTravel);
                 break;
@@ -577,6 +595,7 @@ fn describe(result: &ActionResult) -> String {
             "You cannot pierce every foe's armor. You can turn back.".into()
         }
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
+        ActionResult::VampireFormation => "The bats gather.".into(),
         ActionResult::ThiefTravel => "Footsteps echo from the southwest.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
         ActionResult::ArchmageRewardLimit => "The Archmage reward exceeds the stat limit.".into(),

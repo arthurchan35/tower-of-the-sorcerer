@@ -81,7 +81,10 @@ fn keyboard_input(
             }
             return;
         }
-        AppState::GauntletCharge | AppState::ThiefTravel | AppState::GameOver => return,
+        AppState::GauntletCharge
+        | AppState::ThiefTravel
+        | AppState::VampireFormation
+        | AppState::GameOver => return,
         AppState::Playing => {}
     }
     if keys.just_pressed(KeyCode::KeyK) {

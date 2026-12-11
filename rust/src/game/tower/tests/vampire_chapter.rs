@@ -99,14 +99,13 @@ fn fight_ready() -> Run {
     assert_eq!((r.hero, r.stats.red_keys), (vampire::DOOR, 0));
     resume(&mut r);
     let before = r.stats;
-    let ActionResult::Scene {
-        beat: VampireIntro,
-        changes,
-    } = r.step(Up)
-    else {
-        panic!("no ambush")
-    };
-    assert_eq!(changes.len(), 11);
+    assert!(matches!(r.step(Up), ActionResult::VampireFormation));
+    assert_eq!(
+        vampire::tick(&mut r.tower, std::time::Duration::MAX)
+            .unwrap()
+            .len(),
+        11
+    );
     assert_eq!((r.hero, r.stats), (vampire::TRIGGER, before));
     for x in 4..=6 {
         for y in 4..=6 {
@@ -416,11 +415,9 @@ fn invulnerability_cannot_spend_the_key_or_spring_a_normally_lethal_trap() {
     r.stats.health += 1;
     assert!(matches!(
         r.step_with(Up, INVULNERABLE),
-        ActionResult::Scene {
-            beat: VampireIntro,
-            ..
-        }
+        ActionResult::VampireFormation
     ));
+    vampire::tick(&mut r.tower, std::time::Duration::MAX).unwrap();
     r.confirm(VampireIntro).unwrap();
     resume(&mut r); // Active dev runs still pass the normal checkpoint proof.
     r.step(Up);
@@ -542,6 +539,7 @@ fn no_clip_does_not_bypass_vampire_gates_but_keeps_ordinary_phasing() {
     ));
     assert_eq!((r.hero, r.stats.red_keys), (vampire::DOOR, 0));
     r.step_with(Up, NO_CLIP);
+    vampire::tick(&mut r.tower, std::time::Duration::MAX).unwrap();
     r.confirm(VampireIntro).unwrap();
     assert!(matches!(
         r.step_with(Down, NO_CLIP),
@@ -564,4 +562,65 @@ fn no_clip_does_not_bypass_vampire_gates_but_keeps_ordinary_phasing() {
     assert_eq!(r.hero, loc(20, 5, 7));
     assert!(r.tower.landing(vampire::EXIT).is_none());
     resume(&mut r);
+}
+
+#[test]
+fn eight_bats_move_only_in_projection_until_one_atomic_summon() {
+    use std::time::Duration;
+
+    let mut r = prepared();
+    r.step(Up);
+    let paid = save(&r);
+    let board = |r: &Run| {
+        (0..11)
+            .flat_map(|x| (0..11).map(move |y| tile(r, loc(20, x, y))))
+            .collect::<Vec<_>>()
+    };
+    let before = board(&r);
+    let stats = r.stats;
+    assert!(matches!(r.step(Up), ActionResult::VampireFormation));
+    for (dt, cardinal, diagonal) in [
+        (0, 0., 0.),
+        (150, 0.5, 0.25),
+        (150, 1., 0.5),
+        (150, 1., 0.75),
+    ] {
+        assert!(vampire::tick(&mut r.tower, Duration::from_millis(dt)).is_none());
+        assert_eq!(board(&r), before);
+        assert_eq!((r.hero, r.stats), (vampire::TRIGGER, stats));
+        assert!(matches!(r.step(Down), ActionResult::VampireFormation));
+        assert!(r.confirm(VampireIntro).is_none());
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+        for x in 4..=6 {
+            for y in 4..=6 {
+                let expected = match (x == 5, y == 5) {
+                    (true, true) => None,
+                    (false, false) => Some((vampire::BOSS.at, diagonal)),
+                    _ => Some((vampire::BOSS.at, cardinal)),
+                };
+                let actual = vampire::bat_flight(&r.tower, loc(20, x, y));
+                assert_eq!(actual.map(|(to, _)| to), expected.map(|(to, _)| to));
+                if let (Some((_, t)), Some((_, expected_t))) = (actual, expected) {
+                    assert!((t - expected_t).abs() < 1e-6);
+                }
+                assert!(vampire::bat_flight(&r.tower, loc(19, x, y)).is_none());
+            }
+        }
+    }
+    assert!(vampire::tick(&mut r.tower, Duration::from_micros(149_999)).is_none());
+    assert_eq!(board(&r), before);
+    let changed = vampire::tick(&mut r.tower, Duration::from_micros(1)).unwrap();
+    assert_eq!(changed.len(), 11);
+    assert!(vampire::tick(&mut r.tower, Duration::MAX).is_none());
+    assert_eq!(
+        tile(&r, vampire::DOOR),
+        Some(Tile::Blocker(Blocker::MagicDoor))
+    );
+    assert!(matches!(tile(&r, vampire::BOSS), Some(Tile::Enemy(e)) if e.id == 16));
+    assert_eq!((r.hero, r.stats), (vampire::TRIGGER, stats));
+    for bad in ["forming", "intro"] {
+        let mut forged = paid.clone();
+        forged["vampire"] = json!(bad);
+        assert!(load(forged).is_err());
+    }
 }

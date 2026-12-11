@@ -168,6 +168,22 @@ pub(crate) fn present_charge(
     }
 }
 
+/// The eight original atlas sprites fly from their immutable board cells.
+pub(crate) fn present_bats(
+    tower: Res<crate::game::Tower>,
+    floor: Res<crate::game::CurrentFloor>,
+    mut actors: Query<(&TilePos, &mut Transform), With<super::tiles::TileSprite>>,
+) {
+    for (&at, mut transform) in &mut actors {
+        let site = crate::game::Location { floor: floor.0, at };
+        if let Some((to, t)) = crate::game::vampire::bat_flight(&tower, site) {
+            transform.translation = tile_to_world(at)
+                .lerp(tile_to_world(to), t)
+                .with_z(transform.translation.z);
+        }
+    }
+}
+
 /// One noninteractive thief overlay for F10 or the westbound F15 departure.
 /// Its transform is a view of elapsed game time, never a movement or collision.
 #[derive(Component)]

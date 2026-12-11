@@ -737,3 +737,6 @@ mod clock_mirror;
 
 #[path = "floor_scene/thief_outro.rs"]
 mod thief_outro;
+
+#[path = "floor_scene/vampire_formation.rs"]
+mod vampire_formation;

@@ -379,6 +379,10 @@ impl Checkpoint {
             tower.upper_thief.is_none(),
             "finish the F15 thief scene first"
         );
+        ensure!(
+            !tower.vampire.is_transient(),
+            "finish the Vampire scene first"
+        );
         let demon = demon::capture(tower)?;
         ensure!(
             tower.handbook_cue.is_none(),
@@ -448,13 +452,6 @@ impl Checkpoint {
             finale: tower.finale.phase,
             cells,
         };
-        ensure!(
-            !matches!(
-                tower.vampire,
-                vampire::Phase::Intro | vampire::Phase::Victory
-            ),
-            "finish the Vampire dialogue first"
-        );
         checkpoint.validate_stats()?;
         checkpoint.validate_hero(tower)?;
         Ok(checkpoint)
