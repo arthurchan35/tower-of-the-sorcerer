@@ -40,6 +40,10 @@ impl Plugin for RenderPlugin {
             Update,
             (
                 tiles::sync_floor_tiles,
+                animation::present_thief.run_if(
+                    resource_changed::<crate::game::Tower>
+                        .or_eager(resource_changed::<CurrentFloor>),
+                ),
                 animation::present_charge
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::GauntletCharge)),
@@ -93,5 +97,9 @@ impl Plugin for RenderPlugin {
                 .run_if(in_state(AppState::Handbook)),
         )
         .add_systems(OnEnter(AppState::GameOver), hud::announce_game_over);
+        // The same responsive dialogue panel keeps the southern actor visible.
+        for cue in crate::game::captain::ThiefCue::ALL {
+            app.add_systems(OnEnter(AppState::Dialogue(cue.beat())), notepad::open);
+        }
     }
 }

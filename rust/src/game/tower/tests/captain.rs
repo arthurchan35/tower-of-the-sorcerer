@@ -16,7 +16,7 @@ fn roster(run: &Run, at: [i32; 2], id: u32) -> bool {
     matches!(tile(run, at), Some(Tile::Enemy(enemy)) if enemy.id == id)
 }
 
-pub(super) fn after_captain() -> Run {
+fn ready_for_outro() -> Run {
     let mut run = super::red_key::after_red_key_supplies();
     run.follow("R D7 L3 U4 L U3 D3 R D6 L6");
     assert_eq!((run.hero, run.stats.health), (loc(10, 0, 1), 1182));
@@ -90,12 +90,31 @@ pub(super) fn after_captain() -> Run {
         run.tower.landing(loc(10, 5, 0)).is_none(),
         "no bypass of the thief outro"
     );
-    run.follow("D7");
+    run
+}
+
+pub(super) fn finish_thief_scene(run: &mut Run) {
+    use crate::game::captain::{
+        ThiefCue,
+        thief::{Milestone, tick},
+    };
     assert!(matches!(
-        run.step(Down),
-        ActionResult::Dialogue(StoryBeat::Captain(Outro))
+        tick(&mut run.tower, run.hero, 5.0),
+        Some(Milestone::Greet)
     ));
-    assert!(run.confirm(StoryBeat::Captain(Outro)).is_some());
+    for cue in ThiefCue::ALL {
+        run.confirm(cue.beat()).unwrap();
+    }
+    assert!(
+        matches!(tick(&mut run.tower, run.hero, 1.0), Some(Milestone::Departed(p)) if p == run.hero)
+    );
+}
+
+pub(super) fn after_captain() -> Run {
+    let mut run = ready_for_outro();
+    run.follow("D7");
+    assert!(matches!(run.step(Down), ActionResult::ThiefTravel));
+    finish_thief_scene(&mut run);
     run.follow("D2");
     assert_eq!(run.hero, loc(11, 5, 1));
     run
@@ -228,4 +247,75 @@ fn captain_layout_rejects_missing_members_blocked_destinations_and_occupied_land
         }
         assert!(run.tower.captain.validate(&run.tower.floors).is_err());
     }
+}
+
+#[test]
+fn thief_crosses_unchanged_cells_and_no_transient_step_is_a_save_or_a_shortcut() {
+    use crate::game::{
+        captain::{
+            ThiefCue,
+            thief::{self, Milestone},
+        },
+        tower::checkpoint::Checkpoint,
+    };
+    use std::collections::BTreeMap;
+    let mut run = ready_for_outro();
+    run.follow("D7");
+    let board = |r: &Run| {
+        r.tower
+            .floor(10)
+            .iter()
+            .map(|(at, t)| (at, *t))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = board(&run);
+    let stats = run.stats;
+    assert!(matches!(run.step(Down), ActionResult::ThiefTravel));
+    let transient = |run: &Run| {
+        assert_eq!((run.hero, run.stats), (loc(10, 5, 2), stats));
+        assert!(Checkpoint::capture(&run.tower, run.hero, run.stats).is_err());
+        assert!(run.tower.landing(loc(10, 5, 0)).is_none());
+        assert_eq!(board(run), before);
+    };
+    transient(&run);
+    assert!(run.confirm(ThiefCue::Reunion.beat()).is_none());
+    for (dt, a, b, t) in [
+        (0.0, [0, 0], [0, 3], 0.0),
+        (0.35, [0, 0], [0, 3], 2.5 / 3.0),
+        (0.14 * 3.0, [2, 3], [2, 0], 0.5 / 3.0),
+    ] {
+        assert!(thief::tick(&mut run.tower, run.hero, dt).is_none());
+        let (from, to, progress) = thief::pose(&run.tower, 10).unwrap();
+        assert_eq!((from, to), (a.into(), b.into()));
+        assert!((progress - t).abs() < 0.001);
+        assert!(matches!(run.step(Down), ActionResult::ThiefTravel));
+    }
+    assert!(matches!(
+        thief::tick(&mut run.tower, run.hero, 10.),
+        Some(Milestone::Greet)
+    ));
+    for cue in ThiefCue::ALL {
+        assert!(matches!(run.step(Left), ActionResult::Dialogue(b) if b == cue.beat()));
+        assert!(run.confirm(StoryBeat::Captain(Victory)).is_none());
+        assert!(thief::tick(&mut run.tower, run.hero, 10.).is_none());
+        transient(&run);
+        assert!(run.confirm(cue.beat()).unwrap().is_empty());
+        assert!(run.confirm(cue.beat()).is_none());
+    }
+    transient(&run);
+    assert!(thief::tick(&mut run.tower, run.hero, 0.15).is_none());
+    assert_eq!(
+        thief::pose(&run.tower, 10),
+        Some(([5, 1].into(), [5, 0].into(), 0.5))
+    );
+    assert!(
+        matches!(thief::tick(&mut run.tower,run.hero,0.2), Some(Milestone::Departed(at)) if at == run.hero)
+    );
+    assert!(thief::pose(&run.tower, 10).is_none());
+    let mut after = before;
+    assert_eq!(after.remove(&run.hero.at), Some(thief::MARKER));
+    assert_eq!(board(&run), after);
+    assert_eq!(run.stats, stats);
+    super::checkpoints::restore(&mut run);
+    assert_eq!(run.tower.landing(loc(10, 5, 0)), Some(loc(11, 5, 1)));
 }

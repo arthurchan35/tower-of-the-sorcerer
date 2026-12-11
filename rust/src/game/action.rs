@@ -116,6 +116,7 @@ pub enum ActionResult {
     SacredSwordLimit,
     SacredRoomLimit,
     AwaitingThief,
+    ThiefTravel,
     Fought {
         at: TilePos,
         outcome: CombatOutcome,
@@ -200,6 +201,11 @@ pub fn step_player(
             .modal()
             .map_or(ActionResult::Bumped, ActionResult::Dialogue);
     }
+    if let Some(scene) = tower.captain.thief_scene() {
+        return scene.cue().map_or(ActionResult::ThiefTravel, |cue| {
+            ActionResult::Dialogue(cue.beat())
+        });
+    }
     let to = player.at.step(dir);
     let site = Location {
         floor: player.floor,
@@ -269,6 +275,14 @@ pub fn step_player(
                 ActionResult::WizardPulse { hp_lost: pulse }
             } else {
                 ActionResult::Moved { to }
+            }
+        }
+        Some(super::captain::thief::MARKER) => {
+            if tower.captain.start_thief(site) {
+                *player = site;
+                ActionResult::ThiefTravel
+            } else {
+                ActionResult::Bumped
             }
         }
         Some(Tile::Story(StoryBeat::Gauntlet(_))) if site == gauntlet::PLATE => {

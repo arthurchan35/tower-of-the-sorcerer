@@ -1,5 +1,8 @@
 //! The captain's floor: a one-time rearrangement of live enemies, then a
 //! guarded duel. The roster travels with the floor, not the rendered scene.
+pub(crate) mod thief;
+pub use thief::Cue as ThiefCue;
+
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
@@ -13,7 +16,7 @@ pub enum CaptainBeat {
     Muster,
     Challenge,
     Victory,
-    Outro,
+    Thief(ThiefCue),
 }
 
 impl CaptainBeat {
@@ -28,9 +31,7 @@ impl CaptainBeat {
             Self::Victory => {
                 "VICTORY\nThe captain's blade hits the floor. The gates give way. Supplies lie among the empty guard posts, and a staircase rises in the south."
             }
-            Self::Outro => {
-                "THIEF\nYou made it! The next flight is open. Take what you need before you climb."
-            }
+            Self::Thief(cue) => cue.line(),
         }
     }
 
@@ -39,7 +40,7 @@ impl CaptainBeat {
             Self::Muster => "The captain calls up his guard.",
             Self::Challenge => "The captain awaits your attack.",
             Self::Victory => "The lower gate opens. The spoils and new stair remain.",
-            Self::Outro => "The way to floor 11 is open.",
+            Self::Thief(_) => "The thief has more to say.",
         }
     }
 }
@@ -167,10 +168,7 @@ impl Arena {
         changes.push(self.loc(self.lower_gate));
         for (p, t) in self.rewards().chain([
             (self.exit, Tile::Stairs(Stair::Up)),
-            (
-                self.outro,
-                Tile::Story(StoryBeat::Captain(CaptainBeat::Outro)),
-            ),
+            (self.outro, thief::MARKER),
         ]) {
             floor.set(p, t);
             changes.push(self.loc(p));
@@ -200,6 +198,7 @@ enum Phase {
     Duel,
     Victory,
     Outro,
+    Thief(thief::Scene),
     Complete,
 }
 
@@ -320,7 +319,7 @@ impl CaptainChapter {
             Phase::Guards(_) => StablePhase::Guards,
             Phase::Challenge => StablePhase::Challenge,
             Phase::Duel => StablePhase::Duel,
-            Phase::Victory => return None,
+            Phase::Victory | Phase::Thief(_) => return None,
             Phase::Outro => StablePhase::Outro,
             Phase::Complete => StablePhase::Complete,
         })
@@ -463,17 +462,6 @@ impl CaptainChapter {
             (Phase::Victory, CaptainBeat::Victory) if hero.at == a.captain.to => {
                 a.open_exit(floor, &mut changes)?;
                 self.phase = Phase::Outro;
-            }
-            (Phase::Outro, CaptainBeat::Outro)
-                if hero.at == a.outro
-                    && matches!(
-                        floor.get(a.outro),
-                        Some(Tile::Story(StoryBeat::Captain(CaptainBeat::Outro)))
-                    ) =>
-            {
-                floor.remove(a.outro);
-                changes.push(a.loc(a.outro));
-                self.phase = Phase::Complete;
             }
             _ => return None,
         }

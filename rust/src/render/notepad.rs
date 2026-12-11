@@ -9,7 +9,10 @@ pub(super) fn is_advice(state: &AppState) -> bool {
     matches!(
         state,
         AppState::Dialogue(
-            StoryBeat::NotepadClue(_) | StoryBeat::EarlyBlueKeyTip | StoryBeat::EarlyYellowKeyTip
+            StoryBeat::Captain(crate::game::captain::CaptainBeat::Thief(_))
+                | StoryBeat::NotepadClue(_)
+                | StoryBeat::EarlyBlueKeyTip
+                | StoryBeat::EarlyYellowKeyTip
         )
     )
 }

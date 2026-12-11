@@ -186,7 +186,7 @@ impl StoryBeat {
                 | Self::VampireIntro
                 | Self::Gauntlet(super::GauntletCue::Ghosts)
                 | Self::KnightCharge
-                | Self::Captain(CaptainBeat::Muster | CaptainBeat::Outro)
+                | Self::Captain(CaptainBeat::Muster)
         )
     }
 
@@ -615,6 +615,13 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if tower
+        .captain
+        .thief_scene()
+        .is_some_and(|s| s.cue().map(super::captain::ThiefCue::beat) != Some(beat))
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
@@ -627,6 +634,9 @@ pub(super) fn confirm(
         StoryBeat::Execution(cue) => return super::farewell::confirm(tower, *hero, cue),
         StoryBeat::WizardHint => super::farewell::GUIDE,
         StoryBeat::Gauntlet(cue) => return super::gauntlet::confirm(tower, *hero, cue),
+        StoryBeat::Captain(CaptainBeat::Thief(cue)) => {
+            return tower.captain.confirm_thief(*hero, cue);
+        }
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
         StoryBeat::VampireIntro | StoryBeat::VampireVictory => {
             return super::vampire::confirm(tower, *hero, beat).map(done);

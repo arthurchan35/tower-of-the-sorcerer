@@ -211,7 +211,7 @@ impl Cell {
             Some(Tile::Stairs(Stair::Up)) => Self::UpStair,
             Some(Tile::Story(StoryBeat::Tunnel)) => Self::Tunnel,
             Some(Tile::Story(StoryBeat::Farewell)) => Self::Farewell,
-            Some(Tile::Story(StoryBeat::Captain(CaptainBeat::Outro))) => Self::CaptainOutro,
+            Some(&crate::game::captain::thief::MARKER) => Self::CaptainOutro,
             Some(Tile::Item(ItemKind::LARGE_POTION)) => Self::LargePotion,
             Some(Tile::Item(ItemKind::RED_GEM)) => Self::RedGem,
             Some(Tile::Item(ItemKind::BLUE_GEM)) => Self::BlueGem,

@@ -60,7 +60,8 @@ pub(super) fn checkpoint_input(
 ) {
     // A simultaneous direction or confirm cannot leak across the boundary.
     control.intents.clear();
-    if tower.demon.modal().is_some()
+    if tower.captain.thief_scene().is_some()
+        || tower.demon.modal().is_some()
         || tower.farewell.is_some()
         || tower.gauntlet.is_some()
         || tower.finale.cue.is_some()
