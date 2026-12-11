@@ -274,6 +274,7 @@ mod supplies;
 mod clay_jar;
 mod fire_jar;
 mod red_cache;
+mod water_jar;
 
 mod vampire_chapter;
 

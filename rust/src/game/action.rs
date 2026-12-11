@@ -344,8 +344,12 @@ pub fn step_player(
             return ActionResult::Bumped;
         }
         Some(Tile::Story(StoryBeat::ClayJarOffer))
-            if site != super::jar::CLAY.site
-                || !super::jar::clay_contact(tower, *player, rules) =>
+            if !super::jar::CLAY.can_touch(tower, *player, site, rules) =>
+        {
+            ActionResult::Bumped
+        }
+        Some(Tile::Story(StoryBeat::WaterJarOffer))
+            if !super::jar::WATER.can_touch(tower, *player, site, rules) =>
         {
             ActionResult::Bumped
         }

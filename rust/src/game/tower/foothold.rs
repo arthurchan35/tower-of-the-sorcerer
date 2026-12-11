@@ -69,7 +69,11 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
 /// The chamber entrance and encounter markers must match their exact source rows.
 /// Keep the lookup in one place so incomplete or displaced source rows fail.
 pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Tile)> {
+    use crate::game::jar::WATER;
     use ResourceKind::{Actor, Enemy, Environment};
+    if (floor, at) == (WATER.site.floor, WATER.site.at) {
+        return Some((Actor, WATER.actor, Tile::Story(WATER.offer)));
+    }
     Some(match (floor, at.col, at.row) {
         (6, 7, 7) => (Actor, 7, Tile::Story(StoryBeat::EarlyBlueKeyOffer)),
         (6, 10, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
@@ -112,7 +116,6 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (31, 5, 10) | (32, 4, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (31, 10, 10) => (Actor, 26, Tile::Story(StoryBeat::SwordsmanHint)),
         (31, 0, 0) => (Actor, 27, Tile::Story(StoryBeat::KeyBundleOffer)),
-        (32, 9, 1) => (Actor, 28, Tile::Blocker(Blocker::Shop)),
         (32, 5, 1) => (Environment, 21, Tile::Story(StoryBeat::KnightCharge)),
         (32, 1, 2) => (Environment, 4, Tile::Blocker(Blocker::MagicDoor)),
         // Authored masonry separates the two paid doors from the open pockets
