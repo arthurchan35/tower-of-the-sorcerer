@@ -112,6 +112,7 @@ pub fn sync_stats(
             p.has_cross.then_some("Cross"),
             p.has_dragon_dagger.then_some("Dragon Dagger"),
             p.has_freeze_charm.then_some("Freeze Charm [F]"),
+            tower.has_handbook().then_some("Handbook [K]"),
             tower.has_scepter().then_some("Scepter [PgUp/Dn]"),
             tower.has_mirror().then_some("Mirror [M]"),
             tower.has_earthquake().then_some("Earthquake [E]"),
@@ -149,6 +150,8 @@ pub fn sync_dialogue(
     if let AppState::Dialogue(beat) = state.get() {
         let prompt = if *beat == crate::game::story::StoryBeat::CaptiveBoon {
             "[Enter] Accept    [Esc] Decline"
+        } else if matches!(beat, crate::game::story::StoryBeat::Handbook(_)) {
+            "[Enter] Continue    [Esc] Leave"
         } else if beat.is_offer() {
             "[Enter] Buy    [Esc] Decline"
         } else {

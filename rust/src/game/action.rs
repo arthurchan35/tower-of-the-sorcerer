@@ -163,6 +163,9 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    if let Some(cue) = tower.handbook_cue {
+        return ActionResult::Dialogue(StoryBeat::Handbook(cue));
+    }
     if let Some(cue) = tower.finale.cue {
         return ActionResult::Dialogue(StoryBeat::Finale(cue));
     }
@@ -305,6 +308,7 @@ pub fn step_player(
         {
             return ActionResult::Bumped;
         }
+        Some(Tile::Story(StoryBeat::Handbook(_))) => super::handbook::speak(tower, *player, rules),
         Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
             ActionResult::Dialogue(StoryBeat::FindLetters)
         }

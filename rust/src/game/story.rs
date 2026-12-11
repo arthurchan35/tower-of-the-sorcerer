@@ -122,6 +122,7 @@ pub(super) const BUNDLE_YELLOWS: u32 = 4;
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StoryBeat {
     Ambush,
+    Handbook(super::HandbookCue),
     Tunnel,
     Farewell,
     UpperPassage,
@@ -206,6 +207,7 @@ impl StoryBeat {
 
     pub fn dialogue(self) -> &'static str {
         match self {
+            Self::Handbook(cue) => cue.line(),
             Self::Finale(cue) => cue.line(),
             Self::Demon(cue) => cue.line(),
             Self::Execution(cue) => cue.line(),
@@ -330,6 +332,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
 
     pub(super) fn aftermath(self) -> &'static str {
         match self {
+            Self::Handbook(_) => "The thief speaks.",
             Self::Demon(_) => "The Demon King speaks.",
             Self::Execution(_) => "The Demon King leaves.",
             Self::Gauntlet(_) => "The formation advances.",
@@ -468,6 +471,7 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::Handbook(_)
             | StoryBeat::Demon(_)
             | StoryBeat::Execution(_)
             | StoryBeat::WizardHint
@@ -517,6 +521,13 @@ impl PrisonBreak {
                 unreachable!()
             }
         }
+    }
+
+    pub(super) fn escaped(self, tower: &Tower) -> bool {
+        tower.floor(self.ambush.floor).get(self.ambush.at).is_none()
+            && [self.thief, self.tunnel_wall, self.thief_exit]
+                .into_iter()
+                .all(|at| tower.floor(self.cell.floor).get(at).is_none())
     }
 
     // The three story landmarks encode the prison state; no extra journal to drift.
@@ -590,10 +601,17 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if tower
+        .handbook_cue
+        .is_some_and(|cue| beat != StoryBeat::Handbook(cue))
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
+        StoryBeat::Handbook(cue) => return super::handbook::confirm(tower, *hero, cue, rules),
         StoryBeat::Finale(cue) => return super::finale::confirm(tower, *hero, cue),
         StoryBeat::Puppet(cue) => return super::puppet::confirm(tower, *hero, stats, cue),
         StoryBeat::Demon(cue) => return super::demon::confirm(tower, *hero, cue),

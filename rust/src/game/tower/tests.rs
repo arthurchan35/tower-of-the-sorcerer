@@ -334,6 +334,7 @@ mod early_yellow_merchant;
 mod earthquake_scroll;
 mod finale;
 mod freeze_charm;
+mod handbook;
 mod healing_merchant;
 mod holy_water;
 mod sacred_shield;

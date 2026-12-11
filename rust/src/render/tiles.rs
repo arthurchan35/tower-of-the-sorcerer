@@ -337,7 +337,9 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
         Tile::Story(StoryBeat::Finale(_)) => "late_thief",
         Tile::Story(StoryBeat::Puppet(_)) => "princess_doll",
-        Tile::Story(StoryBeat::JailedAgain | StoryBeat::DragonFarewell) => "late_thief",
+        Tile::Story(
+            StoryBeat::Handbook(_) | StoryBeat::JailedAgain | StoryBeat::DragonFarewell,
+        ) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
             | StoryBeat::HolyWaterGift
@@ -477,6 +479,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Blocker(Blocker::Thief)
         | Tile::Story(
             StoryBeat::Tunnel
+            | StoryBeat::Handbook(_)
             | StoryBeat::Farewell
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell
