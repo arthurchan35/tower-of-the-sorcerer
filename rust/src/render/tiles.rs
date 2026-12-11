@@ -472,7 +472,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::Gauntlet(_)
             | StoryBeat::KnightCharge
             | StoryBeat::KnightRetreat
-            | StoryBeat::VampireVictory
+            | StoryBeat::VampireVictory(_)
             | StoryBeat::Captain(_),
         ) => Color::NONE,
         Tile::Story(StoryBeat::Finale(_))

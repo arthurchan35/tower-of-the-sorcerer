@@ -48,6 +48,7 @@ pub mod tower;
 pub(crate) mod upper_thief;
 pub use upper_thief::Cue as UpperThiefCue;
 pub(crate) mod vampire;
+pub use vampire::VictoryCue as VampireVictoryCue;
 mod wizard;
 
 use bevy::{ecs::system::SystemParam, prelude::*};

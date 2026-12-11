@@ -45,6 +45,7 @@ impl Plugin for RenderPlugin {
                     resource_changed::<crate::game::Tower>
                         .or_eager(resource_changed::<CurrentFloor>),
                 ),
+                animation::present_vampire_gates.after(tiles::sync_floor_tiles),
                 animation::present_bats
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::VampireFormation)),

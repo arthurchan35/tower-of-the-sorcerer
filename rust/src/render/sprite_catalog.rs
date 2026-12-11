@@ -47,8 +47,12 @@ impl SpriteCatalog {
 
     /// `(frame_indices, fps)` for the animation; `None` if the key isn't known.
     pub fn animation(&self, key: &str) -> Option<(Vec<usize>, f32)> {
+        self.frames(key).map(|(frames, fps)| (frames.to_vec(), fps))
+    }
+
+    pub(super) fn frames(&self, key: &str) -> Option<(&[usize], f32)> {
         let entry = self.entries.get(key)?;
-        Some((entry.frame_indices.clone(), entry.fps))
+        Some((&entry.frame_indices, entry.fps))
     }
 }
 

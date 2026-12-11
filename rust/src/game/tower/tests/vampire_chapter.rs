@@ -3,7 +3,9 @@
 //! replayed; combat, payment, pickups, projections and travel use the game code.
 use super::*;
 use crate::game::{
-    CombatOutcome, jar,
+    CombatOutcome,
+    VampireVictoryCue::{Disbelief, Warning},
+    jar,
     story::StoryBeat::{ArchmageHint, VampireIntro, VampireVictory},
     tower::checkpoint::Checkpoint,
 };
@@ -122,7 +124,7 @@ fn fight_ready() -> Run {
         ActionResult::Dialogue(VampireIntro)
     ));
     assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
-    assert!(r.confirm(VampireVictory).is_none());
+    assert!(r.confirm(VampireVictory(Disbelief)).is_none());
     assert!(r.confirm(VampireIntro).is_some());
     assert!(r.confirm(VampireIntro).is_none());
     resume(&mut r);
@@ -147,7 +149,7 @@ fn victory() -> Run {
                 hp_lost: 1752,
                 gold_gained: 144
             },
-            dialogue: Some(VampireVictory),
+            dialogue: Some(VampireVictory(Disbelief)),
             ..
         }
     ));
@@ -158,10 +160,24 @@ fn victory() -> Run {
     assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
     assert_eq!(tile(&r, loc(20, 3, 4)), None);
     assert!(r.tower.landing(vampire::EXIT).is_none());
-    assert!(matches!(r.step(Up), ActionResult::Dialogue(VampireVictory)));
+    assert!(matches!(
+        r.step(Up),
+        ActionResult::Dialogue(VampireVictory(Disbelief))
+    ));
     let stats = r.stats;
-    assert_eq!(r.confirm(VampireVictory).unwrap().len(), 14);
-    assert!(r.confirm(VampireVictory).is_none());
+    assert!(r.confirm(VampireVictory(Warning)).is_none());
+    assert_eq!(r.confirm(VampireVictory(Disbelief)).unwrap(), vec![]);
+    assert!(r.confirm(VampireVictory(Disbelief)).is_none());
+    assert!(matches!(
+        r.step(Down),
+        ActionResult::Dialogue(VampireVictory(Warning))
+    ));
+    assert_eq!(r.hero, vampire::BOSS);
+    assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+    assert!(r.tower.landing(vampire::EXIT).is_none());
+    assert_eq!(r.stats, stats);
+    assert_eq!(r.confirm(VampireVictory(Warning)).unwrap().len(), 14);
+    assert!(r.confirm(VampireVictory(Warning)).is_none());
     assert_eq!(r.stats, stats);
     resume(&mut r);
     r
@@ -447,7 +463,7 @@ fn invulnerability_can_still_cancel_damage_in_an_admitted_fight() {
                 hp_lost: 0,
                 gold_gained: 144
             },
-            dialogue: Some(VampireVictory),
+            dialogue: Some(VampireVictory(Disbelief)),
             ..
         }
     ));
