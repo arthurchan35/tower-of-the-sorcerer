@@ -99,9 +99,13 @@ impl Plugin for RenderPlugin {
                 .run_if(in_state(AppState::Handbook)),
         )
         .add_systems(OnEnter(AppState::GameOver), hud::announce_game_over);
-        // The same responsive dialogue panel keeps the southern actor visible.
-        for cue in crate::game::captain::ThiefCue::ALL {
-            app.add_systems(OnEnter(AppState::Dialogue(cue.beat())), notepad::open);
+        // The same responsive dialogue panel keeps thief dialogue readable on small viewports.
+        for beat in crate::game::captain::ThiefCue::ALL
+            .map(|c| c.beat())
+            .into_iter()
+            .chain(crate::game::UpperThiefCue::ALL.map(|c| c.beat()))
+        {
+            app.add_systems(OnEnter(AppState::Dialogue(beat)), notepad::open);
         }
     }
 }

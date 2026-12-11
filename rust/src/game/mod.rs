@@ -42,6 +42,8 @@ mod shield_trap;
 pub mod stats;
 pub mod story;
 pub mod tower;
+pub(crate) mod upper_thief;
+pub use upper_thief::Cue as UpperThiefCue;
 mod vampire;
 mod wizard;
 
@@ -160,6 +162,14 @@ fn advance_turn(
     if feedback.state.get() == &AppState::ThiefTravel {
         use captain::thief::{self, Milestone};
         intents.clear();
+        if tower.upper_thief.is_some() {
+            if let Some(site) = upper_thief::tick(&mut tower, feedback.time.delta_secs()) {
+                feedback.changed.write(TileChanged(site));
+                feedback.status.0 = "The way to floor 16 is open.".into();
+                feedback.next_state.set(AppState::Playing);
+            }
+            return;
+        }
         match thief::tick(&mut tower, location, feedback.time.delta_secs()) {
             Some(Milestone::Greet) => {
                 feedback.status.0 = "Press Enter to continue.".into();
@@ -233,7 +243,8 @@ fn advance_turn(
                 } else if matches!(
                     tower.captain.thief_scene(),
                     Some(captain::thief::Scene::Leaving(_))
-                ) {
+                ) || matches!(tower.upper_thief, Some(upper_thief::Scene::Leaving(_)))
+                {
                     AppState::ThiefTravel
                 } else if gauntlet::ChargePath::current(&tower).is_some() {
                     feedback.charge_clock.0 = 0.0;

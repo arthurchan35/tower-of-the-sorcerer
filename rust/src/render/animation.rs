@@ -168,7 +168,7 @@ pub(crate) fn present_charge(
     }
 }
 
-/// One noninteractive overlay for the whole F10 scene, including dialogue.
+/// One noninteractive thief overlay for F10 or the westbound F15 departure.
 /// Its transform is a view of elapsed game time, never a movement or collision.
 #[derive(Component)]
 pub struct OutroThief;
@@ -178,23 +178,27 @@ pub(crate) fn present_thief(
     tower: Res<crate::game::Tower>,
     floor: Res<crate::game::CurrentFloor>,
     catalog: Res<SpriteCatalog>,
-    mut actor: Query<(Entity, &mut Transform), With<OutroThief>>,
+    mut actor: Query<(Entity, &mut Transform, &mut Sprite), With<OutroThief>>,
 ) {
-    let pose = crate::game::captain::thief::pose(&tower, floor.0);
+    let pose = crate::game::captain::thief::pose(&tower, floor.0)
+        .map(|(a, b, t)| (a, b, t, 1.0))
+        .or_else(|| crate::game::upper_thief::pose(&tower, floor.0));
     let existing = actor.single_mut().ok();
-    let Some((a, b, t)) = pose else {
-        if let Some((entity, _)) = existing {
+    let Some((a, b, t, alpha)) = pose else {
+        if let Some((entity, _, _)) = existing {
             commands.entity(entity).despawn();
         }
         return;
     };
     let position = tile_to_world(a).lerp(tile_to_world(b), t).with_z(2.0);
-    if let Some((_, mut transform)) = existing {
+    if let Some((_, mut transform, mut sprite)) = existing {
         transform.translation = position;
-    } else if let (Some(sprite), Some((frames, fps))) = (
+        sprite.color.set_alpha(alpha);
+    } else if let (Some(mut sprite), Some((frames, fps))) = (
         catalog.make_sprite("late_thief", super::TILE_PX),
         catalog.animation("late_thief"),
     ) {
+        sprite.color.set_alpha(alpha);
         commands.spawn((
             OutroThief,
             sprite,

@@ -332,7 +332,10 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Story(StoryBeat::Finale(_)) => "late_thief",
         Tile::Story(StoryBeat::Puppet(_)) => "princess_doll",
         Tile::Story(
-            StoryBeat::Handbook(_) | StoryBeat::JailedAgain | StoryBeat::DragonFarewell,
+            StoryBeat::Handbook(_)
+            | StoryBeat::UpperPassage(_)
+            | StoryBeat::JailedAgain
+            | StoryBeat::DragonFarewell,
         ) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
@@ -479,7 +482,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::Farewell
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell
-            | StoryBeat::UpperPassage
+            | StoryBeat::UpperPassage(_)
             | StoryBeat::LetterPassage
             | StoryBeat::FindLetters,
         ) => Color::srgb(0.46, 0.30, 0.53),

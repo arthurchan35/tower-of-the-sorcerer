@@ -13,7 +13,7 @@ fn resume(slot: Value) -> anyhow::Result<Run> {
 
 fn at_bypass() -> Run {
     let mut run = super::thief_bypass::at_thief();
-    run.confirm(StoryBeat::UpperPassage).unwrap();
+    super::thief_bypass::open_passage(&mut run);
     run.follow("L3");
     assert_eq!(
         (run.hero, run.stats.health, run.stats.yellow_keys),

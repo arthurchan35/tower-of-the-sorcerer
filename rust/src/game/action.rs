@@ -204,6 +204,11 @@ pub fn step_player(
             .modal()
             .map_or(ActionResult::Bumped, ActionResult::Dialogue);
     }
+    if let Some(scene) = tower.upper_thief {
+        return scene
+            .beat()
+            .map_or(ActionResult::ThiefTravel, ActionResult::Dialogue);
+    }
     if let Some(scene) = tower.captain.thief_scene() {
         return scene.cue().map_or(ActionResult::ThiefTravel, |cue| {
             ActionResult::Dialogue(cue.beat())
@@ -279,6 +284,9 @@ pub fn step_player(
             } else {
                 ActionResult::Moved { to }
             }
+        }
+        Some(Tile::Story(super::upper_thief::GREETING)) => {
+            super::upper_thief::start(tower, *player, site)
         }
         Some(super::captain::thief::MARKER) => {
             if tower.captain.start_thief(site) {

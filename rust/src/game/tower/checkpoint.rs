@@ -374,6 +374,10 @@ impl Checkpoint {
             "finish the Princess dialogue first"
         );
         ensure!(tower.finale.cue.is_none(), "finish the final scene first");
+        ensure!(
+            tower.upper_thief.is_none(),
+            "finish the F15 thief scene first"
+        );
         let demon = demon::capture(tower)?;
         ensure!(
             tower.handbook_cue.is_none(),
@@ -1146,7 +1150,7 @@ impl Checkpoint {
         staged.prison.restore(&mut staged, &empty);
         staged
             .passage
-            .restore(&mut staged, StoryBeat::UpperPassage, &empty)?;
+            .restore(&mut staged, crate::game::upper_thief::GREETING, &empty)?;
         LETTER_PASSAGE.restore(&mut staged, StoryBeat::LetterPassage, &empty)?;
         let jail = prison::Progress::project(
             &mut staged,
