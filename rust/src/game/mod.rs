@@ -213,19 +213,21 @@ fn advance_turn(
     }
     if feedback.state.get() == &AppState::GauntletCharge {
         intents.clear();
-        if let Some(path) = gauntlet::ChargePath::current(&tower) {
-            feedback.charge_clock.0 += feedback.time.delta_secs();
-            if feedback.charge_clock.0 >= path.duration()
-                && let Some(contact) = gauntlet::arrive(&mut tower, location, &mut stats)
-            {
-                feedback.charge_clock.0 = 0.0;
-                feedback
-                    .changed
-                    .write_batch(contact.changes.into_iter().map(TileChanged));
-                feedback.status.0 = contact.status;
-                if let Some(beat) = contact.next {
-                    feedback.next_state.set(AppState::Dialogue(beat));
-                }
+        if let Some(event) = gauntlet::tick(
+            &mut tower,
+            location,
+            &mut stats,
+            &mut feedback.charge_clock.0,
+            feedback.time.delta_secs(),
+        ) {
+            feedback
+                .changed
+                .write_batch(event.changes.into_iter().map(TileChanged));
+            feedback.status.0 = event.status;
+            if let Some(beat) = event.next {
+                feedback.next_state.set(AppState::Dialogue(beat));
+            } else if tower.gauntlet.is_none() {
+                feedback.next_state.set(AppState::Playing);
             }
         }
         return;
@@ -272,7 +274,7 @@ fn advance_turn(
                     || matches!(tower.letter_thief, Some(letter_thief::Scene::Leaving(_)))
                 {
                     AppState::ThiefTravel
-                } else if gauntlet::ChargePath::current(&tower).is_some() {
+                } else if tower.gauntlet.is_some_and(|phase| phase.modal().is_none()) {
                     feedback.charge_clock.0 = 0.0;
                     AppState::GauntletCharge
                 } else {

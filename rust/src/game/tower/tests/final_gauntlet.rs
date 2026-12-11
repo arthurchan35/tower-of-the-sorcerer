@@ -134,6 +134,29 @@ fn finish(r: &mut Run) {
     assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
     r.confirm(Gauntlet(Victory)).unwrap();
     assert!(r.confirm(Gauntlet(Victory)).is_none());
+    let mut clock = 0.;
+    let paid_stats = r.stats;
+    for (dt, progress) in [(0., 0.), (0.15625, 0.25), (0.15625, 0.5), (8., 1.)] {
+        assert!(gauntlet::tick(&mut r.tower, r.hero, &mut r.stats, &mut clock, dt).is_none());
+        assert_eq!(
+            gauntlet::retreat_pose(&r.tower, 40, clock),
+            Some((TilePos::new(5, 5), CAPTAIN.at, progress))
+        );
+        assert_eq!(gauntlet::retreat_pose(&r.tower, 41, clock), None);
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+        assert!(matches!(r.step(Up), ActionResult::Bumped));
+        assert!(
+            ROSTER
+                .iter()
+                .all(|(s, _)| r.tower.floor(40).get(s.at).is_none())
+        );
+        assert!(r.tower.landing(CAPTAIN).is_none());
+    }
+    let end = gauntlet::tick(&mut r.tower, r.hero, &mut r.stats, &mut clock, 0.).unwrap();
+    assert_eq!(clock, 0.);
+    assert_eq!(end.changes.len(), ROSTER.len() + 1); // original projection includes the plate
+    assert_eq!(r.stats, paid_stats);
+    assert!(gauntlet::tick(&mut r.tower, r.hero, &mut r.stats, &mut clock, 10.).is_none());
     assert!(gauntlet::complete(&r.tower));
     for (s, _) in ROSTER.iter().take(12) {
         assert_eq!(

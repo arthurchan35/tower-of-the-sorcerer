@@ -1,5 +1,5 @@
 //! Actors leave their formation one at a time to meet the stationary hero.
-//! Only the pending cue/charge is transient; stable progress lives on the board.
+//! The cues, charges and retreat are transient; stable progress lives on the board.
 use super::{
     ActionResult, CombatOutcome, DoorColor, EnemyTile, Floor, ItemKind, Location, PlayerStats,
     Stair, Tile, TilePos, Tower, TurnRules, resolve_combat,
@@ -111,12 +111,13 @@ impl Cue {
 pub(super) enum Active {
     Cue(Cue),
     Charging(usize),
+    Retreating,
 }
 impl Active {
     pub(super) fn modal(self) -> Option<StoryBeat> {
         match self {
             Self::Cue(c) => Some(StoryBeat::Gauntlet(c)),
-            Self::Charging(_) => None,
+            Self::Charging(_) | Self::Retreating => None,
         }
     }
 }
@@ -165,31 +166,79 @@ pub(super) fn confirm(tower: &mut Tower, hero: Location, cue: Cue) -> Option<Con
     if hero != PLATE || tower.gauntlet != Some(Active::Cue(cue)) {
         return None;
     }
-    if cue == Cue::Victory {
-        let changes = project_victory(tower);
-        tower.gauntlet = None;
-        return Some(Confirmation {
-            changes,
-            status: "The Knight Captain retreats. Twelve treasures and the stairs are revealed."
-                .into(),
-            next: None,
-        });
-    }
-    let (i, status) = match cue {
-        Cue::Ghosts => (0, "Ghost Warriors are charging!"),
-        Cue::Warriors => (3, "Warriors are charging!"),
-        Cue::Swordsmen => (6, "Two-Handed Swordsmen are charging!"),
-        Cue::Knights => (9, "Knights are charging!"),
-        Cue::Captain => (12, "The Knight Captain is charging!"),
-        Cue::Victory => unreachable!(),
+    use Active::{Charging, Retreating};
+    let (phase, status) = match cue {
+        Cue::Ghosts => (Charging(0), "Ghost Warriors are charging!"),
+        Cue::Warriors => (Charging(3), "Warriors are charging!"),
+        Cue::Swordsmen => (Charging(6), "Two-Handed Swordsmen are charging!"),
+        Cue::Knights => (Charging(9), "Knights are charging!"),
+        Cue::Captain => (Charging(12), "The Knight Captain is charging!"),
+        Cue::Victory => (Retreating, "The Knight Captain retreats."),
     };
-    tower.gauntlet = Some(Active::Charging(i));
+    tower.gauntlet = Some(phase);
     Some(Confirmation {
         changes: vec![],
         status: status.into(),
         next: None,
     })
 }
+// EventLevel40Floor1.GoOut: the Captain covers five tiles in 25/40 seconds.
+const RETREAT_SECONDS: f32 = 0.625;
+
+pub(crate) fn retreat_pose(
+    tower: &Tower,
+    floor: i32,
+    elapsed: f32,
+) -> Option<(TilePos, TilePos, f32)> {
+    (floor == PLATE.floor && tower.gauntlet == Some(Active::Retreating)).then(|| {
+        (
+            PLATE.at.step(super::Direction::Up),
+            CAPTAIN.at,
+            (elapsed / RETREAT_SECONDS).clamp(0., 1.),
+        )
+    })
+}
+
+/// A charge resolves one contact. The retreat holds its endpoint for one update,
+/// then projects the same stable board as a restored victory, even without a renderer.
+pub(super) fn tick(
+    tower: &mut Tower,
+    hero: Location,
+    stats: &mut PlayerStats,
+    elapsed: &mut f32,
+    dt: f32,
+) -> Option<Confirmation> {
+    if hero != PLATE {
+        return None;
+    }
+    let event = match tower.gauntlet? {
+        Active::Cue(_) => return None,
+        Active::Charging(_) => {
+            *elapsed += dt;
+            if *elapsed < ChargePath::current(tower)?.duration() {
+                return None;
+            }
+            arrive(tower, hero, stats)?
+        }
+        Active::Retreating => {
+            if *elapsed < RETREAT_SECONDS {
+                *elapsed = (*elapsed + dt).min(RETREAT_SECONDS);
+                return None;
+            }
+            tower.gauntlet = None;
+            Confirmation {
+                changes: project_victory(tower),
+                status:
+                    "The Knight Captain retreats. Twelve treasures and the stairs are revealed."
+                        .into(),
+                next: None,
+            }
+        }
+    };
+    *elapsed = 0.;
+    Some(event)
+}
+
 pub(super) fn project_victory(tower: &mut Tower) -> Vec<Location> {
     tower.clear(PLATE);
     for (s, _) in ROSTER {

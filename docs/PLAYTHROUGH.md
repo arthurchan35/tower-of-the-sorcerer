@@ -129,7 +129,7 @@ From the southeast landing, the small potion behind the Warrior in the east is o
 
 The [Knight Captain’s ambush](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel40Floor1.cs) holds you on the plate. Press **Enter once per challenge**: three Ghost Warriors, three Warriors, three Two-Handed Swordsmen, three Knights, then the Captain. They charge one by one along the center aisle. Ordinary hero-first combat resolves each contact automatically. Movement, save and load wait until the encounter ends. With **2,626 HP, 136 attack and 181 defense**, expect to lose **2,346 HP** and earn **700 gold** from the formation.
 
-Confirm the Captain’s last taunt. He retreats, revealing twelve **loose** prizes on the former guard tiles: three yellow keys (northwest), three +3 attack gems (northeast), three +500 HP potions (southwest) and three +3 defense gems (southeast). Collect them separately. The port shortens the reference’s flight animation to the retreat message and reveals the prizes and stair together. The stair at the Captain’s original position now leads to floor 41. The return route through the paid door stays open.
+Confirm the Captain’s last taunt. He flees north to the stairs while you remain on the plate. When he disappears, the stairs open and twelve **loose** prizes appear on the former guard tiles: three yellow keys (northwest), three +3 attack gems (northeast), three +500 HP potions (southwest) and three +3 defense gems (southeast). Collect them separately. The stair at the Captain’s original position now leads to floor 41. The return route through the paid door stays open.
 
 ## Floor 41: between the Magic Guards
 
