@@ -24,7 +24,7 @@ pub(super) fn can_touch(tower: &Tower, hero: Location, site: Location, rules: Tu
         && !rules.no_clip
         && hero.floor == site.floor
         && tower.prison.escaped(tower)
-        && tower.journal_berths(site).any(|berth| berth == hero)
+        && tower.ordinary_berths(site).any(|berth| berth == hero)
 }
 
 pub(super) fn confirm(tower: &mut Tower, hero: Location, rules: TurnRules) -> Option<Confirmation> {

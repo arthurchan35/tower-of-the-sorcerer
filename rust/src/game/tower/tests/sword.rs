@@ -117,20 +117,18 @@ fn ordinary_walls_and_deferred_encounters_stay_on_the_board() {
             .count(),
         1
     );
-    for (site, dir) in [(loc(4, 9, 9), Up), (loc(4, 5, 9), Up)] {
-        run.hero = site;
-        let at = site.at.step(dir);
-        assert!(matches!(
-            run.tower.floor(site.floor).get(at),
-            Some(Tile::Blocker(_))
-        ));
-        assert!(matches!(run.step(dir), ActionResult::BlockedBy { .. }));
-        assert_eq!(run.hero, site);
-        assert!(matches!(
-            run.tower.floor(site.floor).get(at),
-            Some(Tile::Blocker(_))
-        ));
-    }
+    run.hero = loc(4, 9, 9);
+    assert_eq!(
+        run.tower.floor(4).get([9, 10].into()),
+        Some(&Tile::Blocker(Blocker::OldMan))
+    );
+    assert!(matches!(
+        run.step(Up),
+        ActionResult::BlockedBy {
+            blocker: Blocker::OldMan
+        }
+    ));
+    assert_eq!(run.hero, loc(4, 9, 9));
     run.hero = loc(5, 7, 0);
     assert!(matches!(
         run.tower.floor(5).get(TilePos::new(6, 0)),

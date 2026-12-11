@@ -3,7 +3,7 @@
 //! replayed; combat, payment, pickups, projections and travel use the game code.
 use super::*;
 use crate::game::{
-    CombatOutcome, fire_jar,
+    CombatOutcome, jar,
     story::StoryBeat::{ArchmageHint, VampireIntro, VampireVictory},
     tower::checkpoint::Checkpoint,
 };
@@ -67,7 +67,7 @@ fn prepared() -> Run {
                     r.step(Up),
                     ActionResult::Dialogue(StoryBeat::FireJarOffer)
                 ));
-                fire_jar::replay(&mut r.stats, category, amount);
+                jar::replay_fire(&mut r.stats, category, amount);
             }
             r.follow(super::fire_jar::BACK_TO_F20);
             assert_eq!(

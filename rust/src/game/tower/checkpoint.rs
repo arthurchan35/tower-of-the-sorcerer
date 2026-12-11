@@ -1824,7 +1824,7 @@ impl Checkpoint {
         for (site, _) in notepad::SITES {
             if empty(site) {
                 ensure!(
-                    staged.prison.escaped(&staged) && staged.journal_berths(site).next().is_some(),
+                    staged.prison.escaped(&staged) && staged.ordinary_berths(site).next().is_some(),
                     "Notepad landmark before escape or ordinary approach: {site:?}"
                 );
                 staged.clear(site);

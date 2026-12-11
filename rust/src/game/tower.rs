@@ -118,7 +118,7 @@ impl Tower {
 
     /// An ordinary cardinal approach from the real stair below. A cleared landmark
     /// cannot prove its own acquisition or let a return stair from above vouch for it.
-    pub(super) fn journal_berths(&self, site: Location) -> impl Iterator<Item = Location> {
+    pub(super) fn ordinary_berths(&self, site: Location) -> impl Iterator<Item = Location> {
         use super::Direction::*;
         let ground = self
             .early_landing(site.floor - 1, site.floor)
@@ -558,12 +558,15 @@ fn read_floor(
     let mut start = None;
     let mut occupied = HashSet::new();
     let mut layered = layers::LayeredCell::for_floor(id, stats)?;
+    let floor_jar = super::jar::on_floor(id);
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
         if matches!(id, 0 | 2 | 13 | 22..=43 | super::finale::FLOOR)
             || matches!(
                 (id, m.kind, m.id),
-                (5, ResourceKind::Item, 11) | (6, ResourceKind::Actor, 4)
+                (4, ResourceKind::Environment, 2)
+                    | (5, ResourceKind::Item, 11)
+                    | (6, ResourceKind::Actor, 4)
             )
             || super::wizard::has_authored_board(id)
         {
@@ -817,14 +820,20 @@ fn read_floor(
                 Tile::Story(StoryBeat::NotepadClue)
             }
             (ResourceKind::Actor, 3..=5) => Tile::Blocker(Blocker::OldMan),
-            (ResourceKind::Actor, 16) if super::fire_jar::SITE == (Location { floor: id, at }) => {
-                ensure!(
-                    m.point.x.fract() == 0.0 && m.point.y.fract() == 0.0,
-                    "off-grid Fire Jar"
-                );
-                Tile::Story(StoryBeat::FireJarOffer)
+            (ResourceKind::Actor, 15 | 16) => {
+                if let Some(jar) = floor_jar.filter(|j| j.actor == m.id || j.site.at == at) {
+                    ensure!(
+                        m.id == jar.actor
+                            && at == jar.site.at
+                            && m.point.x.fract() == 0.0
+                            && m.point.y.fract() == 0.0,
+                        "invalid jar placement on F{id} at {at:?}"
+                    );
+                    Tile::Story(jar.offer)
+                } else {
+                    Tile::Blocker(Blocker::Shop)
+                }
             }
-            (ResourceKind::Actor, 15 | 16) => Tile::Blocker(Blocker::Shop),
             (ResourceKind::Actor, 7..=9 | 11) => Tile::Blocker(Blocker::Merchant),
             (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
             (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
@@ -962,10 +971,16 @@ fn read_floor(
             "invalid F13 lava chamber"
         );
     }
-    if id == super::fire_jar::SITE.floor {
+    if let Some(jar) = floor_jar {
         ensure!(
-            floor.get(super::fire_jar::SITE.at) == Some(&Tile::Story(StoryBeat::FireJarOffer)),
-            "missing Fire Jar"
+            floor.get(jar.site.at) == Some(&Tile::Story(jar.offer)),
+            "missing F{id} jar"
+        );
+    }
+    if id == super::jar::CLAY.site.floor {
+        ensure!(
+            floor.get(super::jar::CLAY_DOOR) == Some(&Tile::Door(DoorColor::Blue)),
+            "missing F4 jar room's blue door"
         );
     }
     if id == BLUE_KEY_MERCHANT.floor {

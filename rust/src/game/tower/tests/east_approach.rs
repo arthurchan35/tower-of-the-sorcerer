@@ -103,7 +103,7 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
                 (0,112), (31,7), (0,155), (61,10), (31,13), (31,15)];
             for &(category, amount) in &gifts[..if highs { 13 } else { 3 }] {
                 assert!(matches!(r.step(Up), ActionResult::Dialogue(StoryBeat::FireJarOffer)));
-                crate::game::fire_jar::replay(&mut r.stats, category, amount);
+                crate::game::jar::replay_fire(&mut r.stats, category, amount);
             }
             if jade {
                 // No F37 key cache: return to F5, pay one yellow and take four.

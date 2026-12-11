@@ -150,6 +150,7 @@ pub enum StoryBeat {
     KnightRetreat,
     FindLetters,
     LetterPassage,
+    ClayJarOffer,
     FireJarOffer,
     HolyWaterGift,
     CaptiveGold,
@@ -202,6 +203,7 @@ impl StoryBeat {
                 | Self::HealingOffer
                 | Self::YellowKeyOffer
                 | Self::LateBlueKeyOffer
+                | Self::ClayJarOffer
                 | Self::FireJarOffer
         )
     }
@@ -269,6 +271,9 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             }
             Self::HolyWaterGift => {
                 "OLD MAN\nTake this Holy Water. When you drink it, it restores HP equal to your attack plus your defense."
+            }
+            Self::ClayJarOffer => {
+                "CLAY JAR\nSpend 25 gold for one random gift: health, attack, defense, or gold?"
             }
             Self::FireJarOffer => {
                 "FIRE JAR\nSpend 50 gold for one random gift: health, attack, defense, or gold?"
@@ -369,7 +374,9 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::CaptiveGold => "Received 1000 gold.",
             Self::CaptiveBoon => "Your attack and defense increased by 3%.",
             Self::HolyWaterGift => "Received Holy Water. Press H when you want to drink it.",
-            Self::FireJarOffer => unreachable!("the jar reports its rolled reward"),
+            Self::ClayJarOffer | Self::FireJarOffer => {
+                unreachable!("the jar reports its rolled reward")
+            }
             Self::EarlyBlueKeyOffer => "Bought one blue key for 50 gold.",
             Self::EarlyYellowKeyOffer => "Bought five yellow keys for 50 gold.",
             Self::RedKeyOffer => "Bought one red key for 800 gold.",
@@ -503,6 +510,7 @@ impl PrisonBreak {
             | StoryBeat::CaptiveGold
             | StoryBeat::CaptiveBoon
             | StoryBeat::HolyWaterGift
+            | StoryBeat::ClayJarOffer
             | StoryBeat::FireJarOffer
             | StoryBeat::EarlyBlueKeyOffer
             | StoryBeat::EarlyBlueKeyTip
@@ -641,7 +649,8 @@ pub(super) fn confirm(
         StoryBeat::CaptiveGold => super::captives::GOLD,
         StoryBeat::CaptiveBoon => super::captives::BOON,
         StoryBeat::HolyWaterGift => super::holy_water::SITE,
-        StoryBeat::FireJarOffer => super::fire_jar::SITE,
+        StoryBeat::ClayJarOffer => return super::jar::CLAY.confirm(tower, *hero, stats, rules),
+        StoryBeat::FireJarOffer => return super::jar::FIRE.confirm(tower, *hero, stats, rules),
         StoryBeat::EarlyBlueKeyOffer | StoryBeat::EarlyBlueKeyTip => EARLY_BLUE_MERCHANT,
         StoryBeat::EarlyYellowKeyOffer | StoryBeat::EarlyYellowKeyTip => EARLY_YELLOW_MERCHANT,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
@@ -720,13 +729,6 @@ pub(super) fn confirm(
         tower.clear(site);
         stats.has_holy_water = true;
         return Some(done(vec![site]));
-    }
-    if beat == StoryBeat::FireJarOffer {
-        return Some(Confirmation {
-            changes: vec![],
-            status: super::fire_jar::purchase(stats),
-            next: None,
-        });
     }
     // Each merchant sells once, then stays for a separate, optional tip.
     // The live tile (already checked above) prevents a second purchase.
