@@ -1,5 +1,7 @@
 //! The two doors, formation and rewards are one encounter, not nine fights.
 //! Runtime and checkpoint staging share its deterministic board transitions.
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 use super::story::StoryBeat;
@@ -31,7 +33,9 @@ pub(super) enum Phase {
     #[default]
     Dormant,
     Unlocked,
-    // Input is paused. Neither dialogue is a resumable checkpoint.
+    // Neither the approach animation nor its surrounding dialogue is a checkpoint.
+    #[serde(skip)]
+    Forming(Duration),
     #[serde(skip)]
     Intro,
     Active,
@@ -41,6 +45,10 @@ pub(super) enum Phase {
 }
 
 impl Phase {
+    pub(super) fn is_transient(self) -> bool {
+        matches!(self, Self::Forming(_) | Self::Intro | Self::Victory)
+    }
+
     pub(super) fn dormant(&self) -> bool {
         *self == Self::Dormant
     }
@@ -87,7 +95,38 @@ pub(super) fn unlock(tower: &mut Tower) {
     tower.vampire = Phase::Unlocked;
 }
 
-pub(super) fn summon(tower: &mut Tower) -> Vec<Location> {
+// EventLevel20Floor1 starts all eight flights together. Its squared-distance
+// timing gives cardinals half the diagonals' duration; slow both for readability.
+const CARDINAL: Duration = Duration::from_millis(300);
+const DIAGONAL: Duration = Duration::from_millis(600);
+
+pub(crate) fn bat_flight(tower: &Tower, site: Location) -> Option<(TilePos, f32)> {
+    let Phase::Forming(elapsed) = tower.vampire else {
+        return None;
+    };
+    if site.floor != BOSS.floor || !is_bat(site.at) {
+        return None;
+    }
+    let duration = if site.at.col == BOSS.at.col || site.at.row == BOSS.at.row {
+        CARDINAL
+    } else {
+        DIAGONAL
+    };
+    Some((
+        BOSS.at,
+        elapsed.min(duration).as_secs_f32() / duration.as_secs_f32(),
+    ))
+}
+
+pub(super) fn tick(tower: &mut Tower, dt: Duration) -> Option<Vec<Location>> {
+    let Phase::Forming(ref mut elapsed) = tower.vampire else {
+        return None;
+    };
+    *elapsed = elapsed.saturating_add(dt);
+    (*elapsed >= DIAGONAL).then(|| summon(tower))
+}
+
+fn summon(tower: &mut Tower) -> Vec<Location> {
     tower.clear(TRIGGER);
     tower.set(DOOR, Tile::Blocker(Blocker::MagicDoor));
     let mut changed = vec![TRIGGER, DOOR, BOSS];

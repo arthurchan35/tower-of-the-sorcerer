@@ -10,6 +10,7 @@ pub enum AppState {
     Notepad,
     GauntletCharge,
     ThiefTravel,
+    VampireFormation,
     GameOver,
     CampaignComplete,
 }
