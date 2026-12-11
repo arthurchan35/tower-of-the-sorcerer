@@ -126,7 +126,7 @@ pub enum StoryBeat {
     NotepadClue(super::NotepadElder),
     Tunnel,
     Farewell,
-    UpperPassage,
+    UpperPassage(super::UpperThiefCue),
     JailedAgain,
     DragonFarewell,
     StoneManHint,
@@ -321,9 +321,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::DragonFarewell => {
                 "THIEF\nThe tunnel is ready. Follow the loose stones around the Dragon. I’m off!"
             }
-            Self::UpperPassage => {
-                "THIEF\nThere’s no need to fight that thing. Give me a moment with these loose stones. The stairs are just beyond."
-            }
+            Self::UpperPassage(cue) => cue.line(),
             Self::Tunnel => {
                 "THIEF\nKeep your voice down. I loosened the stones on this side of the cell. Follow me through."
             }
@@ -365,7 +363,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::Farewell => "The thief leaves. The passage is clear.",
             Self::JailedAgain => "The thief leaves for floor 35. You stay at the prison.",
             Self::DragonFarewell => "The thief takes his leave. The tunnel stays open.",
-            Self::UpperPassage => "The thief opens the passage to the stairs.",
+            Self::UpperPassage(_) => "The thief heads for the stair.",
             Self::StoneManHint => "The old man leaves you to prepare.",
             Self::CaptiveGold => "Received 1000 gold.",
             Self::CaptiveBoon => "Your attack and defense increased by 3%.",
@@ -501,7 +499,7 @@ impl PrisonBreak {
             | StoryBeat::LetterPassage
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell
-            | StoryBeat::UpperPassage
+            | StoryBeat::UpperPassage(_)
             | StoryBeat::StoneManHint
             | StoryBeat::CaptiveGold
             | StoryBeat::CaptiveBoon
@@ -622,6 +620,12 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if tower
+        .upper_thief
+        .is_some_and(|scene| scene.beat() != Some(beat))
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
@@ -675,7 +679,7 @@ pub(super) fn confirm(
         StoryBeat::BlueKeyOffer | StoryBeat::BlueKeyTip => BLUE_KEY_MERCHANT,
         StoryBeat::JailedAgain => super::late_thief::JAIL,
         StoryBeat::DragonFarewell => super::late_thief::FRIEND,
-        StoryBeat::UpperPassage => tower.passage.thief,
+        StoryBeat::UpperPassage(cue) => return super::upper_thief::confirm(tower, *hero, cue),
         StoryBeat::FindLetters | StoryBeat::LetterPassage => LETTER_PASSAGE.thief,
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
         StoryBeat::Ambush => script.ambush,
@@ -871,9 +875,6 @@ pub(super) fn confirm(
         tower.clear(site);
         return Some(done(vec![site]));
     }
-    if beat == StoryBeat::UpperPassage {
-        return tower.passage.open(tower, beat).map(done);
-    }
     if beat == StoryBeat::Ambush {
         stats.health = script.weakened.health;
         stats.attack = script.weakened.attack;
@@ -885,7 +886,7 @@ pub(super) fn confirm(
     Some(done(script.change_board(tower, beat)))
 }
 
-// Both the dialogue and a restored checkpoint must open the same two cells.
+// A stable, completed passage consists of these two cleared cells.
 #[derive(Clone, Copy, Deserialize)]
 pub(super) struct ThiefPassage {
     pub(super) thief: Location,
@@ -899,14 +900,14 @@ impl ThiefPassage {
         ))?)
     }
 
-    fn wall(self) -> Location {
+    pub(super) fn wall(self) -> Location {
         Location {
             at: self.wall,
             ..self.thief
         }
     }
 
-    fn closed(self, floor: &Floor, beat: StoryBeat) -> bool {
+    pub(super) fn closed(self, floor: &Floor, beat: StoryBeat) -> bool {
         floor.get(self.thief.at) == Some(&Tile::Story(beat))
             && floor.get(self.wall) == Some(&Tile::Wall)
     }
@@ -917,7 +918,7 @@ impl ThiefPassage {
             .context("missing floor for thief passage")?;
         ensure!(
             self.wall == self.thief.at.step(super::Direction::Left)
-                && self.closed(floor, StoryBeat::UpperPassage),
+                && self.closed(floor, super::upper_thief::GREETING),
             "invalid thief passage"
         );
         Ok(())

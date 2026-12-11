@@ -448,37 +448,8 @@ mod earthquake_scroll;
 #[path = "support/manual.rs"]
 mod manual;
 
-#[test]
-fn upper_thief_dialogue_updates_only_the_two_authored_sprites_on_confirmation() {
-    use tower_of_the_sorcerer::{app_state::AppState, game::story::StoryBeat};
-    let mut app = game();
-    let hero = singleton::<With<Player>>(app.world_mut());
-    let start = TilePos::new(9, 10);
-    app.world_mut().insert_resource(CurrentFloor(15));
-    app.world_mut().entity_mut(hero).insert(start);
-    app.update();
-    let before = tile_entities(app.world_mut());
-    for intent in [TurnIntent::Move(Direction::Left), TurnIntent::Confirm] {
-        app.world_mut().write_message(intent);
-    }
-    app.update();
-    app.update();
-    assert_eq!(
-        app.world().resource::<State<AppState>>().get(),
-        &AppState::Dialogue(StoryBeat::UpperPassage)
-    );
-    assert_eq!(tile_entities(app.world_mut()), before);
-    app.world_mut().write_message(TurnIntent::Confirm);
-    app.world_mut()
-        .write_message(TurnIntent::Move(Direction::Left));
-    app.update();
-    app.update();
-    let after = tile_entities(app.world_mut());
-    assert!(!after.contains_key(&[8, 10].into()) && !after.contains_key(&[7, 10].into()));
-    assert_eq!(after.len() + 2, before.len());
-    assert!(after.iter().all(|(at, id)| before.get(at) == Some(id)));
-    assert_eq!(app.world().get::<TilePos>(hero), Some(&start));
-}
+#[path = "floor_scene/upper_thief.rs"]
+mod upper_thief;
 
 fn check_guide_dialogue(
     floor: i32,

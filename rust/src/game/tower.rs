@@ -54,6 +54,7 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
+    pub(super) upper_thief: Option<super::upper_thief::Scene>,
     pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
     pub(super) journal: super::notepad::Journal,
     pub(super) enemy_names: HashMap<u32, String>,
@@ -324,6 +325,7 @@ impl Tower {
         Ok(Self {
             start,
             handbook_cue: None,
+            upper_thief: None,
             journal: Default::default(),
             enemy_names: properties
                 .values()
@@ -391,6 +393,14 @@ impl Tower {
     /// The tile the player sees, including temporary actors in a dialogue.
     /// Movement, combat and checkpoints always use the underlying floor.
     pub(crate) fn displayed_tile(&self, site: Location) -> Option<Tile> {
+        if site == self.passage.thief
+            && matches!(
+                self.upper_thief,
+                Some(super::upper_thief::Scene::Leaving(_))
+            )
+        {
+            return None;
+        }
         let base = self.floor(site.floor).get(site.at).copied();
         match self.farewell {
             Some(cue) if site.floor == super::farewell::PLATE.floor => {
@@ -796,7 +806,7 @@ fn read_floor(
                 Tile::Story(StoryBeat::BlueKeyOffer)
             }
             (ResourceKind::Actor, 14) if thief_passage == (Location { floor: id, at }) => {
-                Tile::Story(StoryBeat::UpperPassage)
+                Tile::Story(super::upper_thief::GREETING)
             }
             (ResourceKind::Actor, 19) if STONE_MAN_GUIDE == (Location { floor: id, at }) => {
                 Tile::Story(StoryBeat::StoneManHint)
