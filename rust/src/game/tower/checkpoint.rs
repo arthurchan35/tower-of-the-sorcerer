@@ -104,7 +104,8 @@ const F4_ELDER: &str = "tower-f01-f50-v12";
 const F6_MERCHANT_NOTE: &str = "tower-f01-f50-v13";
 const F7_MERCHANT_NOTE: &str = "tower-f01-f50-v14";
 const F16_WEST_ELDER: &str = "tower-f01-f50-v15";
-pub(super) const CONTENT: &str = "tower-f01-f50-v16";
+const F42_EAST: &str = "tower-f01-f50-v16";
+pub(super) const CONTENT: &str = "tower-f01-f50-v17";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -199,6 +200,7 @@ enum Cell {
     DragonFarewell,
     Cross,
     Pickaxe,
+    HiddenWall,
     RevealedWall,
     Wall,
 }
@@ -233,6 +235,7 @@ impl Cell {
             Some(Tile::Story(StoryBeat::HolyWaterGift)) => Self::HolyWaterGift,
             Some(Tile::Item(ItemKind::Cross)) => Self::Cross,
             Some(Tile::Item(ItemKind::Pickaxe)) => Self::Pickaxe,
+            Some(Tile::LetterWall(LetterWall::Hidden)) => Self::HiddenWall,
             Some(Tile::LetterWall(LetterWall::Revealed)) => Self::RevealedWall,
             _ => return None,
         })
@@ -497,7 +500,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let east_era = self.content == CONTENT;
+        let side_era = self.content == CONTENT;
+        let east_era = side_era || self.content == F42_EAST;
         let f16_west_elder = east_era || self.content == F16_WEST_ELDER;
         let f7_merchant_note = f16_west_elder || self.content == F7_MERCHANT_NOTE;
         let ordered_journal = f7_merchant_note || self.content == F6_MERCHANT_NOTE;
@@ -1208,6 +1212,16 @@ impl Checkpoint {
         // actual guard cells. The general delta pass must match both seals.
         let vault_started = empty(knight_vault::TRIGGER);
         let vault_cleared = knight_vault::GUARDS.iter().all(|(g, _)| empty(*g));
+        let side = empty(knight_vault::SIDE);
+        if side || changes.contains_key(&knight_vault::REAR) {
+            ensure!(side_era && side, "unearned Knight vault rear wall");
+            let wall = match changes.get(&knight_vault::REAR) {
+                Some(Cell::HiddenWall) => LetterWall::Hidden,
+                Some(Cell::RevealedWall) => LetterWall::Revealed,
+                _ => bail!("incorrect Knight vault rear wall"),
+            };
+            knight_vault::project_side(&mut staged, wall);
+        }
         if vault_started {
             knight_vault::project(&mut staged, !vault_cleared);
         }
@@ -1385,7 +1399,14 @@ impl Checkpoint {
             if site == shield_trap::WALL || site == shield_trap::PLATE {
                 bail!("incorrect Knight Shield pressure plate at {site:?}");
             }
-            if site == knight_vault::TRIGGER || knight_vault::SEALS.contains(&site) {
+            if [
+                knight_vault::TRIGGER,
+                knight_vault::SIDE,
+                knight_vault::REAR,
+            ]
+            .contains(&site)
+                || knight_vault::SEALS.contains(&site)
+            {
                 bail!("incorrect Knight Sword vault lock at {site:?}");
             }
             if vampire::owns(site) {
@@ -1565,19 +1586,21 @@ impl Checkpoint {
                     {
                         // The sword beyond these guards cannot retroactively make
                         // the hero strong enough to defeat them.
-                        let attack =
-                            if knight_collected && knight_vault::GUARDS.contains(&(site, e.id)) {
-                                self.stats.attack - knight_bonus
-                            } else if jade_taken && site == high::ANCHOR {
-                                // This High is on the only way to F48. The Bomb
-                                // and Jade need the same single-use Pickaxe.
-                                self.stats.attack - pickaxe_cache::JADE_BONUS
-                            } else if site.floor == 49 {
-                                // These mandatory Knights stood before the boss and all its prizes.
-                                self.stats.attack - court.map_or(0, demon::Stable::attack_gain)
-                            } else {
-                                self.stats.attack
-                            };
+                        let attack = if knight_collected
+                            && !side
+                            && knight_vault::GUARDS.contains(&(site, e.id))
+                        {
+                            self.stats.attack - knight_bonus
+                        } else if jade_taken && site == high::ANCHOR {
+                            // This High is on the only way to F48. The Bomb
+                            // and Jade need the same single-use Pickaxe.
+                            self.stats.attack - pickaxe_cache::JADE_BONUS
+                        } else if site.floor == 49 {
+                            // These mandatory Knights stood before the boss and all its prizes.
+                            self.stats.attack - court.map_or(0, demon::Stable::attack_gain)
+                        } else {
+                            self.stats.attack
+                        };
                         ensure!(attack > e.stats.defense, "undamageable chamber guard");
                     }
                     staged.captain.contact(site, e.id).is_none()
@@ -1650,8 +1673,8 @@ impl Checkpoint {
                     ..
                 })) => {
                     site == knight_vault::SWORD
-                        && vault_started
-                        && vault_cleared
+                        && (vault_started && vault_cleared
+                            || side && self.stats.attack > knight_bonus)
                         && self.stats.weapon.is_some()
                 }
                 // A completed charge leaves a single empty trigger. No saved
@@ -1972,6 +1995,30 @@ impl Checkpoint {
         }
         if highest_floor >= 19 {
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
+            if side
+                && knight_collected
+                && !foothold::west_before_sword(
+                    &staged,
+                    &baseline,
+                    self.stats.attack - knight_bonus,
+                )
+            {
+                ensure!(
+                    vault_started && vault_cleared,
+                    "Knight Sword cannot fund its own western approach"
+                );
+                // East contact after clearing the old northern route cannot retroactively
+                // pay for those fights with the Sword they guarded.
+                for (g, _) in knight_vault::GUARDS {
+                    let Some(Tile::Enemy(e)) = baseline.floor(33).get(g.at) else {
+                        unreachable!()
+                    };
+                    ensure!(
+                        self.stats.attack - knight_bonus > e.stats.defense,
+                        "Knight Sword cannot fund its own northern guards"
+                    );
+                }
+            }
             if east_claimed {
                 let local =
                     foothold::walkable(&staged, crate::game::farewell::ENTRY, 42..=42, false, None);
@@ -2074,6 +2121,10 @@ impl Checkpoint {
                                 reachable.contains(&gauntlet::PLATE)
                             } else if *s == shield_trap::WALL && plate_sprung {
                                 // Projected masonry is solid. The plate's reachable origin is checked below.
+                                true
+                            } else if side && *s == knight_vault::REAR {
+                                // The solid rear and consumed event were projected together;
+                                // the historical approach was checked by the vault flood.
                                 true
                             } else if knight_vault::SEALS.contains(s)
                                 && knight_vault::active(&staged)

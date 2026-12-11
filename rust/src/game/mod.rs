@@ -481,6 +481,12 @@ fn advance_turn(
                     .write_batch([shield_trap::PLATE, shield_trap::WALL].map(TileChanged));
                 break;
             }
+            ActionResult::VaultSideEntered => {
+                feedback
+                    .changed
+                    .write_batch([knight_vault::SIDE, knight_vault::REAR].map(TileChanged));
+                break;
+            }
             ActionResult::VaultEntered { changes, .. } => {
                 feedback
                     .changed
@@ -530,6 +536,9 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::ShieldTrapUnsafeFight => {
             "No escape: open the south gate or outfight the east guards.".into()
         }
+        ActionResult::VaultSideEntered => "The way behind you closes. The exit is north.".into(),
+        ActionResult::VaultUnsafeFight => "Take the Knight Sword first to survive the remaining guards.".into(),
+        ActionResult::VaultExitKey => "No escape: bring a yellow key for the north exit.".into(),
         ActionResult::VaultEntered { sealed: false, .. } => {
             "The guards are gone. Both vault doors stay open.".into()
         }
@@ -686,7 +695,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::DragonBody => "The Magic Dragon blocks this chamber. Find another way around.",
             Blocker::DragonSeal => "The Dragon still seals this gate.",
             Blocker::ThiefWall => "Solid stone. Try the thief's old prison on floor 2.",
-            Blocker::VaultSidePassage => "This side passage is not open yet.",
             Blocker::MagicDoor => "The magic door is sealed.",
             Blocker::Figure(_) => "The figure blocks the way.",
             Blocker::IronDoor => "The iron door is shut.",

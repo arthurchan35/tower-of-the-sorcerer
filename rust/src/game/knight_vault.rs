@@ -4,7 +4,8 @@
 use anyhow::{Result, ensure};
 
 use super::{
-    ActionResult, Blocker, Floor, ItemKind, Location, PlayerStats, Tile, TilePos, Tower, Weapon,
+    ActionResult, Blocker, DoorColor, Floor, ItemKind, LetterWall, Location, PlayerStats, Tile,
+    TilePos, Tower, TurnRules, Weapon,
 };
 
 const fn site(x: i32, y: i32) -> Location {
@@ -14,6 +15,11 @@ const fn site(x: i32, y: i32) -> Location {
     }
 }
 pub(super) const TRIGGER: Location = site(9, 6);
+pub(super) const SIDE: Location = site(8, 1);
+pub(super) const REAR: Location = site(7, 1);
+pub(super) const WEST: Location = site(6, 1);
+pub(super) const ENTRY: Location = site(9, 10);
+pub(super) const EXIT: Location = site(7, 9);
 pub(super) const MOUTH: Location = site(9, 8);
 pub(super) const SEALS: [Location; 2] = [site(9, 7), site(9, 3)];
 pub(super) const SWORD: Location = site(9, 1);
@@ -25,6 +31,13 @@ pub(super) const GUARDS: [(Location, u32); 4] = [
 ];
 
 pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
+    ensure!(
+        floor.get(SIDE.at) == Some(&Tile::KnightVaultTrigger)
+            && floor.get(REAR.at).is_none()
+            && matches!(floor.get(WEST.at), Some(Tile::Enemy(e)) if e.id == 20)
+            && floor.get(EXIT.at) == Some(&Tile::Door(DoorColor::Yellow)),
+        "incorrect F33 side trigger, rear wall site or north exit"
+    );
     for (site, id) in GUARDS {
         ensure!(
             matches!(floor.get(site.at), Some(Tile::Enemy(e)) if e.id == id),
@@ -81,18 +94,31 @@ pub(super) fn active(tower: &Tower) -> bool {
 }
 
 pub(super) fn blocks_phasing(tower: &Tower, to: Location) -> bool {
-    // Ordinary scenery outside the vault still supports F7. Preserve the only
-    // implemented way into the treasury until the real four-guard fight ends.
+    // F7 cannot cross the spawned rear, nor slip past the paired chamber walls.
     to.floor == 33
-        && (tower.floor(33).get(TRIGGER.at).is_some() || active(tower))
-        && ((to.at.col == 7 && to.at.row <= 7) || (to.at.col >= 8 && matches!(to.at.row, 3 | 7)))
+        && ((to == REAR && side_used(tower))
+            || (tower.floor(33).get(TRIGGER.at).is_some() || active(tower))
+                && ((to.at.col == 7 && to.at.row <= 7)
+                    || (to.at.col >= 8 && matches!(to.at.row, 3 | 7))))
 }
 
 /// Account for all surviving guards before sealing both exits; room for
 /// the last Coin payout matters even when each fight alone would fit.
 pub(super) fn survival(tower: &Tower, stats: &PlayerStats) -> Result<(), ActionResult> {
+    forecast(tower, stats, None, false)
+}
+
+fn forecast(
+    tower: &Tower,
+    stats: &PlayerStats,
+    just_defeated: Option<Location>,
+    strict_reward_limit: bool,
+) -> Result<(), ActionResult> {
     let mut guards = Vec::new();
     for (site, id) in GUARDS {
+        if just_defeated == Some(site) {
+            continue;
+        }
         match tower.floor(33).get(site.at) {
             None => (),
             Some(Tile::Enemy(e)) if e.id == id => guards.push(e),
@@ -101,10 +127,60 @@ pub(super) fn survival(tower: &Tower, stats: &PlayerStats) -> Result<(), ActionR
     }
     super::combat::survive_formation(stats, guards.iter().copied())
         .map_err(|hp_needed| ActionResult::VaultRefused { hp_needed })?;
-    if !super::combat::coin_rewards_fit(stats, guards) {
+    // The new side route promises all remaining payouts fit, with or without a Coin.
+    if (strict_reward_limit || stats.has_lucky_coin) && !super::combat::rewards_fit(stats, guards) {
         return Err(ActionResult::CombatRewardLimit);
     }
     Ok(())
+}
+
+pub(super) fn side_used(tower: &Tower) -> bool {
+    tower.floor(33).get(SIDE.at).is_none()
+}
+
+pub(super) fn side_escape(
+    tower: &Tower,
+    stats: &PlayerStats,
+    just_defeated: Option<Location>,
+) -> Result<(), ActionResult> {
+    if tower.floor(33).get(EXIT.at).is_some() && stats.yellow_keys == 0 {
+        return Err(ActionResult::VaultExitKey);
+    }
+    let mut best = *stats;
+    if !active(tower)
+        && let Some(&Tile::Item(ItemKind::Weapon { kind, attack_bonus })) =
+            tower.floor(33).get(SWORD.at)
+        && best.weapon != Some(kind)
+        && best.attack <= super::stats::MAX_SAVED_STAT - attack_bonus
+    {
+        best.attack += attack_bonus;
+    }
+    forecast(tower, &best, just_defeated, true)
+}
+
+pub(super) fn project_side(tower: &mut Tower, wall: LetterWall) {
+    tower.clear(SIDE);
+    tower.set(REAR, Tile::LetterWall(wall));
+}
+
+pub(super) fn enter_side(
+    tower: &mut Tower,
+    stats: &PlayerStats,
+    hero: &mut Location,
+    rules: TurnRules,
+) -> ActionResult {
+    if rules.no_clip || rules.invulnerable || !tower.rooted_ground(ENTRY, *hero) {
+        return ActionResult::Bumped;
+    }
+    if *hero != REAR && (tower.floor(33).get(TRIGGER.at).is_some() || active(tower)) {
+        return ActionResult::Bumped;
+    }
+    if let Err(reason) = side_escape(tower, stats, None) {
+        return reason;
+    }
+    project_side(tower, LetterWall::Hidden);
+    *hero = SIDE;
+    ActionResult::VaultSideEntered
 }
 
 pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {

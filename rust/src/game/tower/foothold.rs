@@ -237,7 +237,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (33, 10, 8) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
         (33, 7, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (33, 9, 6) => (Environment, 24, Tile::KnightVaultTrigger),
-        (33, 8, 1) => (Environment, 23, Tile::Blocker(Blocker::VaultSidePassage)),
+        (33, 8, 1) => (Environment, 23, Tile::KnightVaultTrigger),
         _ => return None,
     })
 }
@@ -641,9 +641,43 @@ pub(super) fn reachable(
         }
         _ => {}
     }
+    if max_floor >= 33 && knight_vault::side_used(tower) {
+        let west = reachable.contains(&knight_vault::ENTRY) && west_vault_access(tower);
+        let finished =
+            tower.floor(33).get(knight_vault::TRIGGER.at).is_none() && !knight_vault::active(tower);
+        ensure!(
+            west || finished && reachable.contains(&knight_vault::SIDE),
+            "neither original Knight vault entrance was reached"
+        );
+        if west {
+            // Seed only the former southern pocket: the new rear wall and the
+            // unpaid north exit are real cuts, not new routes to other floors.
+            let pocket = walkable(
+                tower,
+                knight_vault::SIDE,
+                33..=33,
+                false,
+                Some(knight_vault::EXIT),
+            );
+            if !finished || tower.floor(33).get(knight_vault::EXIT.at).is_some() {
+                ensure!(
+                    (pocket.contains(&hero)
+                        || knight_vault::active(tower) && knight_vault::inside(hero))
+                        && knight_vault::side_escape(tower, stats, None).is_ok(),
+                    "unreachable or inescapable side vault"
+                );
+            }
+            reachable.extend(pocket);
+        }
+    }
     if max_floor >= 33 && knight_vault::active(tower) {
         ensure!(
-            reachable.contains(&knight_vault::MOUTH)
+            (reachable.contains(&knight_vault::MOUTH)
+                || knight_vault::side_used(tower)
+                    && reachable.contains(&Location {
+                        floor: 33,
+                        at: [9, 2].into()
+                    }))
                 && knight_vault::inside(hero)
                 && knight_vault::survival(tower, stats).is_ok(),
             "unreachable or unwinnable active Knight Sword vault"
@@ -756,6 +790,28 @@ pub(super) fn reachable(
 /// actual ground connected to the F43 return landing; phasing is not an origin.
 pub(super) fn flyer_ground(tower: &Tower, hero: Location) -> bool {
     rooted_ground(tower, crate::game::flyer::RETURN, hero)
+}
+
+/// Look from the actual F32 stair landing to the western approach, never
+/// through the possibly claimed Sword, a seeded pocket, or a saved hero.
+pub(super) fn west_vault_access(tower: &Tower) -> bool {
+    walkable(
+        tower,
+        knight_vault::ENTRY,
+        33..=33,
+        false,
+        Some(knight_vault::REAR),
+    )
+    .contains(&knight_vault::WEST)
+}
+
+/// A claimed Knight Sword can precede its guards only if the western route
+/// could already have been cleared without the Sword's own bonus.
+pub(super) fn west_before_sword(tower: &Tower, baseline: &Tower, attack: i32) -> bool {
+    walkable_avoiding(tower, knight_vault::ENTRY, 33..=33, false, |s|
+        s == knight_vault::REAR
+            || matches!(baseline.floor(33).get(s.at), Some(Tile::Enemy(e)) if attack <= e.stats.defense)
+    ).contains(&knight_vault::WEST)
 }
 
 pub(super) fn rooted_ground(tower: &Tower, start: Location, hero: Location) -> bool {
@@ -877,6 +933,18 @@ pub(super) fn walkable(
     historical: bool,
     blocked: Option<Location>,
 ) -> HashSet<Location> {
+    walkable_avoiding(tower, enter, floors, historical, |site| {
+        Some(site) == blocked
+    })
+}
+
+fn walkable_avoiding(
+    tower: &Tower,
+    enter: Location,
+    floors: std::ops::RangeInclusive<i32>,
+    historical: bool,
+    blocked: impl Fn(Location) -> bool,
+) -> HashSet<Location> {
     let mut visited = HashSet::from([enter]);
     let mut pending = vec![enter];
     while let Some(site) = pending.pop() {
@@ -886,7 +954,7 @@ pub(super) fn walkable(
                 continue;
             }
             let next = Location { at, ..site };
-            if Some(next) == blocked {
+            if blocked(next) {
                 continue;
             }
             let to = match tower.floor(site.floor).get(at) {
