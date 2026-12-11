@@ -28,7 +28,7 @@ cargo run --locked
 | F | Use the reusable Freeze Charm on F13 or F26 to clear the lava directly above, below, left and right of you. |
 | H | Drink the carried Holy Water once to restore HP equal to current attack + defense. |
 | F5 / F9 | Save / load one slot between turns or on the completion screen. No autosave. |
-| N | On the completion screen only: start a new game on F1 without changing the saved slot. |
+| N | Open the F5 Notepad; N or Esc closes it. On the completion screen, N starts a new game without changing the saved slot. |
 
 For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerability) and **F7** (no-clip). Both start off. This build can load a normal save but cannot write one; see the [control limits](docs/PLAYTHROUGH.md#developer-control-limits).
 

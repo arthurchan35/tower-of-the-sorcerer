@@ -7,6 +7,7 @@ pub enum AppState {
     Playing,
     Dialogue(StoryBeat),
     Handbook,
+    Notepad,
     GauntletCharge,
     GameOver,
     CampaignComplete,

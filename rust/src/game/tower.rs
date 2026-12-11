@@ -55,6 +55,7 @@ pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
     pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
+    pub(super) f6_merchant_note: bool,
     pub(super) enemy_names: HashMap<u32, String>,
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
@@ -113,6 +114,34 @@ impl Tower {
                 ..GIVER
             })
             .filter(move |s| ground.contains(s) && self.floor(s.floor).get(s.at).is_none())
+    }
+
+    /// An ordinary cardinal approach from the real stair below. A cleared landmark
+    /// cannot prove its own acquisition or let a return stair from above vouch for it.
+    pub(super) fn journal_berths(&self, site: Location) -> impl Iterator<Item = Location> {
+        use super::Direction::*;
+        let ground = self
+            .early_landing(site.floor - 1, site.floor)
+            .map(|root| foothold::walkable(self, root, site.floor..=site.floor, false, Some(site)));
+        [Up, Down, Left, Right]
+            .into_iter()
+            .map(move |direction| Location {
+                at: site.at.step(direction),
+                ..site
+            })
+            .filter(move |berth| {
+                ground.as_ref().is_some_and(|g| g.contains(berth))
+                    && self.floor(site.floor).get(berth.at).is_none()
+            })
+    }
+
+    pub(crate) fn has_notepad(&self) -> bool {
+        let site = super::notepad::ITEM;
+        self.floor(site.floor).get(site.at).is_none()
+    }
+
+    pub(crate) fn notepad_entry(&self) -> Option<&'static str> {
+        self.f6_merchant_note.then_some(super::notepad::CLUE)
     }
 
     pub(crate) fn has_scepter(&self) -> bool {
@@ -295,6 +324,7 @@ impl Tower {
         Ok(Self {
             start,
             handbook_cue: None,
+            f6_merchant_note: false,
             enemy_names: properties
                 .values()
                 .filter(|p| p.kind == ResourceKind::Enemy && !p.name.is_empty())
@@ -531,6 +561,10 @@ fn read_floor(
     'placements: for m in placements.iter().filter(|m| m.level == id) {
         let upper_corridor = (22..=30).contains(&id);
         if matches!(id, 0 | 2 | 13 | 22..=43 | super::finale::FLOOR)
+            || matches!(
+                (id, m.kind, m.id),
+                (5, ResourceKind::Item, 11) | (6, ResourceKind::Actor, 4)
+            )
             || super::wizard::has_authored_board(id)
         {
             ensure!(
@@ -779,6 +813,9 @@ fn read_floor(
             (ResourceKind::Actor, 3) if (Location { floor: id, at }) == super::handbook::GIVER => {
                 super::handbook::ACTOR
             }
+            (ResourceKind::Actor, 4) if (Location { floor: id, at }) == super::notepad::ELDER => {
+                Tile::Story(StoryBeat::NotepadClue)
+            }
             (ResourceKind::Actor, 3..=5) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 16) if super::fire_jar::SITE == (Location { floor: id, at }) => {
                 ensure!(
@@ -821,7 +858,9 @@ fn read_floor(
             (ResourceKind::Item, 9) if (Location { floor: id, at }) == super::scepter::ITEM => {
                 Tile::Item(ItemKind::PharaohScepter)
             }
-            (ResourceKind::Item, 11) => Tile::Blocker(Blocker::Notepad),
+            (ResourceKind::Item, 11) if (Location { floor: id, at }) == super::notepad::ITEM => {
+                Tile::Item(ItemKind::Notepad)
+            }
             (ResourceKind::Item, item_id @ (24 | 26 | 28 | 30 | 32))
                 if match item_id {
                     28 => knight_vault::SWORD == (Location { floor: id, at }),
@@ -893,6 +932,14 @@ fn read_floor(
                 && floor.get(EXIT.at) == Some(&Tile::Stairs(Stair::Up)),
             "incomplete F0 room"
         );
+    }
+    for (site, tile) in super::notepad::SITES {
+        if id == site.floor {
+            ensure!(
+                floor.get(site.at) == Some(&tile),
+                "missing Notepad landmark at {site:?}"
+            );
+        }
     }
     if id == super::handbook::GIVER.floor {
         ensure!(

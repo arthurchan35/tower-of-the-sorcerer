@@ -308,6 +308,12 @@ pub fn step_player(
         {
             return ActionResult::Bumped;
         }
+        Some(Tile::Story(StoryBeat::NotepadClue))
+            if site != super::notepad::ELDER
+                || !super::notepad::can_touch(tower, *player, site, rules) =>
+        {
+            ActionResult::Bumped
+        }
         Some(Tile::Story(StoryBeat::Handbook(_))) => super::handbook::speak(tower, *player, rules),
         Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
             ActionResult::Dialogue(StoryBeat::FindLetters)
@@ -540,6 +546,12 @@ pub fn step_player(
             {
                 return ActionResult::Bumped;
             }
+            if kind == ItemKind::Notepad
+                && (site != super::notepad::ITEM
+                    || !super::notepad::can_touch(tower, *player, site, rules))
+            {
+                return ActionResult::Bumped;
+            }
             if kind == ItemKind::PharaohScepter
                 && (site != super::scepter::ITEM
                     || !super::scepter::may_collect(tower, *player, rules))
@@ -723,7 +735,11 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
                 stats.shield = Some(kind);
             }
         }
-        ItemKind::Mirror | ItemKind::UpFlyer | ItemKind::DownFlyer | ItemKind::PharaohScepter => {}
+        ItemKind::Notepad
+        | ItemKind::Mirror
+        | ItemKind::UpFlyer
+        | ItemKind::DownFlyer
+        | ItemKind::PharaohScepter => {}
     }
 }
 

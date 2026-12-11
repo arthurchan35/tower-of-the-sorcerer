@@ -325,7 +325,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
         Tile::Blocker(Blocker::DormantItem(30)) => "iron_sword",
-        Tile::Blocker(Blocker::Notepad) => "notepad",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
         Tile::Blocker(Blocker::GoldenJarMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantItem(1 | 4)) => "yellow_key",
@@ -342,6 +341,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
+            | StoryBeat::NotepadClue
             | StoryBeat::HolyWaterGift
             | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
@@ -369,6 +369,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "key_merchant",
         Tile::Blocker(Blocker::DormantBat) => "great_bat",
         Tile::Item(kind) => match kind {
+            ItemKind::Notepad => "notepad",
             ItemKind::LuckyCoin => "lucky_coin",
             ItemKind::Mirror => "mirror",
             ItemKind::UpFlyer | ItemKind::DownFlyer => "up_flyer",
@@ -490,6 +491,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::OldMan | Blocker::SymmetryGuide)
         | Tile::Story(
             StoryBeat::CaptiveGold
+            | StoryBeat::NotepadClue
             | StoryBeat::HolyWaterGift
             | StoryBeat::StoneManHint
             | StoryBeat::ArchmageHint
@@ -508,7 +510,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Item(ItemKind::Mirror) => Color::srgb(0.55, 0.89, 0.96),
         Tile::Item(ItemKind::UpFlyer | ItemKind::DownFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),
-        Tile::Blocker(Blocker::Notepad) => Color::srgb(0.50, 0.64, 0.82),
+        Tile::Item(ItemKind::Notepad) => Color::srgb(0.50, 0.64, 0.82),
         Tile::Story(
             StoryBeat::CaptiveBoon
             | StoryBeat::RedKeyOffer

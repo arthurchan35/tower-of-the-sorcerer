@@ -98,7 +98,8 @@ const DOWN_FLYER: &str = "tower-f01-f50-v6";
 const LUCKY_COIN: &str = "tower-f01-f50-v7";
 const EARLY_YELLOW_SHOP: &str = "tower-f01-f50-v8";
 const EARLY_BLUE_SHOP: &str = "tower-f01-f50-v9";
-pub(super) const CONTENT: &str = "tower-f01-f50-v10";
+const HANDBOOK: &str = "tower-f01-f50-v10";
+pub(super) const CONTENT: &str = "tower-f01-f50-v11";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +139,8 @@ pub(crate) struct Checkpoint {
     down_flyer: Option<down_flyer::Phase>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     visited_f42: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    f6_merchant_note: bool,
     cells: Vec<Delta>,
 }
 
@@ -413,6 +416,7 @@ impl Checkpoint {
             stair_visits: tower.stair_visits,
             down_flyer: tower.down_flyer,
             visited_f42: tower.visited_f42,
+            f6_merchant_note: tower.f6_merchant_note,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -473,7 +477,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let handbook_era = self.content == CONTENT;
+        let journal_era = self.content == CONTENT;
+        let handbook_era = journal_era || self.content == HANDBOOK;
         let early_blue_era = handbook_era || self.content == EARLY_BLUE_SHOP;
         let early_yellow_era = early_blue_era || self.content == EARLY_YELLOW_SHOP;
         let coin_era = early_yellow_era || self.content == LUCKY_COIN;
@@ -618,7 +623,13 @@ impl Checkpoint {
             !chamber_claim || self.flyer == Some(flyer::Flyer::Spent),
             "F44 without a spent Up Flyer"
         );
-        use crate::game::handbook::GIVER;
+        use crate::game::{handbook::GIVER, notepad};
+        ensure!(
+            journal_era
+                || !(self.f6_merchant_note
+                    || claims(|s| s == notepad::ITEM || s == notepad::ELDER)),
+            "F5 Notepad or F6 clue before its revision"
+        );
         ensure!(
             handbook_era || !claims(|s| s == GIVER),
             "F3 Handbook before its revision"
@@ -1289,6 +1300,10 @@ impl Checkpoint {
             if matches {
                 continue;
             }
+            if site == notepad::ITEM || site == notepad::ELDER {
+                ensure!(empty(site), "invalid Notepad landmark receipt");
+                continue; // Leave each target solid until the independent approach is proven.
+            }
             if site == GIVER {
                 ensure!(empty(site), "invalid F3 Handbook receipt");
                 continue; // Keep him solid until the original approach has been proven.
@@ -1806,6 +1821,20 @@ impl Checkpoint {
                 ),
             "unreachable F45 healing merchant"
         );
+        for (site, _) in notepad::SITES {
+            if empty(site) {
+                ensure!(
+                    staged.prison.escaped(&staged) && staged.journal_berths(site).next().is_some(),
+                    "Notepad landmark before escape or ordinary approach: {site:?}"
+                );
+                staged.clear(site);
+            }
+        }
+        ensure!(
+            !self.f6_merchant_note || (empty(notepad::ITEM) && empty(notepad::ELDER)),
+            "recorded F6 advice without Notepad and elder departure"
+        );
+        staged.f6_merchant_note = self.f6_merchant_note;
         if empty(GIVER) {
             ensure!(
                 staged.prison.escaped(&staged) && staged.handbook_berths().next().is_some(),

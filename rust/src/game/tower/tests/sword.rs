@@ -117,7 +117,7 @@ fn ordinary_walls_and_deferred_encounters_stay_on_the_board() {
             .count(),
         1
     );
-    for (site, dir) in [(loc(4, 9, 9), Up), (loc(4, 5, 9), Up), (loc(5, 3, 3), Down)] {
+    for (site, dir) in [(loc(4, 9, 9), Up), (loc(4, 5, 9), Up)] {
         run.hero = site;
         let at = site.at.step(dir);
         assert!(matches!(

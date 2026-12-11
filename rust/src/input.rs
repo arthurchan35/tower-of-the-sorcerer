@@ -4,7 +4,7 @@ use crate::{
     app_state::AppState,
     game::{
         Direction, Stair,
-        handbook::{BookInput, HandbookControls},
+        handbook::{BookInput, ReadingControls},
         story::StoryBeat,
     },
 };
@@ -32,7 +32,7 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<TurnIntent>()
             .add_message::<BookInput>()
-            .add_systems(Update, keyboard_input.before(HandbookControls));
+            .add_systems(Update, keyboard_input.before(ReadingControls));
     }
 }
 
@@ -60,6 +60,12 @@ fn keyboard_input(
             }
             return;
         }
+        AppState::Notepad => {
+            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyN) {
+                book.write(BookInput::Close);
+            }
+            return;
+        }
         AppState::Handbook => {
             if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyK) {
                 book.write(BookInput::Close);
@@ -80,7 +86,11 @@ fn keyboard_input(
         AppState::Playing => {}
     }
     if keys.just_pressed(KeyCode::KeyK) {
-        book.write(BookInput::Open);
+        book.write(BookInput::OpenHandbook);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyN) {
+        book.write(BookInput::OpenNotepad);
         return;
     }
     let up = keys.just_pressed(KeyCode::PageUp);

@@ -1,6 +1,7 @@
 pub mod animation;
 mod handbook;
 pub mod hud;
+mod notepad;
 pub mod sprite_catalog;
 pub mod tiles;
 
@@ -54,6 +55,14 @@ impl Plugin for RenderPlugin {
                 hud::sync_dialogue,
             )
                 .after(GameTurn),
+        )
+        .add_systems(OnEnter(AppState::Notepad), notepad::open)
+        .add_systems(OnEnter(notepad::ELDER_DIALOGUE), notepad::open)
+        .add_systems(
+            Update,
+            notepad::fit.run_if(|state: Res<State<AppState>>| {
+                matches!(*state.get(), AppState::Notepad | notepad::ELDER_DIALOGUE)
+            }),
         )
         .add_systems(OnEnter(AppState::Handbook), handbook::open)
         .add_systems(
