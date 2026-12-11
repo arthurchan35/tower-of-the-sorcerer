@@ -99,14 +99,7 @@ pub(crate) fn pose(tower: &Tower, floor: i32) -> Option<(TilePos, TilePos, f32, 
     let Scene::Leaving(t) = tower.upper_thief? else {
         return None;
     };
-    (floor == tower.passage.thief.floor).then(|| {
-        (
-            tower.passage.thief.at,
-            STAIR,
-            (t / WALK).min(1.),
-            (1. - (t - WALK).max(0.) / FADE).max(0.),
-        )
-    })
+    tower.passage.walk_pose(floor, STAIR, t, WALK, FADE)
 }
 
 pub(super) fn tick(tower: &mut Tower, dt: f32) -> Option<Location> {

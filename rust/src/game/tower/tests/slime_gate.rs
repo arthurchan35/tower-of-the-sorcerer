@@ -4,7 +4,11 @@ use super::checkpoints::restore;
 use super::upper_corridors::{append, at_floor24, load, save, to_letters};
 use super::*;
 use crate::game::CombatOutcome;
-use crate::game::story::StoryBeat::{FindLetters, LetterPassage, ReadinessHint};
+use crate::game::story::StoryBeat::{FindLetters, ReadinessHint};
+use crate::game::{
+    letter_thief::{self, Cue, GREETING},
+    tower::checkpoint::Checkpoint,
+};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -43,15 +47,12 @@ fn approach(r: &mut Run) {
 }
 
 fn open(r: &mut Run) {
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::Dialogue(LetterPassage)
-    ));
-    assert_eq!(
-        r.confirm(LetterPassage),
-        Some(vec![loc(29, 5, 9), loc(29, 5, 8)])
-    );
-    assert!(r.confirm(LetterPassage).is_none());
+    assert!(matches!(r.step(Down), ActionResult::Dialogue(GREETING)));
+    for cue in Cue::ALL {
+        r.confirm(cue.beat()).unwrap();
+    }
+    assert_eq!(letter_thief::tick(&mut r.tower, 2.1), Some(loc(29, 5, 9)));
+    assert!(r.confirm(GREETING).is_none());
     r.follow("D10");
     assert_eq!(r.hero, loc(30, 5, 1));
 }
@@ -98,7 +99,8 @@ fn incomplete_letters_leave_a_repeatable_hint_and_all_stats_and_cells_unchanged(
     let before = save(&r);
     for _ in 0..2 {
         assert!(matches!(r.step(Down), ActionResult::Dialogue(FindLetters)));
-        assert!(r.confirm(LetterPassage).is_none());
+        assert!(r.confirm(GREETING).is_none());
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
         assert_eq!(r.confirm(FindLetters), Some(vec![]));
         assert_eq!(before, save(&r));
         restore(&mut r);
@@ -115,7 +117,7 @@ fn incomplete_letters_leave_a_repeatable_hint_and_all_stats_and_cells_unchanged(
     let mut r = load(almost).unwrap();
     approach(&mut r);
     assert!(matches!(r.step(Down), ActionResult::Dialogue(FindLetters)));
-    assert!(r.confirm(LetterPassage).is_none());
+    assert!(r.confirm(GREETING).is_none());
 }
 
 #[test]
@@ -133,17 +135,69 @@ fn confirmed_message_opens_only_its_wall_and_six_real_victories_open_the_seal() 
         ),
         (1719, 84, 135, 539, 3, true)
     );
-    assert!(r.confirm(LetterPassage).is_none()); // not on this floor
+    assert!(r.confirm(GREETING).is_none()); // not on this floor
     approach(&mut r);
     assert!(r.confirm(FindLetters).is_none());
     let closed = save(&r);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::Dialogue(LetterPassage)
-    ));
-    assert_eq!(save(&r), closed, "the bump did not commit the conversation");
-    assert_eq!(r.tower.floor(29).get([5, 8].into()), Some(&Tile::Wall));
-    open(&mut r);
+    assert!(matches!(r.step(Down), ActionResult::Dialogue(GREETING)));
+    let actor = loc(29, 5, 9);
+    let wall = loc(29, 5, 8);
+    let stair = loc(29, 5, 0);
+    for cue in Cue::ALL {
+        assert_eq!(r.tower.floor(29).get(wall.at), Some(&Tile::Wall));
+        assert_eq!(
+            r.tower.floor(29).get(actor.at),
+            Some(&Tile::Story(GREETING))
+        );
+        assert!(r.tower.landing(stair).is_none());
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+        for wrong in Cue::ALL.into_iter().filter(|other| *other != cue) {
+            assert!(r.confirm(wrong.beat()).is_none());
+        }
+        assert!(r.confirm(FindLetters).is_none());
+        assert!(matches!(r.step(Down), ActionResult::Dialogue(beat) if beat == cue.beat()));
+        assert!(matches!(
+            load(closed.clone()).unwrap().step(Down),
+            ActionResult::Dialogue(GREETING)
+        ));
+        let changes = r.confirm(cue.beat()).unwrap();
+        if cue == Cue::Farewell {
+            assert_eq!(changes, [wall, actor]);
+        } else {
+            assert!(changes.is_empty());
+        }
+    }
+    for _ in 0..9 {
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+        assert!(matches!(r.step(Down), ActionResult::ThiefTravel));
+        assert!(r.confirm(Cue::Farewell.beat()).is_none());
+        assert!(r.tower.landing(stair).is_none());
+        assert!(r.tower.floor(29).get(wall.at).is_none());
+        assert_eq!(
+            r.tower.floor(29).get(actor.at),
+            Some(&Tile::Story(GREETING))
+        );
+        assert!(r.tower.displayed_tile(actor).is_none());
+        assert!(letter_thief::tick(&mut r.tower, 0.2).is_none());
+    }
+    assert_eq!(letter_thief::tick(&mut r.tower, 0.21), Some(actor));
+    assert!(letter_thief::tick(&mut r.tower, 1.).is_none());
+    assert_eq!((r.hero, r.stats), (loc(29, 5, 10), before));
+    let mut complete = closed;
+    append(&mut complete, actor, "empty");
+    append(&mut complete, wall, "empty");
+    assert_eq!(
+        save(&r),
+        complete,
+        "only the paired cells change, not the strokes or stats"
+    );
+    restore(&mut r);
+    r.follow("D10");
+    assert_eq!(r.hero, loc(30, 5, 1));
+    r.follow("D U9");
+    assert_eq!(r.hero, loc(29, 5, 10));
+    r.follow("D10");
+    assert_eq!(r.hero, loc(30, 5, 1));
     restore(&mut r);
     assert_eq!(r.stats, before);
 
@@ -305,15 +359,12 @@ fn phasing_cannot_access_either_sealed_room_and_a_failed_fight_does_not_credit_a
         matches!(r.step_with(Down, dev), ActionResult::Bumped),
         "cannot phase into the passage from the north"
     );
-    assert!(matches!(
-        r.step_with(Right, dev),
-        ActionResult::Dialogue(LetterPassage)
-    ));
+    assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped));
     assert_eq!(r.hero, loc(29, 4, 9));
     let mut from_wall = load(floor27_slot(true)).unwrap();
     from_wall.hero = loc(29, 5, 8);
     assert!(
-        from_wall.confirm(LetterPassage).is_none(),
+        from_wall.confirm(GREETING).is_none(),
         "no triggering the passage from inside its solid wall"
     );
     r.follow("U R");

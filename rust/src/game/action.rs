@@ -206,6 +206,11 @@ pub fn step_player(
             .modal()
             .map_or(ActionResult::Bumped, ActionResult::Dialogue);
     }
+    if let Some(scene) = tower.letter_thief {
+        return scene
+            .beat()
+            .map_or(ActionResult::ThiefTravel, ActionResult::Dialogue);
+    }
     if let Some(scene) = tower.upper_thief {
         return scene
             .beat()
@@ -350,8 +355,8 @@ pub fn step_player(
             ActionResult::Bumped
         }
         Some(Tile::Story(StoryBeat::Handbook(_))) => super::handbook::speak(tower, *player, rules),
-        Some(Tile::Story(StoryBeat::LetterPassage)) if !tower.all_letters_revealed() => {
-            ActionResult::Dialogue(StoryBeat::FindLetters)
+        Some(Tile::Story(super::letter_thief::GREETING)) => {
+            super::letter_thief::start(tower, *player, site)
         }
         Some(Tile::Story(beat @ (StoryBeat::CaptiveGold | StoryBeat::CaptiveBoon)))
             if !super::captives::can_speak(tower, *player, site) =>

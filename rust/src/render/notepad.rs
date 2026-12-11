@@ -11,6 +11,8 @@ pub(super) fn is_advice(state: &AppState) -> bool {
         AppState::Dialogue(
             StoryBeat::Captain(crate::game::captain::CaptainBeat::Thief(_))
                 | StoryBeat::UpperPassage(_)
+                | StoryBeat::LetterPassage(_)
+                | StoryBeat::FindLetters
                 | StoryBeat::NotepadClue(_)
                 | StoryBeat::EarlyBlueKeyTip
                 | StoryBeat::EarlyYellowKeyTip
@@ -31,9 +33,14 @@ pub(super) fn open(mut commands: Commands, state: Res<State<AppState>>) {
         AppState::Dialogue(beat) => format!("{}\n\n[Enter] Continue", beat.dialogue()),
         _ => return,
     };
-    // The F15 thief, wall and stair occupy the northern edge of the board.
+    // Leave the F15 and F29 conversations at the north edge of the board visible.
     let gutter = Val::Percent(8.0);
-    let (top, bottom) = if matches!(state.get(), AppState::Dialogue(StoryBeat::UpperPassage(_))) {
+    let (top, bottom) = if matches!(
+        state.get(),
+        AppState::Dialogue(
+            StoryBeat::UpperPassage(_) | StoryBeat::LetterPassage(_) | StoryBeat::FindLetters
+        )
+    ) {
         (Val::Auto, gutter)
     } else {
         (gutter, Val::Auto)

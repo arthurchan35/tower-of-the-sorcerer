@@ -54,6 +54,7 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
+    pub(super) letter_thief: Option<super::letter_thief::Scene>,
     pub(super) upper_thief: Option<super::upper_thief::Scene>,
     pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
     pub(super) journal: super::notepad::Journal,
@@ -326,6 +327,7 @@ impl Tower {
             start,
             handbook_cue: None,
             upper_thief: None,
+            letter_thief: None,
             journal: Default::default(),
             enemy_names: properties
                 .values()
@@ -397,6 +399,14 @@ impl Tower {
             && matches!(
                 self.upper_thief,
                 Some(super::upper_thief::Scene::Leaving(_))
+            )
+        {
+            return None;
+        }
+        if site == LETTER_PASSAGE.thief
+            && matches!(
+                self.letter_thief,
+                Some(super::letter_thief::Scene::Leaving(_))
             )
         {
             return None;
