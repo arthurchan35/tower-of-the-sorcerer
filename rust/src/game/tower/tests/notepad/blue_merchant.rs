@@ -141,6 +141,13 @@ fn source_order_survives_the_third_speaker_and_legacy_migration() {
         r.tower.notepad_entries().collect::<Vec<_>>(),
         [Tip.dialogue(), CLUE, Elder::GuardDoors.line()]
     );
+    let mut v13 = save(&r);
+    v13["content"] = json!("tower-f01-f50-v13");
+    assert_eq!(
+        save(&load(v13).unwrap()),
+        save(&r),
+        "v13 keeps its exact three-note order"
+    );
     for (position, expected) in [
         ("first", [Elder::GuardDoors.line(), CLUE]),
         ("after_f6", [CLUE, Elder::GuardDoors.line()]),

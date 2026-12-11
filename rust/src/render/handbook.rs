@@ -108,7 +108,7 @@ fn enemy(row: &Entry) -> String {
     )
 }
 
-fn wrap(text: &str, columns: usize) -> String {
+pub(super) fn wrap(text: &str, columns: usize) -> String {
     let mut out = String::new();
     for (i, line) in text.lines().enumerate() {
         if i != 0 {

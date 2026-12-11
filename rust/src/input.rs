@@ -60,14 +60,13 @@ fn keyboard_input(
             }
             return;
         }
-        AppState::Notepad => {
-            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyN) {
-                book.write(BookInput::Close);
-            }
-            return;
-        }
-        AppState::Handbook => {
-            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyK) {
+        AppState::Notepad | AppState::Handbook => {
+            let toggle = if *state.get() == AppState::Notepad {
+                KeyCode::KeyN
+            } else {
+                KeyCode::KeyK
+            };
+            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(toggle) {
                 book.write(BookInput::Close);
             } else {
                 let up = keys.just_pressed(KeyCode::ArrowUp);
