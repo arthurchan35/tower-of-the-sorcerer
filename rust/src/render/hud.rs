@@ -18,25 +18,42 @@ pub struct StatusLabel;
 #[derive(Component)]
 pub struct DialogueLabel;
 
+// Keep the F20 dialogue between the two gate rows, including on short windows.
+fn dialogue_layout(victory: bool) -> (Node, TextFont) {
+    let node = Node {
+        position_type: PositionType::Absolute,
+        left: Val::Percent(8.0),
+        right: Val::Percent(8.0),
+        top: if victory {
+            Val::Percent(50.0)
+        } else {
+            Val::Auto
+        },
+        bottom: if victory { Val::Auto } else { Val::Px(55.0) },
+        padding: UiRect::all(if victory {
+            Val::VMin(1.0)
+        } else {
+            Val::Px(16.0)
+        }),
+        ..default()
+    };
+    (
+        node,
+        TextFont {
+            font_size: FontSize::Px(if victory { 16.0 } else { 19.0 }),
+            ..default()
+        },
+    )
+}
+
 pub fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         DialogueLabel,
         Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(19.0),
-            ..default()
-        },
+        dialogue_layout(false),
         TextColor(Color::srgb(1.0, 0.95, 0.83)),
         BackgroundColor(Color::srgba(0.08, 0.07, 0.10, 0.97)),
         Visibility::Hidden,
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Percent(8.0),
-            right: Val::Percent(8.0),
-            bottom: Val::Px(55.0),
-            padding: UiRect::all(Val::Px(16.0)),
-            ..default()
-        },
     ));
     commands
         .spawn((
@@ -146,18 +163,32 @@ pub fn sync_status(status: Res<StatusMessage>, mut q: Query<&mut Text, With<Stat
 
 pub fn sync_dialogue(
     state: Res<State<AppState>>,
-    mut label: Query<(&mut Text, &mut Visibility), With<DialogueLabel>>,
+    next: Res<NextState<AppState>>,
+    mut label: Query<(&mut Text, &mut Visibility, &mut Node, &mut TextFont), With<DialogueLabel>>,
 ) {
-    if !state.is_changed() {
-        return;
-    }
-    let Ok((mut text, mut visibility)) = label.single_mut() else {
+    let victory = |s: &AppState| {
+        matches!(
+            s,
+            AppState::Dialogue(crate::game::story::StoryBeat::VampireVictory(_))
+        )
+    };
+    // GameTurn has already committed this beat. Do not render the old line on
+    // top of new prizes for one frame while Bevy applies NextState.
+    let display = match &*next {
+        NextState::Pending(s) if victory(s) || victory(state.get()) => s,
+        _ if state.is_changed() => state.get(),
+        _ => return,
+    };
+    let Ok((mut text, mut visibility, mut node, mut font)) = label.single_mut() else {
         return;
     };
-    if super::notepad::is_advice(state.get()) {
+    if victory(display) || victory(state.get()) {
+        (*node, *font) = dialogue_layout(victory(display));
+    }
+    if super::notepad::is_advice(display) {
         // This line shares the Notepad's responsive reader, even before acquisition.
         *visibility = Visibility::Hidden;
-    } else if let AppState::Dialogue(beat) = state.get() {
+    } else if let AppState::Dialogue(beat) = display {
         let prompt = if *beat == crate::game::story::StoryBeat::CaptiveBoon {
             "[Enter] Accept    [Esc] Decline"
         } else if matches!(beat, crate::game::story::StoryBeat::Handbook(_)) {
@@ -169,7 +200,7 @@ pub fn sync_dialogue(
         };
         **text = format!("{}\n{prompt}", beat.dialogue());
         *visibility = Visibility::Visible;
-    } else if state.get() == &AppState::CampaignComplete {
+    } else if display == &AppState::CampaignComplete {
         #[cfg(not(feature = "dev-tools"))]
         let save = "[F5] Save victory";
         #[cfg(feature = "dev-tools")]

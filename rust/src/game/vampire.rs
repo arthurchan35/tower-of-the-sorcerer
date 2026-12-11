@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::story::StoryBeat;
+use super::story::{Confirmation, StoryBeat};
 use super::{
     Blocker, CombatOutcome, ItemKind, Location, PlayerStats, Tile, TilePos, Tower, TurnRules,
     resolve_combat,
@@ -40,13 +40,19 @@ pub(super) enum Phase {
     Intro,
     Active,
     #[serde(skip)]
-    Victory,
+    Victory(VictoryCue),
     Complete,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum VictoryCue {
+    Disbelief,
+    Warning,
 }
 
 impl Phase {
     pub(super) fn is_transient(self) -> bool {
-        matches!(self, Self::Forming(_) | Self::Intro | Self::Victory)
+        matches!(self, Self::Forming(_) | Self::Intro | Self::Victory(_))
     }
 
     pub(super) fn dormant(&self) -> bool {
@@ -148,8 +154,8 @@ pub(super) fn victory(tower: &mut Tower, s: Location, id: u32) -> Option<StoryBe
     if s != BOSS || id != ENEMY_ID || tower.vampire != Phase::Active {
         return None;
     }
-    tower.vampire = Phase::Victory;
-    Some(StoryBeat::VampireVictory)
+    tower.vampire = Phase::Victory(VictoryCue::Disbelief);
+    Some(StoryBeat::VampireVictory(VictoryCue::Disbelief))
 }
 
 fn release(tower: &mut Tower) -> Vec<Location> {
@@ -169,15 +175,35 @@ fn release(tower: &mut Tower) -> Vec<Location> {
     changed
 }
 
-pub(super) fn confirm(tower: &mut Tower, hero: Location, beat: StoryBeat) -> Option<Vec<Location>> {
-    match (tower.vampire, hero, beat) {
+/// The two door sprites may open during either line; collision and prizes still
+/// belong to the terminal confirmation, never to the animation clock.
+pub(crate) fn opening_gates(tower: &Tower, floor: i32) -> Option<[TilePos; 2]> {
+    (floor == BOSS.floor && matches!(tower.vampire, Phase::Victory(_)))
+        .then_some([DOOR.at, UPPER.at])
+}
+
+pub(super) fn confirm(tower: &mut Tower, hero: Location, beat: StoryBeat) -> Option<Confirmation> {
+    let (changes, next) = match (tower.vampire, hero, beat) {
         (Phase::Intro, TRIGGER, StoryBeat::VampireIntro) => {
             tower.vampire = Phase::Active;
-            Some(vec![])
+            (vec![], None)
         }
-        (Phase::Victory, BOSS, StoryBeat::VampireVictory) => Some(release(tower)),
-        _ => None,
-    }
+        (Phase::Victory(current), BOSS, StoryBeat::VampireVictory(cue)) if cue == current => {
+            match cue {
+                VictoryCue::Disbelief => {
+                    tower.vampire = Phase::Victory(VictoryCue::Warning);
+                    (vec![], Some(StoryBeat::VampireVictory(VictoryCue::Warning)))
+                }
+                VictoryCue::Warning => (release(tower), None),
+            }
+        }
+        _ => return None,
+    };
+    Some(Confirmation {
+        changes,
+        next,
+        status: beat.aftermath().into(),
+    })
 }
 
 /// Replay only chapter edits on a fresh board, then the checkpoint reader

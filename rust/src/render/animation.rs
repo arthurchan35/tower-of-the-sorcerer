@@ -221,6 +221,38 @@ pub(crate) fn present_retreat(
     }
 }
 
+/// One non-looping source clip on both existing F20 gate sprites. This local
+/// presentation clock spans both cues and never authorizes a game action.
+pub(super) fn present_vampire_gates(
+    tower: Res<crate::game::Tower>,
+    floor: Res<crate::game::CurrentFloor>,
+    time: Res<Time>,
+    catalog: Res<SpriteCatalog>,
+    mut started: Local<Option<std::time::Duration>>,
+    mut tiles: Query<(&TilePos, &mut Sprite, &mut Visibility), With<super::tiles::TileSprite>>,
+) {
+    let Some(gates) = crate::game::vampire::opening_gates(&tower, floor.0) else {
+        *started = None; // Release removes the entities; a scene cut rebuilds them.
+        return;
+    };
+    let elapsed = time.elapsed() - *started.get_or_insert(time.elapsed());
+    let Some((frames, fps)) = catalog.frames("vampire_gate_open") else {
+        return;
+    };
+    let frame = frames.get((elapsed.as_secs_f64() * f64::from(fps)) as usize);
+    for (at, mut sprite, mut visibility) in &mut tiles {
+        if gates.contains(at) {
+            if let Some(&index) = frame {
+                if let Some(atlas) = sprite.texture_atlas.as_mut() {
+                    atlas.index = index;
+                }
+            } else {
+                visibility.set_if_neq(Visibility::Hidden);
+            }
+        }
+    }
+}
+
 /// The eight original atlas sprites fly from their immutable board cells.
 pub(crate) fn present_bats(
     tower: Res<crate::game::Tower>,

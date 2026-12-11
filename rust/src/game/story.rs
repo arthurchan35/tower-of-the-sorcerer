@@ -131,7 +131,7 @@ pub enum StoryBeat {
     DragonFarewell,
     StoneManHint,
     VampireIntro,
-    VampireVictory,
+    VampireVictory(super::VampireVictoryCue),
     ArchmageHint,
     ArchmageWarning,
     Puppet(super::PuppetCue),
@@ -241,8 +241,11 @@ impl StoryBeat {
             Self::VampireIntro => {
                 "VAMPIRE\nThose wings were mine. Now the doors are shut. Let us see how long you last."
             }
-            Self::VampireVictory => {
-                "VAMPIRE\nYou have broken my hold on these halls. Take the stairs, then. See what waits above."
+            Self::VampireVictory(super::VampireVictoryCue::Disbelief) => {
+                "VAMPIRE\nI never dreamed a human could defeat me."
+            }
+            Self::VampireVictory(super::VampireVictoryCue::Warning) => {
+                "VAMPIRE\nYour victory won't last. You're still too weak to face the Archmage."
             }
             Self::LetterHint => "OLD MAN\nThere is a secret on this floor. I wonder what it means.",
             Self::FindLetters => {
@@ -348,7 +351,10 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
                 "The old man leaves after his advice."
             }
             Self::VampireIntro => "The bats have become a Vampire. Both gates are sealed.",
-            Self::VampireVictory => "The gates open. The Vampire leaves twelve treasures.",
+            Self::VampireVictory(super::VampireVictoryCue::Disbelief) => "Press Enter to continue.",
+            Self::VampireVictory(super::VampireVictoryCue::Warning) => {
+                "The gates open. The Vampire leaves twelve treasures."
+            }
             Self::LetterHint => "The old man leaves the mystery to you.",
             Self::FindLetters => {
                 "The thief waits for you to finish revealing the walls on floor 23."
@@ -490,7 +496,7 @@ impl PrisonBreak {
             | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
-            | StoryBeat::VampireVictory
+            | StoryBeat::VampireVictory(_)
             | StoryBeat::Finale(_)
             | StoryBeat::Puppet(_)
             | StoryBeat::ArchmageWarning
@@ -587,6 +593,11 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if let super::vampire::Phase::Victory(cue) = tower.vampire
+        && beat != StoryBeat::VampireVictory(cue)
+    {
+        return None;
+    }
     if tower.demon.modal().is_some_and(|active| active != beat) {
         return None;
     }
@@ -651,8 +662,8 @@ pub(super) fn confirm(
             return tower.captain.confirm_thief(*hero, cue);
         }
         StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat, stats).map(done),
-        StoryBeat::VampireIntro | StoryBeat::VampireVictory => {
-            return super::vampire::confirm(tower, *hero, beat).map(done);
+        StoryBeat::VampireIntro | StoryBeat::VampireVictory(_) => {
+            return super::vampire::confirm(tower, *hero, beat);
         }
         StoryBeat::ArchmageHint => super::vampire::HINT,
         StoryBeat::ArchmageWarning => super::archmage::WARNING,

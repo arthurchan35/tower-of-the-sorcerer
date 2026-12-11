@@ -5,18 +5,15 @@ use tower_of_the_sorcerer::{
     game::{PlayerStats, StatusMessage, save_slot::SaveSlot, story::StoryBeat},
 };
 
-#[test]
-fn the_eight_original_sprites_converge_before_one_boss_and_a_fresh_confirm() {
-    use TurnIntent::{Confirm, Move};
+fn pay_red_door(tag: &str) -> (App, manual::Slot, Entity) {
     let mut app = game();
-    let slot = manual::Slot::new("f20-formation");
+    let slot = manual::Slot::new(tag);
     fs::write(&slot.0, manual::V1).unwrap();
     app.insert_resource(SaveSlot::at(slot.0.clone()));
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         Duration::from_millis(150),
     ));
     let hero = singleton::<With<Player>>(app.world_mut());
-    let center = TilePos::new(5, 5);
     let stats = PlayerStats {
         health: 1971,
         attack: 75,
@@ -31,8 +28,17 @@ fn the_eight_original_sprites_converge_before_one_boss_and_a_fresh_confirm() {
         .entity_mut(hero)
         .insert((TilePos::new(5, 1), stats));
     app.update();
-    app.world_mut().write_message(Move(Direction::Up));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
     app.update();
+    (app, slot, hero)
+}
+
+#[test]
+fn the_eight_original_sprites_converge_before_one_boss_and_a_fresh_confirm() {
+    use TurnIntent::{Confirm, Move};
+    let (mut app, slot, hero) = pay_red_door("f20-formation");
+    let center = TilePos::new(5, 5);
     let ring = tile_entities(app.world_mut());
     assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 2)));
     let paid = *app.world().get::<PlayerStats>(hero).unwrap();
@@ -143,4 +149,181 @@ fn the_eight_original_sprites_converge_before_one_boss_and_a_fresh_confirm() {
     assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 3)));
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&paid));
     assert_eq!(tile_entities(app.world_mut()), after);
+}
+
+#[test]
+fn both_gate_sprites_open_once_without_releasing_a_turn_or_checkpoint() {
+    use TurnIntent::{Confirm, Move};
+    use tower_of_the_sorcerer::{
+        game::{
+            Blocker, Tile,
+            VampireVictoryCue::{Disbelief, Warning},
+        },
+        render::hud::DialogueLabel,
+    };
+    for (tag, dt) in [("f20-victory", 84), ("f20-rapid-confirm", 8)] {
+        let (mut app, slot, hero) = pay_red_door(tag);
+        let intent = |app: &mut App, i| {
+            app.world_mut().write_message(i);
+        };
+        let up = Move(Direction::Up);
+        intent(&mut app, up);
+        app.update();
+        for _ in 0..6 {
+            app.update();
+        }
+        assert_eq!(
+            **app.world().resource::<State<AppState>>(),
+            AppState::Dialogue(StoryBeat::VampireIntro)
+        );
+        intent(&mut app, Confirm);
+        app.update();
+        intent(&mut app, up);
+        app.update();
+        let before = tile_entities(app.world_mut());
+        let gates = [TilePos::new(5, 2), TilePos::new(5, 8)];
+        let label = singleton::<With<DialogueLabel>>(app.world_mut());
+        let line = |app: &App, cue| {
+            assert_eq!(
+                app.world().get::<Visibility>(label),
+                Some(&Visibility::Visible)
+            );
+            assert_eq!(
+                **app.world().get::<Text>(label).unwrap(),
+                format!(
+                    "{}\n[Enter] Continue",
+                    StoryBeat::VampireVictory(cue).dialogue()
+                )
+            );
+        };
+        let check = |app: &App, frame: Option<usize>| {
+            let world = app.world();
+            assert_eq!(world.get::<TilePos>(hero), Some(&TilePos::new(5, 5)));
+            let stats = world.get::<PlayerStats>(hero).unwrap();
+            assert_eq!((stats.health, stats.gold, stats.yellow_keys), (219, 539, 0));
+            let board = world.resource::<Tower>().floor(20);
+            for at in gates {
+                assert_eq!(board.get(at), Some(&Tile::Blocker(Blocker::MagicDoor)));
+                let e = before[&at];
+                assert_eq!(
+                    *world.get::<Visibility>(e).unwrap() == Visibility::Hidden,
+                    frame.is_none()
+                );
+                if let Some(i) = frame {
+                    assert_eq!(
+                        world
+                            .get::<Sprite>(e)
+                            .unwrap()
+                            .texture_atlas
+                            .as_ref()
+                            .unwrap()
+                            .index,
+                        i
+                    );
+                }
+            }
+            assert!(board.get(TilePos::new(5, 5)).is_none());
+            for x in 4..=6 {
+                for at in [
+                    TilePos::new(x, 3),
+                    TilePos::new(x, 7),
+                    TilePos::new(3, x),
+                    TilePos::new(7, x),
+                ] {
+                    assert!(board.get(at).is_none());
+                }
+            }
+        };
+        let press = |app: &mut App, key| {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key)
+        };
+        let reset = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .reset_all()
+        };
+        let blocked_io = |app: &mut App, key| {
+            press(app, key);
+            for i in [Confirm, Move(Direction::Down), TurnIntent::UseMirror] {
+                intent(app, i);
+            }
+            app.update();
+            reset(app);
+            assert!(
+                app.world()
+                    .resource::<StatusMessage>()
+                    .0
+                    .starts_with("Finish the current scene")
+            );
+            assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
+        };
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(dt),
+        ));
+        for i in [up, Confirm, Move(Direction::Down)] {
+            intent(&mut app, i);
+        }
+        app.update(); // Real combat, including the contact frame before StateTransition.
+        line(&app, Disbelief);
+        check(&app, Some(3));
+        if dt == 84 {
+            blocked_io(&mut app, KeyCode::F5);
+            check(&app, Some(7));
+            blocked_io(&mut app, KeyCode::F9);
+            check(&app, Some(11));
+        }
+        press(&mut app, KeyCode::Enter);
+        intent(&mut app, Confirm);
+        intent(&mut app, Move(Direction::Left));
+        app.update();
+        line(&app, Warning);
+        check(&app, Some(if dt == 84 { 15 } else { 3 }));
+        // Keep pressing the same Enter, removing its edge but not its held state.
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        app.update();
+        line(&app, Warning);
+        check(&app, if dt == 84 { None } else { Some(3) });
+        reset(&mut app);
+        if dt == 84 {
+            for k in [KeyCode::F5, KeyCode::F9] {
+                blocked_io(&mut app, k);
+                line(&app, Warning);
+                check(&app, None);
+            }
+        }
+        // Two fresh confirmations suffice even when the cosmetic clip has hardly started.
+        press(&mut app, KeyCode::Enter);
+        intent(&mut app, Confirm);
+        intent(&mut app, Move(Direction::Down));
+        app.update();
+        assert_eq!(
+            app.world().get::<Visibility>(label),
+            Some(&Visibility::Hidden)
+        );
+        reset(&mut app);
+        app.update();
+        assert_eq!(
+            **app.world().resource::<State<AppState>>(),
+            AppState::Playing
+        );
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 5)));
+        let tiles = tile_entities(app.world_mut());
+        assert!(gates.iter().all(|p| !tiles.contains_key(p)));
+        for x in 4..=6 {
+            assert!(
+                [
+                    TilePos::new(x, 3),
+                    TilePos::new(x, 7),
+                    TilePos::new(3, x),
+                    TilePos::new(7, x)
+                ]
+                .iter()
+                .all(|p| tiles.contains_key(p))
+            );
+        }
+    }
 }

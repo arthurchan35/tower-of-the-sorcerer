@@ -196,7 +196,9 @@ pub fn step_player(
     match tower.vampire {
         vampire::Phase::Forming(_) => return ActionResult::VampireFormation,
         vampire::Phase::Intro => return ActionResult::Dialogue(StoryBeat::VampireIntro),
-        vampire::Phase::Victory => return ActionResult::Dialogue(StoryBeat::VampireVictory),
+        vampire::Phase::Victory(cue) => {
+            return ActionResult::Dialogue(StoryBeat::VampireVictory(cue));
+        }
         _ => {}
     }
     if let Some(beat) = tower.knight_captain.modal() {
