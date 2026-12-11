@@ -48,6 +48,7 @@ impl Plugin for RenderPlugin {
                 animation::present_bats
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::VampireFormation)),
+                animation::present_retreat.after(tiles::sync_floor_tiles),
                 animation::present_charge
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::GauntletCharge)),

@@ -15,6 +15,8 @@ use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
 #[derive(Component)]
 pub struct TileSprite;
 
+pub(super) const KNIGHT_CAPTAIN_TINT: Color = Color::srgb(1.0, 0.78, 0.27);
+
 /// Keep the authored tile coordinates and the original 800×800 composition.
 pub(super) const MAP_Y_OFFSET: f32 = -16.0;
 
@@ -214,7 +216,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
             30 if matches!(tile, Tile::Enemy(_)) => sprite.color = Color::srgb(0.48, 0.44, 0.56),
             32 => sprite.color = Color::srgb(1.0, 0.82, 0.43),
             31 => sprite.color = Color::srgb(0.75, 0.56, 1.0),
-            25 => sprite.color = Color::srgb(1.0, 0.78, 0.27),
+            25 => sprite.color = KNIGHT_CAPTAIN_TINT,
             24 => sprite.color = Color::srgb(0.73, 0.78, 1.0),
             _ => {}
         }

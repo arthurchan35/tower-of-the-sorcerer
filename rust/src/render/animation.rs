@@ -168,6 +168,59 @@ pub(crate) fn present_charge(
     }
 }
 
+/// Presentation only: neither entity is a board tile or exposes a stair landing.
+#[derive(Component, PartialEq, Eq)]
+pub enum RetreatVisual {
+    Captain,
+    Stair,
+}
+
+pub(crate) fn present_retreat(
+    mut commands: Commands,
+    tower: Res<crate::game::Tower>,
+    floor: Res<crate::game::CurrentFloor>,
+    clock: Res<crate::game::ChargeClock>,
+    catalog: Res<SpriteCatalog>,
+    mut visuals: Query<(Entity, &RetreatVisual, &mut Transform)>,
+) {
+    let Some((from, to, progress)) = crate::game::gauntlet::retreat_pose(&tower, floor.0, clock.0)
+    else {
+        for (entity, _, _) in &mut visuals {
+            commands.entity(entity).despawn();
+        }
+        return;
+    };
+    let stair_pos = tile_to_world(to);
+    let captain_pos = tile_to_world(from).lerp(stair_pos, progress).with_z(2.);
+    if visuals.is_empty() {
+        let (Some(mut captain), Some((frames, fps)), Some(stair)) = (
+            catalog.make_sprite("skeleton_captain", super::TILE_PX),
+            catalog.animation("skeleton_captain"),
+            catalog.make_sprite("stairs_up", super::TILE_PX),
+        ) else {
+            return;
+        };
+        captain.color = super::tiles::KNIGHT_CAPTAIN_TINT;
+        commands.spawn((
+            RetreatVisual::Captain,
+            captain,
+            SpriteAnimation::new(frames, fps),
+            Transform::from_translation(captain_pos),
+        ));
+        commands.spawn((
+            RetreatVisual::Stair,
+            stair,
+            Transform::from_translation(stair_pos),
+        ));
+    } else {
+        for (_, visual, mut transform) in &mut visuals {
+            if *visual == RetreatVisual::Captain {
+                transform.translation = captain_pos;
+            }
+        }
+    }
+}
+
 /// The eight original atlas sprites fly from their immutable board cells.
 pub(crate) fn present_bats(
     tower: Res<crate::game::Tower>,
