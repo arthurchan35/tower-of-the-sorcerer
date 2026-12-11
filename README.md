@@ -13,6 +13,8 @@ cd rust
 cargo run --locked
 ```
 
+For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package_linux.py /tmp/tower-playtest.tar.gz` from a clean repository root (Python 3.11+ and binutils). Verify the companion `.sha256` in the output directory, extract the archive, then run `tower-of-the-sorcerer/tower_of_the_sorcerer`. Keep its `assets/` alongside the executable. This package uses the host’s native libraries and graphics stack; it is not a portable installer. See the included sprite notice before considering redistribution.
+
 | Control | Action |
 | --- | --- |
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
