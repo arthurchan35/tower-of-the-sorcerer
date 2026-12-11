@@ -4,7 +4,7 @@ use super::checkpoints::restore;
 use super::upper_corridors::{append, load, save};
 use super::*;
 use crate::game::{
-    fire_jar,
+    jar,
     story::StoryBeat::{FireJarOffer, RedKeyOffer, RedKeyTip},
 };
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ fn early_counter() -> Run {
     // has no lifetime-gold ceiling and doesn't require these particular rolls.
     for (category, amount) in [(61, 19), (61, 19), (31, 19), (31, 19), (31, 19), (99, 199)] {
         assert!(matches!(r.step(Up), ActionResult::Dialogue(FireJarOffer)));
-        fire_jar::replay(&mut r.stats, category, amount);
+        jar::replay_fire(&mut r.stats, category, amount);
     }
     r.follow("D R4 U2 R U3 L4 U L6 U2 R2 U2");
     assert_eq!(r.hero, loc(12, 2, 10));

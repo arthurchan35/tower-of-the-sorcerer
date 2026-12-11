@@ -1,6 +1,11 @@
 use super::*;
-use crate::game::{fire_jar::SITE, tower::checkpoint::Checkpoint};
+use crate::game::{
+    jar::{CLAY, FIRE},
+    tower::checkpoint::Checkpoint,
+};
 use serde_json::{Value, json};
+
+const SITE: Location = FIRE.site;
 
 pub(super) const FROM_F20: &str = "D R D R4 U2 L U L9 U7 R U R3 D R U L D6 R D3 U3 L U2 R U4 R U R4 D3 L2 D7 L2 U L D U2 R3 D2 R2 D L9 R4 U";
 pub(super) const BACK_TO_F20: &str = "D L5 R9 L2 U2 L3 D3 R D R2 U7 R2 U3 L5 D3 L D2 R D4 U R U2 L U6 R U L U L4 D6 R9 D R D2 L4 U L D";
@@ -69,11 +74,9 @@ fn only_the_exact_floor12_actor_can_open_a_jar_offer() {
         run.hero = invalid;
         assert!(run.confirm(StoryBeat::FireJarOffer).is_none());
     }
-    assert!(
-        run.tower
-            .floor(4)
-            .iter()
-            .any(|(_, t)| *t == Tile::Blocker(Blocker::Shop))
+    assert_eq!(
+        run.tower.floor(4).get(CLAY.site.at),
+        Some(&Tile::Story(StoryBeat::ClayJarOffer))
     );
     assert_eq!(
         run.tower.floor(12).get([10, 10].into()),
@@ -88,59 +91,87 @@ fn only_the_exact_floor12_actor_can_open_a_jar_offer() {
 #[test]
 fn missing_displaced_fractional_or_colliding_jar_source_rows_are_rejected() {
     let placements = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
-    let original: Vec<_> = placements.into_iter().filter(|m| m.level == 12).collect();
-    let index = original
-        .iter()
-        .position(|m| {
-            m.kind == ResourceKind::Actor
-                && m.id == 16
-                && TilePos::from_origin_centered(m.point.x, m.point.y) == SITE.at
-        })
-        .unwrap();
-    let jar = original[index];
-    let properties = properties();
-    let enemies =
-        data::load_enemy_stats(include_str!("../../../../assets/data/enemy_stats.json")).unwrap();
-    let load = |rows: &[MapResourceInfo]| {
-        read_floor(
-            12,
-            rows,
-            &enemies,
-            &properties,
-            PrisonBreak::bundled().unwrap().ambush,
-            CaptainChapter::bundled().unwrap().trap(),
-            ThiefPassage::bundled().unwrap().thief,
-        )
-    };
-    assert!(load(&original).is_ok());
-    for row in [
-        None,
-        Some(MapResourceInfo { id: 15, ..jar }),
-        Some(MapResourceInfo {
-            kind: ResourceKind::Item,
-            ..jar
-        }),
-        Some(MapResourceInfo {
-            point: data::map_info::Point {
-                x: jar.point.x + 0.2,
-                ..jar.point
-            },
-            ..jar
-        }),
-        Some(MapResourceInfo {
-            point: data::map_info::Point {
-                y: jar.point.y - 1.0,
-                ..jar.point
-            },
-            ..jar
-        }),
-    ] {
-        let mut altered = original.clone();
-        altered.remove(index);
-        altered.extend(row);
-        assert!(load(&altered).is_err());
+    for (id, expected_actor, site, wrong_actor) in [(4, 15, CLAY.site, 16), (12, 16, SITE, 15)] {
+        let original: Vec<_> = placements
+            .iter()
+            .copied()
+            .filter(|m| m.level == id)
+            .collect();
+        let index = original
+            .iter()
+            .position(|m| {
+                m.kind == ResourceKind::Actor
+                    && m.id == expected_actor
+                    && TilePos::from_origin_centered(m.point.x, m.point.y) == site.at
+            })
+            .unwrap();
+        let jar = original[index];
+        let properties = properties();
+        let enemies =
+            data::load_enemy_stats(include_str!("../../../../assets/data/enemy_stats.json"))
+                .unwrap();
+        let load = |rows: &[MapResourceInfo]| {
+            read_floor(
+                id,
+                rows,
+                &enemies,
+                &properties,
+                PrisonBreak::bundled().unwrap().ambush,
+                CaptainChapter::bundled().unwrap().trap(),
+                ThiefPassage::bundled().unwrap().thief,
+            )
+        };
+        assert!(load(&original).is_ok());
+        for row in [
+            None,
+            Some(MapResourceInfo {
+                id: wrong_actor,
+                ..jar
+            }),
+            Some(MapResourceInfo {
+                kind: ResourceKind::Item,
+                ..jar
+            }),
+            Some(MapResourceInfo {
+                point: data::map_info::Point {
+                    x: jar.point.x + 0.2,
+                    ..jar.point
+                },
+                ..jar
+            }),
+            Some(MapResourceInfo {
+                point: data::map_info::Point {
+                    y: jar.point.y - 1.0,
+                    ..jar.point
+                },
+                ..jar
+            }),
+        ] {
+            let mut altered = original.clone();
+            altered.remove(index);
+            altered.extend(row);
+            assert!(load(&altered).is_err());
+        }
+        if id == 4 {
+            let d = original
+                .iter()
+                .position(|m| {
+                    m.kind == ResourceKind::Environment
+                        && m.id == 2
+                        && TilePos::from_origin_centered(m.point.x, m.point.y) == [5, 7].into()
+                })
+                .unwrap();
+            let mut wrong = original.clone();
+            wrong[d].id = 1; // the clay room costs a blue key, not a yellow one
+            assert!(load(&wrong).is_err());
+            wrong.remove(d);
+            assert!(load(&wrong).is_err());
+            let mut fractional = original.clone();
+            fractional[d].point.x += 0.2;
+            assert!(load(&fractional).is_err());
+        }
+        let mut duplicate = original;
+        duplicate.push(jar);
+        assert!(load(&duplicate).is_err());
     }
-    let mut duplicate = original;
-    duplicate.push(jar);
-    assert!(load(&duplicate).is_err());
 }

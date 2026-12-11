@@ -308,6 +308,12 @@ pub fn step_player(
         {
             return ActionResult::Bumped;
         }
+        Some(Tile::Story(StoryBeat::ClayJarOffer))
+            if site != super::jar::CLAY.site
+                || !super::jar::clay_contact(tower, *player, rules) =>
+        {
+            ActionResult::Bumped
+        }
         Some(Tile::Story(StoryBeat::NotepadClue))
             if site != super::notepad::ELDER
                 || !super::notepad::can_touch(tower, *player, site, rules) =>

@@ -270,6 +270,7 @@ mod scepter;
 mod silver_sword;
 mod supplies;
 
+mod clay_jar;
 mod fire_jar;
 mod red_cache;
 
