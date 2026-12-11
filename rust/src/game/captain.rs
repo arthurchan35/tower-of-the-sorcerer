@@ -9,7 +9,10 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::story::StoryBeat;
-use super::{Blocker, DoorColor, Floor, ItemKind, Location, Stair, Tile, TilePos};
+use super::{
+    ActionResult, Blocker, DoorColor, EnemyTile, Floor, ItemKind, Location, PlayerStats, Stair,
+    Tile, TilePos, combat,
+};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CaptainBeat {
@@ -52,6 +55,8 @@ struct Relocation {
     to: TilePos,
 }
 
+type Roster = Vec<(Relocation, EnemyTile)>;
+
 #[derive(Deserialize)]
 struct Arena {
     floor: i32,
@@ -93,7 +98,8 @@ impl Arena {
         .into_iter()
         .flat_map(|(cells, item)| cells.iter().map(move |&cell| (cell, Tile::Item(item))))
     }
-    fn muster(&self, floor: &mut Floor, changes: &mut Vec<Location>) -> Option<Phase> {
+
+    fn prepare_roster(&self, floor: &Floor) -> Option<Roster> {
         // Snapshot and validate before any edits: one soldier's destination
         // is the captain's original square. Already-cleared guards stay dead.
         let mut live = Vec::new();
@@ -123,6 +129,23 @@ impl Arena {
         {
             return None;
         }
+        Some(live)
+    }
+
+    /// The lower door opens only after victory. Count only the live authored
+    /// roster and require an ordinary win, not developer invulnerability.
+    fn admit(&self, floor: &Floor, stats: &PlayerStats) -> Result<Roster, ActionResult> {
+        let roster = self.prepare_roster(floor).ok_or(ActionResult::Bumped)?;
+        let enemies = roster.iter().map(|(_, enemy)| enemy);
+        combat::survive_formation(stats, enemies.clone())
+            .map_err(|hp_needed| ActionResult::CaptainRefused { hp_needed })?;
+        if !combat::coin_rewards_fit(stats, enemies) {
+            return Err(ActionResult::CombatRewardLimit);
+        }
+        Ok(roster)
+    }
+
+    fn muster(&self, floor: &mut Floor, changes: &mut Vec<Location>, live: Roster) -> Phase {
         for p in [self.trap]
             .into_iter()
             .chain(self.side_doors)
@@ -142,13 +165,13 @@ impl Arena {
         }
         floor.set(self.lower_gate, Tile::Blocker(Blocker::MagicDoor));
         changes.push(self.loc(self.lower_gate));
-        Some(if remaining.is_empty() {
+        if remaining.is_empty() {
             Phase::Challenge
         } else {
             floor.set(self.upper_gate, Tile::Blocker(Blocker::MagicDoor));
             changes.push(self.loc(self.upper_gate));
             Phase::Guards(remaining)
-        })
+        }
     }
 
     fn open_exit(&self, floor: &mut Floor, changes: &mut Vec<Location>) -> Option<()> {
@@ -223,6 +246,23 @@ impl CaptainChapter {
 
     pub(super) fn trap(&self) -> Location {
         self.arena.loc(self.arena.trap)
+    }
+
+    pub(super) fn enter_muster(
+        &self,
+        site: Location,
+        floor: &Floor,
+        stats: &PlayerStats,
+        hero: &mut Location,
+    ) -> ActionResult {
+        if site != self.trap() || !matches!(self.phase, Phase::Dormant) {
+            return ActionResult::Bumped;
+        }
+        if let Err(refusal) = self.arena.admit(floor, stats) {
+            return refusal;
+        }
+        *hero = site;
+        ActionResult::Dialogue(StoryBeat::Captain(CaptainBeat::Muster))
     }
 
     pub(super) fn validate(&self, floors: &HashMap<i32, Floor>) -> Result<()> {
@@ -349,7 +389,9 @@ impl CaptainChapter {
             }
         }
         let mut changed = Vec::new();
-        self.phase = a.muster(floor, &mut changed).context("invalid muster")?;
+        // Already-sealed saves replay the board, not the new admission decision.
+        let roster = a.prepare_roster(floor).context("invalid muster")?;
+        self.phase = a.muster(floor, &mut changed, roster);
         if tag == StablePhase::Guards {
             ensure!(
                 matches!(self.phase, Phase::Guards(_)),
@@ -434,6 +476,7 @@ impl CaptainChapter {
         floors: &mut HashMap<i32, Floor>,
         hero: Location,
         beat: CaptainBeat,
+        stats: &PlayerStats,
     ) -> Option<Vec<Location>> {
         let a = &self.arena;
         if hero.floor != a.floor {
@@ -449,7 +492,8 @@ impl CaptainChapter {
                         Some(Tile::Story(StoryBeat::Captain(CaptainBeat::Muster)))
                     ) =>
             {
-                self.phase = a.muster(floor, &mut changes)?;
+                let roster = a.admit(floor, stats).ok()?;
+                self.phase = a.muster(floor, &mut changes, roster);
             }
             (Phase::Challenge, CaptainBeat::Challenge)
                 if (hero.at.col - a.captain.to.col).abs()
