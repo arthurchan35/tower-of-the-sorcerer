@@ -305,9 +305,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::EarlyBlueKeyOffer => "KEY MERCHANT\nOne blue key for 50 gold. Interested?",
             Self::EarlyBlueKeyTip => super::notepad::Note::F6MerchantBosses.line(),
             Self::EarlyYellowKeyOffer => "KEY MERCHANT\nFive yellow keys for 50 gold. Want them?",
-            Self::EarlyYellowKeyTip => {
-                "KEY MERCHANT\nImprove defense first. Raise attack only when it is below enemy defense."
-            }
+            Self::EarlyYellowKeyTip => super::notepad::Note::F7MerchantDefense.line(),
             Self::RedKeyOffer => "MERCHANT\nOne red key for 800 gold. Want to buy it?",
             Self::RedKeyTip => "MERCHANT\nLook for unusual walls on floors 5, 9, 14, 16, and 18.",
             Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
@@ -849,8 +847,16 @@ pub(super) fn confirm(
             | StoryBeat::ClockHint
             | StoryBeat::WizardHint
     ) {
-        if beat == StoryBeat::EarlyBlueKeyTip && tower.has_notepad() {
-            tower.journal.record(super::notepad::Note::F6MerchantBosses);
+        use super::notepad::Note;
+        let note = match beat {
+            StoryBeat::EarlyBlueKeyTip => Some(Note::F6MerchantBosses),
+            StoryBeat::EarlyYellowKeyTip => Some(Note::F7MerchantDefense),
+            _ => None,
+        };
+        if let Some(note) = note
+            && tower.has_notepad()
+        {
+            tower.journal.record(note);
         }
         tower.clear(site);
         return Some(done(vec![site]));

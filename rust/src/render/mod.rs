@@ -58,6 +58,10 @@ impl Plugin for RenderPlugin {
         )
         .add_systems(OnEnter(AppState::Notepad), notepad::open)
         .add_systems(
+            OnEnter(AppState::Dialogue(StoryBeat::EarlyYellowKeyTip)),
+            notepad::open,
+        )
+        .add_systems(
             OnEnter(AppState::Dialogue(StoryBeat::EarlyBlueKeyTip)),
             notepad::open,
         )
@@ -75,9 +79,11 @@ impl Plugin for RenderPlugin {
         )
         .add_systems(
             Update,
-            notepad::fit.run_if(|state: Res<State<AppState>>| {
-                *state.get() == AppState::Notepad || notepad::is_advice(state.get())
-            }),
+            notepad::fit
+                .after(GameTurn)
+                .run_if(|state: Res<State<AppState>>| {
+                    *state.get() == AppState::Notepad || notepad::is_advice(state.get())
+                }),
         )
         .add_systems(OnEnter(AppState::Handbook), handbook::open)
         .add_systems(

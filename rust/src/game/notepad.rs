@@ -5,7 +5,7 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::story::EARLY_BLUE_MERCHANT;
+use super::story::{EARLY_BLUE_MERCHANT, EARLY_YELLOW_MERCHANT};
 
 pub(super) const ITEM: Location = Location {
     floor: 5,
@@ -19,6 +19,7 @@ pub(super) enum Note {
     F4GuardDoors,
     F6ElderTrading,
     F6MerchantBosses,
+    F7MerchantDefense,
 }
 
 impl Note {
@@ -27,6 +28,7 @@ impl Note {
             Self::F4GuardDoors => Elder::GuardDoors.site(),
             Self::F6ElderTrading => Elder::MerchantAdvice.site(),
             Self::F6MerchantBosses => EARLY_BLUE_MERCHANT,
+            Self::F7MerchantDefense => EARLY_YELLOW_MERCHANT,
         }
     }
 
@@ -37,6 +39,9 @@ impl Note {
             }
             Self::F6ElderTrading => {
                 "F6 ELDER\nAfter buying something, speak to the merchant again for useful information."
+            }
+            Self::F7MerchantDefense => {
+                "F7 MERCHANT\nImprove defense first. Raise attack only when it is below enemy defense."
             }
             Self::F6MerchantBosses => {
                 "F6 MERCHANT\nThe tower has 50 floors. Every ten floors a boss guards the way. Defeat it to enter the next area."
@@ -54,7 +59,7 @@ impl Journal {
         self.0.iter().copied()
     }
 
-    /// There are only three possible IDs; a fourth distinct note is unrepresentable.
+    /// Typed IDs bound the journal; a speaker cannot add the same entry twice.
     pub(super) fn record(&mut self, note: Note) -> bool {
         if self.0.contains(&note) {
             return false;
@@ -70,7 +75,7 @@ impl<'de> Deserialize<'de> for Journal {
         impl<'de> serde::de::Visitor<'de> for Notes {
             type Value = Journal;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("up to three distinct authored notes in discovery order")
+                f.write_str("distinct authored notes in discovery order")
             }
             fn visit_seq<A: serde::de::SeqAccess<'de>>(
                 self,
