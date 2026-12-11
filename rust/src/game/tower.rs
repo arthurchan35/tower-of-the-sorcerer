@@ -579,6 +579,7 @@ fn read_floor(
                     | (4, ResourceKind::Actor, 5)
                     | (5, ResourceKind::Item, 11)
                     | (6, ResourceKind::Actor, 4)
+                    | (16, ResourceKind::Actor, 17)
             )
             || super::wizard::has_authored_board(id)
         {
@@ -816,8 +817,10 @@ fn read_floor(
                 Tile::Blocker(Blocker::Starscape)
             }
             (ResourceKind::Actor, 13) => Tile::Blocker(Blocker::Thief),
-            (ResourceKind::Actor, 17) if id == 16 && at == [0, 0].into() => {
-                Tile::Blocker(Blocker::OldMan)
+            (ResourceKind::Actor, 17)
+                if (Location { floor: id, at }) == super::NotepadElder::HiddenRedKeys.site() =>
+            {
+                super::NotepadElder::HiddenRedKeys.tile()
             }
             (ResourceKind::Actor, 32) if (Location { floor: id, at }) == super::captives::GOLD => {
                 Tile::Story(StoryBeat::CaptiveGold)

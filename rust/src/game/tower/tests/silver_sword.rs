@@ -228,17 +228,17 @@ fn save_rejects_forged_tiers_legacy_floor_claims_and_inconsistent_new_gates() {
 }
 
 #[test]
-fn f16_solid_placeholders_and_ordinary_optional_enemies_keep_their_identity() {
+fn f16_concealed_eastern_giver_and_ordinary_optional_enemies_keep_their_identity() {
     let mut run = Run::new();
-    let old = run.stats;
-    for (from, dir, blocker) in [
-        (loc(16, 0, 1), Down, Blocker::OldMan),
-        (loc(16, 9, 0), Right, Blocker::ConcealedHolyWater),
-    ] {
-        run.hero = from;
-        assert!(matches!(run.step(dir),ActionResult::BlockedBy {blocker:b} if b==blocker));
-        assert_eq!((run.hero, run.stats), (from, old));
-    }
+    run.hero = loc(16, 9, 0);
+    let old = (run.hero, run.stats);
+    assert!(matches!(
+        run.step(Right),
+        ActionResult::BlockedBy {
+            blocker: Blocker::ConcealedHolyWater
+        }
+    ));
+    assert_eq!((run.hero, run.stats), old);
     for (x, y, id) in [(2, 5, 14), (8, 0, 20)] {
         assert!(matches!(run.tower.floor(16).get([x,y].into()),Some(Tile::Enemy(e)) if e.id==id));
     }
