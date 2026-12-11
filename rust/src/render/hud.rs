@@ -4,6 +4,9 @@ use crate::app_state::AppState;
 use crate::game::{CurrentFloor, Player, PlayerStats, StatusMessage, Tower};
 
 #[derive(Component)]
+pub(super) struct HudRoot;
+
+#[derive(Component)]
 pub struct StatsLabel;
 
 #[derive(Component)]
@@ -36,15 +39,18 @@ pub fn spawn_hud(mut commands: Commands) {
         },
     ));
     commands
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            top: Val::Px(8.0),
-            left: Val::Px(8.0),
-            right: Val::Px(8.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(4.0),
-            ..default()
-        })
+        .spawn((
+            HudRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(8.0),
+                left: Val::Px(8.0),
+                right: Val::Px(8.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(4.0),
+                ..default()
+            },
+        ))
         .with_children(|parent| {
             parent.spawn((
                 Text::new(""),

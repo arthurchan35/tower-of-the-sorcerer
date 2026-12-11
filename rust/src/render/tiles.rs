@@ -15,14 +15,8 @@ use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
 #[derive(Component)]
 pub struct TileSprite;
 
-/// Vertical offset (world units) applied to the whole map so the HUD has room
-/// at the top of the window without overlapping the top row of tiles. Must be
-/// small enough that the bottom row stays inside the camera's vertical view —
-/// with `TILE_PX = 64` on an 800 px window, the camera shows world `y ∈ [-400, +400]`,
-/// the map is `11 × 64 = 704` px tall (so half-height = 352), leaving 48 px
-/// of slack on each side of the centered map. We spend up to 32 px of the top
-/// slack on the HUD and keep 16 px free at the bottom for breathing room.
-const MAP_Y_OFFSET: f32 = -16.0;
+/// Keep the authored tile coordinates and the original 800×800 composition.
+pub(super) const MAP_Y_OFFSET: f32 = -16.0;
 
 /// Tile coord → world translation.
 pub fn tile_to_world(pos: TilePos) -> Vec3 {
