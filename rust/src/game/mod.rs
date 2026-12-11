@@ -11,7 +11,7 @@ mod lucky_coin;
 pub use demon::Cue as DemonCue;
 mod earthquake;
 mod east_wing;
-mod farewell;
+pub(crate) mod farewell;
 mod finale;
 pub use farewell::{Cue as ExecutionCue, Figure};
 pub use finale::Cue as FinaleCue;
@@ -150,7 +150,10 @@ fn advance_turn(
     if intents.is_empty()
         && !matches!(
             feedback.state.get(),
-            AppState::GauntletCharge | AppState::ThiefTravel | AppState::VampireFormation
+            AppState::GauntletCharge
+                | AppState::FarewellMotion
+                | AppState::ThiefTravel
+                | AppState::VampireFormation
         )
     {
         return;
@@ -162,6 +165,28 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
+    if feedback.state.get() == &AppState::FarewellMotion {
+        // Even input sampled on the arrival frame must not confirm the next cue.
+        intents.clear();
+        if feedback.state.is_changed() {
+            // The old prompt was visible on the confirm update. Start the full
+            // hold here, in the first applied motion frame, not in that interval.
+            if let Some(status) = tower.farewell.and_then(farewell::Phase::motion_status) {
+                feedback.status.0 = status.into();
+            }
+            return;
+        }
+        if let Some(event) = farewell::tick(&mut tower, feedback.time.delta()) {
+            feedback
+                .changed
+                .write_batch(event.changes.into_iter().map(TileChanged));
+            feedback.status.0 = event.status;
+            if let Some(beat) = event.next {
+                feedback.next_state.set(AppState::Dialogue(beat));
+            }
+        }
+        return;
+    }
     if feedback.state.get() == &AppState::VampireFormation {
         // Drop even a confirm on the terminal frame. The Intro needs a fresh press.
         intents.clear();
@@ -274,6 +299,11 @@ fn advance_turn(
                     || matches!(tower.letter_thief, Some(letter_thief::Scene::Leaving(_)))
                 {
                     AppState::ThiefTravel
+                } else if tower
+                    .farewell
+                    .is_some_and(|phase| phase.dialogue().is_none())
+                {
+                    AppState::FarewellMotion
                 } else if tower.gauntlet.is_some_and(|phase| phase.modal().is_none()) {
                     feedback.charge_clock.0 = 0.0;
                     AppState::GauntletCharge

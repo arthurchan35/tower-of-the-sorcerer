@@ -4,12 +4,12 @@ use super::checkpoints::restore;
 use super::upper_corridors::{append, load, save};
 use super::*;
 use crate::game::{
-    ExecutionCue::*,
+    ExecutionCue::{self, *},
     farewell,
     story::StoryBeat::{Execution, WizardHint},
 };
 use serde_json::{Value, json};
-use std::sync::OnceLock;
+use std::{sync::OnceLock, time::Duration};
 
 pub(super) fn previous(extra_key: bool) -> Run {
     static POOR: OnceLock<Value> = OnceLock::new();
@@ -36,6 +36,42 @@ pub(super) fn previous(extra_key: bool) -> Run {
     load(slot.clone()).unwrap()
 }
 
+fn advance_hold(r: &mut Run, after: ExecutionCue) {
+    let (duration, next) = match after {
+        Flight => (Duration::from_millis(200), Question),
+        LastPlea => (Duration::from_secs(1), Goodbye),
+        _ => return,
+    };
+    assert!(matches!(r.step(Right), ActionResult::Bumped));
+    assert!(r.confirm(Execution(next)).is_none());
+    assert!(checkpoint::Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+    assert!(farewell::tick(&mut r.tower, duration / 2).is_none());
+    if after == Flight {
+        assert!(matches!(
+            farewell::visual(&r.tower, 42),
+            Some(farewell::Visual::Flight { fraction: 0.5, .. })
+        ));
+        assert!(farewell::tick(&mut r.tower, Duration::MAX).is_none());
+        assert!(matches!(
+            farewell::visual(&r.tower, 42),
+            Some(farewell::Visual::Flight { fraction: 1.0, .. })
+        ));
+    } else {
+        assert!(farewell::tick(&mut r.tower, Duration::from_millis(499)).is_none());
+        assert!(
+            matches!(farewell::visual(&r.tower, 42), Some(farewell::Visual::Spell { at }) if at == TilePos::new(5,3))
+        );
+    }
+    assert_eq!(
+        farewell::tick(&mut r.tower, Duration::from_millis(1))
+            .unwrap()
+            .next,
+        Some(Execution(next))
+    );
+    assert!(farewell::tick(&mut r.tower, Duration::MAX).is_none());
+    assert!(farewell::visual(&r.tower, 42).is_none());
+}
+
 pub(super) fn encounter(r: &mut Run) {
     let before = r.stats;
     assert!(matches!(r.step(Down),ActionResult::ChangedFloor{to} if to==farewell::ENTRY));
@@ -49,7 +85,10 @@ pub(super) fn encounter(r: &mut Run) {
     ));
     for cue in [Flight, Question, Mercy, Sentence, LastPlea, Goodbye] {
         let input = Execution(cue);
-        assert_eq!(r.tower.farewell, Some(cue));
+        assert_eq!(
+            r.tower.farewell.and_then(farewell::Phase::dialogue),
+            Some(input)
+        );
         assert_eq!(r.stats, before);
         assert_eq!(r.hero, farewell::PLATE);
         assert!(matches!(r.step(Right),ActionResult::Dialogue(beat) if beat==input));
@@ -60,6 +99,7 @@ pub(super) fn encounter(r: &mut Run) {
         }
         assert!(r.confirm(input).is_some());
         assert!(r.confirm(input).is_none());
+        advance_hold(r, cue);
     }
     assert_eq!(r.stats, before);
     assert_eq!(r.hero, farewell::PLATE);
@@ -159,6 +199,7 @@ fn reject_partial_captain_retreat_temp_figures_and_unvisited_wings() {
     r.step(Up);
     for cue in [Flight, Question, Mercy, Sentence, LastPlea, Goodbye] {
         r.confirm(Execution(cue)).unwrap();
+        advance_hold(&mut r, cue);
     }
     let done = save(&r);
     for s in [loc(42, 5, 7), loc(42, 0, 5), loc(42, 7, 6), loc(42, 10, 1)] {
@@ -201,6 +242,7 @@ fn developer_cannot_skip_scene_or_pay_for_closed_side_wings() {
     ));
     for cue in [Flight, Question, Mercy, Sentence, LastPlea, Goodbye] {
         r.confirm(Execution(cue)).unwrap();
+        advance_hold(&mut r, cue);
     }
     r.stats.yellow_keys = 3;
     r.hero = loc(42, 6, 6);

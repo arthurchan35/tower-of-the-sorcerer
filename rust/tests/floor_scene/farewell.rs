@@ -3,14 +3,20 @@ use std::fs;
 use tower_of_the_sorcerer::{
     app_state::AppState,
     game::{
-        ExecutionCue::*, PlayerStats, StatusMessage, save_slot::SaveSlot,
+        ExecutionCue::{self, *},
+        PlayerStats, Stair, StatusMessage,
+        save_slot::SaveSlot,
         story::StoryBeat::Execution,
     },
+    render::{animation::FarewellSpell, hud::DialogueLabel},
 };
 
 #[test]
 fn six_confirmations_project_actors_only_while_their_cues_are_live() {
     let mut app = game();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::from_millis(25),
+    ));
     let slot = manual::Slot::new("farewell");
     fs::write(&slot.0, manual::V1).unwrap();
     app.insert_resource(SaveSlot::at(slot.0.clone()));
@@ -72,14 +78,42 @@ fn six_confirmations_project_actors_only_while_their_cues_are_live() {
                 .resource_mut::<ButtonInput<KeyCode>>()
                 .reset_all();
         }
-        send(
-            &mut app,
-            &[
-                TurnIntent::Confirm,
-                TurnIntent::Confirm,
-                TurnIntent::Move(Direction::Right),
-            ],
-        );
+        for intent in [
+            TurnIntent::Confirm,
+            TurnIntent::Confirm,
+            TurnIntent::Move(Direction::Right),
+        ] {
+            app.world_mut().write_message(intent);
+        }
+        app.update();
+        if matches!(cue, Flight | LastPlea) {
+            // The queue changed but State has not. Keep the old dialogue and
+            // the old tableau for this update, without a moving actor or spell.
+            assert_eq!(*app.world().resource::<State<AppState>>().get(), state);
+            assert!(matches!(
+                app.world().resource::<NextState<AppState>>(),
+                NextState::Pending(AppState::FarewellMotion)
+            ));
+            assert_eq!(dialogue_visibility(app.world_mut()), Visibility::Visible);
+            assert_eq!(spell_marks(app.world_mut()), 0);
+            assert_eq!(
+                app.world().resource::<StatusMessage>().0,
+                "Press Enter to continue."
+            );
+            if cue == Flight {
+                assert_eq!(
+                    app.world()
+                        .get::<Transform>(tiles[&TilePos::new(5, 1)])
+                        .unwrap()
+                        .translation,
+                    tile_to_world([5, 1].into())
+                );
+            }
+            app.update();
+            assert_motion(&mut app, hero, &stats, cue, king);
+        } else {
+            app.update();
+        }
         assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
         assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(4, 1)));
         assert_eq!(app.world().get::<PlayerStats>(hero), Some(&stats));
@@ -101,6 +135,102 @@ fn six_confirmations_project_actors_only_while_their_cues_are_live() {
     ] {
         assert!(!visible.contains_key(&at.into()));
     }
+}
+
+fn dialogue_visibility(world: &mut World) -> Visibility {
+    let label = singleton::<With<DialogueLabel>>(world);
+    *world.get::<Visibility>(label).unwrap()
+}
+
+fn spell_marks(world: &mut World) -> usize {
+    world
+        .query_filtered::<Entity, With<FarewellSpell>>()
+        .iter(world)
+        .count()
+}
+
+fn assert_motion(
+    app: &mut App,
+    hero: Entity,
+    stats: &PlayerStats,
+    cue: ExecutionCue,
+    king: Option<Entity>,
+) {
+    let next = if cue == Flight { Question } else { Goodbye };
+    let mut intermediate = false;
+    let expected_frames = if cue == Flight { 9 } else { 40 }; // 25 ms each; flight samples its endpoint.
+    for frame in 0..=expected_frames {
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::FarewellMotion
+        );
+        assert_eq!(dialogue_visibility(app.world_mut()), Visibility::Hidden);
+        let tiles = tile_entities(app.world_mut());
+        let marks = spell_marks(app.world_mut());
+        if cue == Flight {
+            let y = app
+                .world()
+                .get::<Transform>(tiles[&TilePos::new(5, 1)])
+                .unwrap()
+                .translation
+                .y;
+            let start = tile_to_world([5, 1].into()).y;
+            let end = tile_to_world([5, 3].into()).y;
+            if frame == 0 {
+                assert_eq!(y, start);
+            }
+            if frame == expected_frames - 1 {
+                assert_eq!(y, end);
+            }
+            intermediate |= start < y && y < end;
+            assert!(!tiles.contains_key(&[5, 5].into()));
+            assert_eq!(marks, 0);
+        } else {
+            assert_eq!(marks, 8);
+            assert_eq!(tiles[&TilePos::new(5, 5)], king.unwrap());
+            for xy in [[5, 3], [5, 4], [5, 2], [4, 3], [6, 3]] {
+                assert!(tiles.contains_key(&xy.into()));
+            }
+        }
+        // Inject raw turns independently of the save hotkeys, including the terminal frame.
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        match frame {
+            1 => keys.press(KeyCode::F5),
+            2 => keys.press(KeyCode::F9),
+            _ => {}
+        }
+        for intent in [
+            TurnIntent::Confirm,
+            TurnIntent::Move(Direction::Right),
+            TurnIntent::UseScepter(Stair::Up),
+        ] {
+            app.world_mut().write_message(intent);
+        }
+        app.update();
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(4, 1)));
+        assert_eq!(app.world().get::<PlayerStats>(hero), Some(stats));
+        if matches!(app.world().resource::<NextState<AppState>>(), NextState::Pending(AppState::Dialogue(Execution(p))) if *p == next)
+        {
+            assert_eq!(frame + 1, expected_frames);
+            assert_eq!(dialogue_visibility(app.world_mut()), Visibility::Hidden);
+            assert_eq!(spell_marks(app.world_mut()), 0);
+            break;
+        }
+    }
+    if cue == Flight {
+        assert!(intermediate);
+    }
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.update();
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::Dialogue(Execution(next))
+    );
+    assert_eq!(dialogue_visibility(app.world_mut()), Visibility::Visible);
+    assert_eq!(spell_marks(app.world_mut()), 0);
 }
 
 #[test]

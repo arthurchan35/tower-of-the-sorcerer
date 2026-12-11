@@ -6,6 +6,7 @@ use super::{
     story::{Confirmation, StoryBeat},
 };
 use anyhow::{Result, ensure};
+use std::time::Duration;
 
 const fn site(x: i32, y: i32) -> Location {
     Location {
@@ -47,15 +48,64 @@ impl Cue {
             }
         }
     }
-    fn next(self) -> Option<Self> {
-        Some(match self {
-            Self::Flight => Self::Question,
-            Self::Question => Self::Mercy,
-            Self::Mercy => Self::Sentence,
-            Self::Sentence => Self::LastPlea,
-            Self::LastPlea => Self::Goodbye,
-            Self::Goodbye => return None,
-        })
+}
+
+const FLIGHT: Duration = Duration::from_millis(200);
+const EXECUTION: Duration = Duration::from_secs(1);
+
+/// Only the two original pauses lack a dialogue; neither is saveable.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Phase {
+    Cue(Cue),
+    Fleeing(Duration),
+    Casting(Duration),
+}
+impl Phase {
+    pub(super) fn dialogue(self) -> Option<StoryBeat> {
+        match self {
+            Self::Cue(cue) => Some(StoryBeat::Execution(cue)),
+            _ => None,
+        }
+    }
+    pub(super) fn motion_status(self) -> Option<&'static str> {
+        match self {
+            Self::Fleeing(_) => Some("The Captain flees."),
+            Self::Casting(_) => Some("The King carries out the sentence."),
+            Self::Cue(_) => None,
+        }
+    }
+    fn tableau(self) -> Cue {
+        match self {
+            Self::Cue(cue) => cue,
+            Self::Fleeing(_) => Cue::Flight,
+            Self::Casting(_) => Cue::LastPlea,
+        }
+    }
+}
+
+pub(crate) enum Visual {
+    Flight {
+        from: TilePos,
+        to: TilePos,
+        fraction: f32,
+    },
+    Spell {
+        at: TilePos,
+    },
+}
+
+pub(crate) fn visual(tower: &Tower, floor: i32) -> Option<Visual> {
+    if floor != PLATE.floor {
+        return None;
+    }
+    match tower.farewell? {
+        Phase::Fleeing(elapsed) => Some(Visual::Flight {
+            from: CAPTAIN.at,
+            to: FLED.at,
+            fraction: elapsed.as_secs_f32() / FLIGHT.as_secs_f32(),
+        }),
+        Phase::Casting(_) => Some(Visual::Spell { at: FLED.at }),
+        _ => None,
     }
 }
 
@@ -75,7 +125,7 @@ pub(super) fn enter(tower: &mut Tower, hero: &mut Location) -> ActionResult {
         return ActionResult::Bumped;
     }
     *hero = PLATE;
-    tower.farewell = Some(Cue::Flight);
+    tower.farewell = Some(Phase::Cue(Cue::Flight));
     ActionResult::Scene {
         beat: StoryBeat::Execution(Cue::Flight),
         changes: vec![],
@@ -83,32 +133,64 @@ pub(super) fn enter(tower: &mut Tower, hero: &mut Location) -> ActionResult {
 }
 
 pub(super) fn confirm(tower: &mut Tower, hero: Location, cue: Cue) -> Option<Confirmation> {
-    if tower.farewell != Some(cue) || hero != PLATE {
+    if tower.farewell != Some(Phase::Cue(cue)) || hero != PLATE {
         return None;
     }
+    let next = match cue {
+        Cue::Flight => Some(Phase::Fleeing(Duration::ZERO)),
+        Cue::Question => Some(Phase::Cue(Cue::Mercy)),
+        Cue::Mercy => Some(Phase::Cue(Cue::Sentence)),
+        Cue::Sentence => Some(Phase::Cue(Cue::LastPlea)),
+        Cue::LastPlea => Some(Phase::Casting(Duration::ZERO)),
+        Cue::Goodbye => None,
+    };
+    Some(transition(tower, next))
+}
+
+/// Game time owns both transitions, including an endpoint frame before the King appears.
+pub(super) fn tick(tower: &mut Tower, dt: Duration) -> Option<Confirmation> {
+    let cue = match tower.farewell.as_mut()? {
+        Phase::Fleeing(t) if *t == FLIGHT => Cue::Question,
+        Phase::Fleeing(t) => {
+            *t = t.saturating_add(dt).min(FLIGHT);
+            return None;
+        }
+        Phase::Casting(t) => {
+            *t = t.saturating_add(dt);
+            if *t < EXECUTION {
+                return None;
+            }
+            Cue::Goodbye
+        }
+        Phase::Cue(_) => return None,
+    };
+    Some(transition(tower, Some(Phase::Cue(cue))))
+}
+
+fn transition(tower: &mut Tower, next: Option<Phase>) -> Confirmation {
     let stage = [
         PLATE, CAPTAIN, FLED, KING, GUARDS[0], GUARDS[1], GUARDS[2], GUARDS[3],
     ];
     let before = stage.map(|site| tower.displayed_tile(site));
-    tower.farewell = cue.next();
+    tower.farewell = next;
     if tower.farewell.is_none() {
         complete(tower);
     }
-    Some(Confirmation {
+    Confirmation {
         // Preserve an actor's sprite and animation when only its line changes.
         changes: stage
             .into_iter()
             .zip(before)
             .filter_map(|(site, old)| (old != tower.displayed_tile(site)).then_some(site))
             .collect(),
-        status: if tower.farewell.is_some() {
+        status: if next.is_some() {
             "Press Enter to continue."
         } else {
             "The Demon King leaves. The passage is clear."
         }
         .into(),
-        next: tower.farewell.map(StoryBeat::Execution),
-    })
+        next: next.and_then(Phase::dialogue),
+    }
 }
 pub(super) fn complete(tower: &mut Tower) {
     tower.clear(PLATE);
@@ -116,7 +198,8 @@ pub(super) fn complete(tower: &mut Tower) {
 }
 /// Project scene figures over intact source ground. A full redraw or a
 /// single-cell redraw sees exactly the same tableau, including empty cells.
-pub(super) fn project(cue: Cue, site: Location, base: Option<Tile>) -> Option<Tile> {
+pub(super) fn project(phase: Phase, site: Location, base: Option<Tile>) -> Option<Tile> {
+    let cue = phase.tableau();
     if site == CAPTAIN && cue != Cue::Flight {
         return None;
     }
