@@ -122,18 +122,18 @@ fn stairs_return_to_authored_landings_and_restricted_tiles_start_blocked() {
     ));
     assert_eq!(run.hero, loc(20, 5, 9));
     let before = run.stats;
-    for (site, blocker) in [
-        (loc(4, 9, 10), Blocker::OldMan),
-        (loc(8, 9, 7), Blocker::MagicDoor),
-    ] {
-        run.hero = loc(site.floor, site.at.col, site.at.row - 1);
-        assert!(matches!(run.step(Up), ActionResult::BlockedBy { blocker: b } if b == blocker));
-        assert!(
-            matches!(run.tower.floor(site.floor).get(site.at), Some(Tile::Blocker(b)) if *b == blocker)
-        );
-        assert_ne!(run.hero, site);
-        assert_eq!(run.stats, before);
-    }
+    run.hero = loc(8, 9, 6);
+    assert!(matches!(
+        run.step(Up),
+        ActionResult::BlockedBy {
+            blocker: Blocker::MagicDoor
+        }
+    ));
+    assert_eq!(
+        run.tower.floor(8).get([9, 7].into()),
+        Some(&Tile::Blocker(Blocker::MagicDoor))
+    );
+    assert_eq!((run.hero, run.stats), (loc(8, 9, 6), before));
     for x in [8, 10] {
         assert!(matches!(
             run.tower.floor(8).get(TilePos::new(x, 6)),

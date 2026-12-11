@@ -1,14 +1,20 @@
-//! The two one-time cells do not encode which happened first. Prove both orders.
+//! Reproduce the elders and the pad by walking from F1, never from a manufactured award.
 use super::{
     checkpoints::restore,
     upper_corridors::{append, load, save},
     *,
 };
 use crate::game::{
-    notepad::{self, CLUE, ELDER, ITEM},
-    story::{self, StoryBeat::NotepadClue},
+    notepad::{self, Elder, ITEM},
+    story::{self, StoryBeat},
 };
 use serde_json::json;
+
+mod guard_doors;
+
+const ELDER: Location = Elder::MerchantAdvice.site();
+const MERCHANT: StoryBeat = StoryBeat::NotepadClue(Elder::MerchantAdvice);
+const CLUE: &str = Elder::MerchantAdvice.line();
 
 fn approach() -> Run {
     let mut r = super::sword::after_first_bat(false);
@@ -39,10 +45,10 @@ fn collect(r: &mut Run) {
 fn hear(r: &mut Run) {
     let before = (r.hero, r.stats);
     let before_save = save(r);
-    assert!(matches!(r.step(Up), ActionResult::Dialogue(NotepadClue)));
+    assert!(matches!(r.step(Up), ActionResult::Dialogue(MERCHANT)));
     assert_eq!(save(r), before_save, "bumping is not confirmation");
-    assert_eq!(r.confirm(NotepadClue), Some(vec![ELDER]));
-    assert!(r.confirm(NotepadClue).is_none());
+    assert_eq!(r.confirm(MERCHANT), Some(vec![ELDER]));
+    assert!(r.confirm(MERCHANT).is_none());
     assert_eq!((r.hero, r.stats), before);
 }
 #[test]
@@ -54,13 +60,16 @@ fn the_five_ordinary_ownership_departure_and_recording_states_round_trip() {
         if pickup_first {
             collect(&mut r);
             restore(&mut r); // pad only
-            assert!(r.tower.notepad_entry().is_none());
+            assert!(r.tower.notepad_entries().next().is_none());
             r.step(Left);
         }
         elder(&mut r);
         hear(&mut r);
         restore(&mut r); // both+recorded, or departure only
-        assert_eq!(r.tower.notepad_entry(), pickup_first.then_some(CLUE));
+        assert_eq!(
+            r.tower.notepad_entries().next(),
+            pickup_first.then_some(CLUE)
+        );
         assert_eq!(r.tower.has_notepad(), pickup_first);
         assert!(matches!(r.step(Up), ActionResult::Moved { .. }));
         r.step(Down);
@@ -71,7 +80,10 @@ fn the_five_ordinary_ownership_departure_and_recording_states_round_trip() {
         }
         assert!(r.tower.has_notepad());
         restore(&mut r); // both+missed is distinct from both+recorded, forever.
-        assert_eq!(r.tower.notepad_entry(), pickup_first.then_some(CLUE));
+        assert_eq!(
+            r.tower.notepad_entries().next(),
+            pickup_first.then_some(CLUE)
+        );
         let data = save(&r);
         assert_eq!(
             data.get("f6_merchant_note"),
@@ -109,7 +121,7 @@ fn checkpoint_proves_both_landmarks_without_declaring_every_departure_a_note() {
     for (site, value) in [
         (ITEM, "early_blue_key_tip"),
         (ELDER, "tunnel"),
-        (loc(4, 9, 10), "empty"),
+        (loc(4, 5, 10), "empty"), // the Clay Jar never leaves
     ] {
         let mut bad = before.clone();
         append(&mut bad, site, value);
@@ -174,14 +186,12 @@ fn no_assist_or_wall_contact_can_take_the_pad_or_retire_the_elder() {
         ITEM,
         TurnRules::STANDARD
     ));
-    assert!(r.confirm(NotepadClue).is_none());
+    assert!(r.confirm(MERCHANT).is_none());
     elder(&mut r);
     let before = save(&r);
     for mode in rules {
         assert!(matches!(r.step_with(Up, mode), ActionResult::Bumped));
-        assert!(
-            story::confirm(&mut r.tower, &mut r.stats, &mut r.hero, NotepadClue, mode).is_none()
-        );
+        assert!(story::confirm(&mut r.tower, &mut r.stats, &mut r.hero, MERCHANT, mode).is_none());
     }
     assert!(!notepad::can_touch(
         &r.tower,

@@ -25,6 +25,7 @@ mod guard_gate;
 pub(crate) mod handbook;
 mod notepad;
 pub use handbook::Cue as HandbookCue;
+pub use notepad::Elder as NotepadElder;
 mod holy_water;
 mod knight_captain;
 mod knight_vault;

@@ -129,7 +129,7 @@ fn clay_cannot_be_confirmed_through_a_wall_a_closed_door_or_an_assist() {
 fn a_passive_shop_needs_no_new_save_field_and_cannot_be_forged_away() {
     let r = counter(true);
     let original = save(&r);
-    assert_eq!(original["content"], "tower-f01-f50-v11");
+    assert_eq!(original["content"], checkpoint::CONTENT);
     for version in [
         "tower-f01-f50-v5",
         "tower-f01-f50-v6",

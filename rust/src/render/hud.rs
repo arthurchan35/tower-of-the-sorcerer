@@ -148,7 +148,7 @@ pub fn sync_dialogue(
     let Ok((mut text, mut visibility)) = label.single_mut() else {
         return;
     };
-    if *state.get() == super::notepad::ELDER_DIALOGUE {
+    if super::notepad::is_elder(state.get()) {
         // This line shares the Notepad's responsive reader, even before acquisition.
         *visibility = Visibility::Hidden;
     } else if let AppState::Dialogue(beat) = state.get() {

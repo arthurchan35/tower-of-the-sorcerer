@@ -66,7 +66,7 @@ fn one_blue_key_separate_boss_hint_and_a_real_later_spend_survive_restart() {
     assert_eq!(r.stats, paid);
     assert_eq!(
         r.tower.floor(6).get([3, 3].into()),
-        Some(&Tile::Story(StoryBeat::NotepadClue))
+        Some(&crate::game::NotepadElder::MerchantAdvice.tile())
     );
     r.follow("R2 U3 L5 D7 R5 D3");
     assert_eq!(r.hero, loc(7, 10, 1));
