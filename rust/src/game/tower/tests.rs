@@ -337,5 +337,6 @@ mod freeze_charm;
 mod handbook;
 mod healing_merchant;
 mod holy_water;
+mod notepad;
 mod sacred_shield;
 mod yellow_merchant;

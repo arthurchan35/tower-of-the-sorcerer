@@ -21,7 +21,7 @@ impl Plugin for DevToolsPlugin {
             .add_systems(
                 Update,
                 toggle_tools
-                    .after(crate::game::handbook::HandbookControls)
+                    .after(crate::game::handbook::ReadingControls)
                     .before(crate::game::save_slot::CheckpointInput)
                     .run_if(not(crate::game::handbook::modal))
                     .run_if(in_state(AppState::Playing)),

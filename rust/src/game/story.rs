@@ -123,6 +123,7 @@ pub(super) const BUNDLE_YELLOWS: u32 = 4;
 pub enum StoryBeat {
     Ambush,
     Handbook(super::HandbookCue),
+    NotepadClue,
     Tunnel,
     Farewell,
     UpperPassage,
@@ -208,6 +209,7 @@ impl StoryBeat {
     pub fn dialogue(self) -> &'static str {
         match self {
             Self::Handbook(cue) => cue.line(),
+            Self::NotepadClue => super::notepad::CLUE,
             Self::Finale(cue) => cue.line(),
             Self::Demon(cue) => cue.line(),
             Self::Execution(cue) => cue.line(),
@@ -333,6 +335,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
     pub(super) fn aftermath(self) -> &'static str {
         match self {
             Self::Handbook(_) => "The thief speaks.",
+            Self::NotepadClue => "The elder leaves.",
             Self::Demon(_) => "The Demon King speaks.",
             Self::Execution(_) => "The Demon King leaves.",
             Self::Gauntlet(_) => "The formation advances.",
@@ -471,6 +474,7 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::NotepadClue
             | StoryBeat::Handbook(_)
             | StoryBeat::Demon(_)
             | StoryBeat::Execution(_)
@@ -612,6 +616,7 @@ pub(super) fn confirm(
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Handbook(cue) => return super::handbook::confirm(tower, *hero, cue, rules),
+        StoryBeat::NotepadClue => return super::notepad::confirm(tower, *hero, rules),
         StoryBeat::Finale(cue) => return super::finale::confirm(tower, *hero, cue),
         StoryBeat::Puppet(cue) => return super::puppet::confirm(tower, *hero, stats, cue),
         StoryBeat::Demon(cue) => return super::demon::confirm(tower, *hero, cue),

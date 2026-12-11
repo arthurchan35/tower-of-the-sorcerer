@@ -23,6 +23,7 @@ pub mod floor;
 mod guard_cache;
 mod guard_gate;
 pub(crate) mod handbook;
+mod notepad;
 pub use handbook::Cue as HandbookCue;
 mod holy_water;
 mod knight_captain;
@@ -94,7 +95,7 @@ impl Plugin for GamePlugin {
             .configure_sets(
                 Update,
                 (
-                    handbook::HandbookControls,
+                    handbook::ReadingControls,
                     save_slot::CheckpointInput,
                     GameTurn,
                 )
@@ -509,6 +510,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::FlyerReturnNeeded => "Before sealing the passage, bring the Scepter, visit F42 by stairs, and leave enough HP for the way back.".into(),
         ActionResult::WardedDoor{hp_lost,shift:Some(_),..} => format!("Door opened; the High Wizard retreats: -{hp_lost} HP."),
         ActionResult::WardedDoor{hp_lost,..} => format!("Door opened. Wizard magic: -{hp_lost} HP."),
+        ActionResult::PickedUp{ item:ItemKind::Notepad,.. } => "Picked up the Notepad. Press N to read it.".into(),
         ActionResult::PickedUp{ item:ItemKind::LuckyCoin,.. } => "Lucky Coin: future battle gold is doubled.".into(),
         ActionResult::WardedFlyer{hp_lost,..} => format!("Down Flyer collected. The paired guards take {hp_lost} HP."),
         ActionResult::PickedUp{ item:ItemKind::DownFlyer,.. } => "Down Flyer collected. Press J on F1 to descend once.".into(),
@@ -626,7 +628,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::DormantItem(_) => "That supply is out of reach.",
             Blocker::DormantEnemy(27) => "The High Wizard bars this passage.",
             Blocker::DormantEnemy(_) => "This enemy guards a sealed room.",
-            Blocker::Notepad => "The notepad cannot be used yet.",
         }
         .into(),
         ActionResult::Fought {

@@ -78,6 +78,7 @@ pub enum DoorColor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemKind {
+    Notepad,
     Mirror,
     UpFlyer,
     DownFlyer,
@@ -126,7 +127,6 @@ pub enum Blocker {
     OldMan,
     Merchant,
     Shop,
-    Notepad,
     ConcealedMerchant,
     ConcealedHolyWater,
     ConcealedRedKey,

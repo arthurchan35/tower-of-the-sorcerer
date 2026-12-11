@@ -156,29 +156,34 @@ impl Book {
 
 #[derive(Message, Clone, Copy)]
 pub(crate) enum BookInput {
-    Open,
+    OpenHandbook,
+    OpenNotepad,
     Close,
     Previous,
     Next,
 }
 
 #[derive(SystemSet, Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct HandbookControls;
+pub(crate) struct ReadingControls;
 
 pub(crate) struct HandbookPlugin;
 impl Plugin for HandbookPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Book>()
-            .add_systems(Update, apply.in_set(HandbookControls))
+            .add_systems(Update, apply.in_set(ReadingControls))
             .add_systems(OnExit(AppState::Handbook), |mut book: ResMut<Book>| {
                 *book = Book::default()
             });
     }
 }
 
-/// Checkpoints and developer toggles must also respect the frame that opens/closes the book.
+/// Checkpoints and developer toggles respect the frame that opens or closes either reader.
 pub(crate) fn modal(state: Res<State<AppState>>, next: Res<NextState<AppState>>) -> bool {
-    *state.get() == AppState::Handbook || matches!(*next, NextState::Pending(AppState::Handbook))
+    matches!(state.get(), AppState::Handbook | AppState::Notepad)
+        || matches!(
+            *next,
+            NextState::Pending(AppState::Handbook | AppState::Notepad)
+        )
 }
 
 fn apply(
@@ -195,7 +200,7 @@ fn apply(
     input.clear(); // a state boundary accepts at most one modal command
     match state.get() {
         AppState::Playing
-            if matches!(command, Some(BookInput::Open))
+            if matches!(command, Some(BookInput::OpenHandbook))
                 && matches!(*next, NextState::Unchanged)
                 && tower.has_handbook() =>
         {
@@ -206,7 +211,15 @@ fn apply(
             *book = Book::open(&tower, floor.0, stats);
             next.set(AppState::Handbook);
         }
-        AppState::Handbook => {
+        AppState::Playing
+            if matches!(command, Some(BookInput::OpenNotepad))
+                && matches!(*next, NextState::Unchanged)
+                && tower.has_notepad() =>
+        {
+            turns.clear();
+            next.set(AppState::Notepad);
+        }
+        AppState::Handbook | AppState::Notepad => {
             turns.clear();
             if matches!(command, Some(BookInput::Close)) {
                 next.set(AppState::Playing);
