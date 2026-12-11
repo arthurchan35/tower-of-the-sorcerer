@@ -99,7 +99,8 @@ const LUCKY_COIN: &str = "tower-f01-f50-v7";
 const EARLY_YELLOW_SHOP: &str = "tower-f01-f50-v8";
 const EARLY_BLUE_SHOP: &str = "tower-f01-f50-v9";
 const HANDBOOK: &str = "tower-f01-f50-v10";
-pub(super) const CONTENT: &str = "tower-f01-f50-v11";
+const F5_NOTEPAD: &str = "tower-f01-f50-v11";
+pub(super) const CONTENT: &str = "tower-f01-f50-v12";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -141,6 +142,8 @@ pub(crate) struct Checkpoint {
     visited_f42: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     f6_merchant_note: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    f4_guard_note: Option<crate::game::notepad::GuardNote>,
     cells: Vec<Delta>,
 }
 
@@ -417,6 +420,7 @@ impl Checkpoint {
             down_flyer: tower.down_flyer,
             visited_f42: tower.visited_f42,
             f6_merchant_note: tower.f6_merchant_note,
+            f4_guard_note: tower.f4_guard_note,
             bomb_use: tower.bomb_use,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -477,7 +481,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let journal_era = self.content == CONTENT;
+        let guard_elder_era = self.content == CONTENT;
+        let journal_era = guard_elder_era || self.content == F5_NOTEPAD;
         let handbook_era = journal_era || self.content == HANDBOOK;
         let early_blue_era = handbook_era || self.content == EARLY_BLUE_SHOP;
         let early_yellow_era = early_blue_era || self.content == EARLY_YELLOW_SHOP;
@@ -623,11 +628,19 @@ impl Checkpoint {
             !chamber_claim || self.flyer == Some(flyer::Flyer::Spent),
             "F44 without a spent Up Flyer"
         );
-        use crate::game::{handbook::GIVER, notepad};
+        use crate::game::{
+            handbook::GIVER,
+            notepad::{self, Elder, GuardNote},
+        };
+        ensure!(
+            guard_elder_era
+                || (self.f4_guard_note.is_none() && !claims(|s| s == Elder::GuardDoors.site())),
+            "F4 guard-door elder before its revision"
+        );
         ensure!(
             journal_era
                 || !(self.f6_merchant_note
-                    || claims(|s| s == notepad::ITEM || s == notepad::ELDER)),
+                    || claims(|s| s == notepad::ITEM || s == Elder::MerchantAdvice.site())),
             "F5 Notepad or F6 clue before its revision"
         );
         ensure!(
@@ -1300,7 +1313,7 @@ impl Checkpoint {
             if matches {
                 continue;
             }
-            if site == notepad::ITEM || site == notepad::ELDER {
+            if notepad::SITES.iter().any(|(landmark, _)| *landmark == site) {
                 ensure!(empty(site), "invalid Notepad landmark receipt");
                 continue; // Leave each target solid until the independent approach is proven.
             }
@@ -1831,10 +1844,19 @@ impl Checkpoint {
             }
         }
         ensure!(
-            !self.f6_merchant_note || (empty(notepad::ITEM) && empty(notepad::ELDER)),
+            !self.f6_merchant_note || (empty(notepad::ITEM) && empty(Elder::MerchantAdvice.site())),
             "recorded F6 advice without Notepad and elder departure"
         );
+        if let Some(position) = self.f4_guard_note {
+            ensure!(
+                empty(notepad::ITEM)
+                    && empty(Elder::GuardDoors.site())
+                    && (position != GuardNote::AfterF6 || self.f6_merchant_note),
+                "recorded F4 advice without Notepad, elder departure or preceding F6 note"
+            );
+        }
         staged.f6_merchant_note = self.f6_merchant_note;
+        staged.f4_guard_note = self.f4_guard_note;
         if empty(GIVER) {
             ensure!(
                 staged.prison.escaped(&staged) && staged.handbook_berths().next().is_some(),

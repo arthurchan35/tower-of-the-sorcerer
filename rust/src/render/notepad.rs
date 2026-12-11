@@ -1,11 +1,13 @@
-//! A single read-only page; only the recorded clue belongs to the tower.
+//! The read-only page displays the two original clues in discovery order.
 use crate::{
     app_state::AppState,
     game::{Tower, story::StoryBeat},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 
-pub(super) const ELDER_DIALOGUE: AppState = AppState::Dialogue(StoryBeat::NotepadClue);
+pub(super) fn is_elder(state: &AppState) -> bool {
+    matches!(state, AppState::Dialogue(StoryBeat::NotepadClue(_)))
+}
 
 #[derive(Component)]
 pub(super) struct Page;
@@ -14,8 +16,13 @@ pub(super) fn open(mut commands: Commands, tower: Res<Tower>, state: Res<State<A
     // The elder's one-time line must also fit for a player who never found the pad.
     let text = match state.get() {
         AppState::Notepad => {
-            let body = tower.notepad_entry().unwrap_or("No notes yet.");
-            format!("NOTEPAD\n\n{body}\n\n[N/Esc] Close")
+            let entries = tower.notepad_entries().collect::<Vec<_>>().join("\n\n");
+            let body = if entries.is_empty() {
+                "No notes yet."
+            } else {
+                &entries
+            };
+            format!("NOTEPAD\n{body}\n[N/Esc] Close")
         }
         AppState::Dialogue(beat) => format!("{}\n\n[Enter] Continue", beat.dialogue()),
         _ => return,

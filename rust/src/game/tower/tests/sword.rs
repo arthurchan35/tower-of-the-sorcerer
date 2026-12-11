@@ -120,14 +120,12 @@ fn ordinary_walls_and_deferred_encounters_stay_on_the_board() {
     run.hero = loc(4, 9, 9);
     assert_eq!(
         run.tower.floor(4).get([9, 10].into()),
-        Some(&Tile::Blocker(Blocker::OldMan))
+        Some(&crate::game::NotepadElder::GuardDoors.tile())
     );
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::OldMan
-        }
-    ));
+    assert!(
+        matches!(run.step(Up), ActionResult::Bumped),
+        "teleporting next to him is not an ordinary approach"
+    );
     assert_eq!(run.hero, loc(4, 9, 9));
     run.hero = loc(5, 7, 0);
     assert!(matches!(

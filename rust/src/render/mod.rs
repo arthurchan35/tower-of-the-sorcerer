@@ -8,7 +8,7 @@ pub mod tiles;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::game::{CurrentFloor, GameSetup, GameTurn};
+use crate::game::{CurrentFloor, GameSetup, GameTurn, NotepadElder, story::StoryBeat};
 
 /// Side length of one rendered tile in pixels. Source spritesheets are 32 px;
 /// 64 keeps the scaling at an integer multiple (2×) for crisp pixel art when
@@ -57,11 +57,22 @@ impl Plugin for RenderPlugin {
                 .after(GameTurn),
         )
         .add_systems(OnEnter(AppState::Notepad), notepad::open)
-        .add_systems(OnEnter(notepad::ELDER_DIALOGUE), notepad::open)
+        .add_systems(
+            OnEnter(AppState::Dialogue(StoryBeat::NotepadClue(
+                NotepadElder::GuardDoors,
+            ))),
+            notepad::open,
+        )
+        .add_systems(
+            OnEnter(AppState::Dialogue(StoryBeat::NotepadClue(
+                NotepadElder::MerchantAdvice,
+            ))),
+            notepad::open,
+        )
         .add_systems(
             Update,
             notepad::fit.run_if(|state: Res<State<AppState>>| {
-                matches!(*state.get(), AppState::Notepad | notepad::ELDER_DIALOGUE)
+                *state.get() == AppState::Notepad || notepad::is_elder(state.get())
             }),
         )
         .add_systems(OnEnter(AppState::Handbook), handbook::open)

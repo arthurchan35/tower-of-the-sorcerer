@@ -56,6 +56,7 @@ pub struct Tower {
     pub(super) prison: PrisonBreak,
     pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
     pub(super) f6_merchant_note: bool,
+    pub(super) f4_guard_note: Option<super::notepad::GuardNote>,
     pub(super) enemy_names: HashMap<u32, String>,
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
@@ -140,8 +141,19 @@ impl Tower {
         self.floor(site.floor).get(site.at).is_none()
     }
 
-    pub(crate) fn notepad_entry(&self) -> Option<&'static str> {
-        self.f6_merchant_note.then_some(super::notepad::CLUE)
+    pub(crate) fn notepad_entries(&self) -> impl Iterator<Item = &'static str> {
+        use super::notepad::{Elder, GuardNote};
+        let guard = self.f4_guard_note.map(|_| Elder::GuardDoors.line());
+        let merchant = self
+            .f6_merchant_note
+            .then_some(Elder::MerchantAdvice.line());
+        if self.f4_guard_note == Some(GuardNote::AfterF6) {
+            [merchant, guard]
+        } else {
+            [guard, merchant]
+        }
+        .into_iter()
+        .flatten()
     }
 
     pub(crate) fn has_scepter(&self) -> bool {
@@ -325,6 +337,7 @@ impl Tower {
             start,
             handbook_cue: None,
             f6_merchant_note: false,
+            f4_guard_note: None,
             enemy_names: properties
                 .values()
                 .filter(|p| p.kind == ResourceKind::Enemy && !p.name.is_empty())
@@ -565,6 +578,7 @@ fn read_floor(
             || matches!(
                 (id, m.kind, m.id),
                 (4, ResourceKind::Environment, 2)
+                    | (4, ResourceKind::Actor, 5)
                     | (5, ResourceKind::Item, 11)
                     | (6, ResourceKind::Actor, 4)
             )
@@ -816,8 +830,15 @@ fn read_floor(
             (ResourceKind::Actor, 3) if (Location { floor: id, at }) == super::handbook::GIVER => {
                 super::handbook::ACTOR
             }
-            (ResourceKind::Actor, 4) if (Location { floor: id, at }) == super::notepad::ELDER => {
-                Tile::Story(StoryBeat::NotepadClue)
+            (ResourceKind::Actor, 4)
+                if (Location { floor: id, at }) == super::NotepadElder::MerchantAdvice.site() =>
+            {
+                super::NotepadElder::MerchantAdvice.tile()
+            }
+            (ResourceKind::Actor, 5)
+                if (Location { floor: id, at }) == super::NotepadElder::GuardDoors.site() =>
+            {
+                super::NotepadElder::GuardDoors.tile()
             }
             (ResourceKind::Actor, 3..=5) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 15 | 16) => {

@@ -341,7 +341,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
-            | StoryBeat::NotepadClue
+            | StoryBeat::NotepadClue(_)
             | StoryBeat::HolyWaterGift
             | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
@@ -491,7 +491,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::OldMan | Blocker::SymmetryGuide)
         | Tile::Story(
             StoryBeat::CaptiveGold
-            | StoryBeat::NotepadClue
+            | StoryBeat::NotepadClue(_)
             | StoryBeat::HolyWaterGift
             | StoryBeat::StoneManHint
             | StoryBeat::ArchmageHint
