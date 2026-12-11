@@ -16,7 +16,7 @@ use crate::game::{
 };
 use serde_json::{Value, json};
 
-fn approach(funded: bool) -> Run {
+pub(super) fn approach(funded: bool) -> Run {
     let mut r = if funded {
         let mut r = super::early_yellow_merchant::at_counter(true);
         assert_eq!(r.confirm(EarlyYellowKeyOffer), Some(vec![F7]));

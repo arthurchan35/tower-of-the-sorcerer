@@ -5,7 +5,7 @@ const GUARD_SITE: Location = Elder::GuardDoors.site();
 
 // From (2,2) on F5, take the regular downstairs and clear the F4 guard room's
 // yellow entrance and skeleton. The room has its own large potion and key.
-fn to_guard(r: &mut Run) {
+pub(super) fn to_guard(r: &mut Run) {
     r.follow("L U4 R2 U4 R2 D10 L5 U4 R2 U R7 U3");
     assert_eq!(r.hero, loc(4, 9, 9), "guard approach: {:?}", r.stats);
     r.follow("R L L R");
@@ -14,7 +14,7 @@ fn from_guard(r: &mut Run) {
     r.follow("D3 L7 D L2 D5 R4 U10 L2 D4 L2 D4 R");
     assert_eq!(r.hero, loc(5, 2, 2));
 }
-fn hear_guard(r: &mut Run) {
+pub(super) fn hear_guard(r: &mut Run) {
     let pre = save(r);
     let (hero, stats) = (r.hero, r.stats);
     assert!(matches!(r.step(Up), ActionResult::Dialogue(GUARD)));
@@ -101,7 +101,8 @@ fn checkpoint_requires_the_f4_approach_and_both_notes_actual_receipts() {
         Some(&Elder::GuardDoors.tile())
     );
     for position in ["first", "after_f6", "another clue"] {
-        let mut bad = plain.clone();
+        let mut bad = legacy.clone();
+        bad["content"] = json!("tower-f01-f50-v12");
         bad["f4_guard_note"] = json!(position);
         assert!(load(bad).is_err(), "note without departure");
     }
@@ -109,8 +110,10 @@ fn checkpoint_requires_the_f4_approach_and_both_notes_actual_receipts() {
     assert!(load(legacy).is_err(), "v11 cannot retire the F4 elder");
     hear_guard(&mut r);
     let recorded = save(&r);
-    assert_eq!(recorded["f4_guard_note"], "first");
+    assert_eq!(recorded["journal"], json!(["f4_guard_doors"]));
     let mut late = recorded.clone();
+    late["content"] = json!("tower-f01-f50-v12");
+    late.as_object_mut().unwrap().remove("journal");
     late["f4_guard_note"] = json!("after_f6");
     assert!(
         load(late).is_err(),
@@ -125,7 +128,7 @@ fn checkpoint_requires_the_f4_approach_and_both_notes_actual_receipts() {
         assert!(load(bad).is_err(), "forged without {site:?}");
     }
     let mut bad = recorded.clone();
-    bad["f4_guard_note"] = json!(["first", "first"]);
+    bad["journal"] = json!(["f4_guard_doors", "f4_guard_doors"]);
     assert!(load(bad).is_err(), "duplicate journal field content");
     let mut bad = plain;
     append(&mut bad, GUARD_SITE, "tunnel");

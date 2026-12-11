@@ -1,22 +1,29 @@
-//! The read-only page displays the two original clues in discovery order.
+//! The read-only page displays the original clues in discovery order.
 use crate::{
     app_state::AppState,
     game::{Tower, story::StoryBeat},
 };
-use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+use bevy::{prelude::*, text::LineHeight, ui::UiScale, window::PrimaryWindow};
 
-pub(super) fn is_elder(state: &AppState) -> bool {
-    matches!(state, AppState::Dialogue(StoryBeat::NotepadClue(_)))
+pub(super) fn is_advice(state: &AppState) -> bool {
+    matches!(
+        state,
+        AppState::Dialogue(StoryBeat::NotepadClue(_) | StoryBeat::EarlyBlueKeyTip)
+    )
 }
 
 #[derive(Component)]
 pub(super) struct Page;
 
 pub(super) fn open(mut commands: Commands, tower: Res<Tower>, state: Res<State<AppState>>) {
-    // The elder's one-time line must also fit for a player who never found the pad.
+    // Advice must also fit for a player who never found the pad.
+    let full_journal = *state.get() == AppState::Notepad && tower.notepad_entries().len() == 3;
     let text = match state.get() {
         AppState::Notepad => {
-            let entries = tower.notepad_entries().collect::<Vec<_>>().join("\n\n");
+            let entries = tower
+                .notepad_entries()
+                .collect::<Vec<_>>()
+                .join(if full_journal { "\n" } else { "\n\n" });
             let body = if entries.is_empty() {
                 "No notes yet."
             } else {
@@ -29,6 +36,11 @@ pub(super) fn open(mut commands: Commands, tower: Res<Tower>, state: Res<State<A
     };
     commands.spawn((
         Page,
+        if full_journal {
+            LineHeight::RelativeToFont(1.08)
+        } else {
+            LineHeight::default()
+        },
         DespawnOnExit(*state.get()),
         Text::new(text),
         TextColor(Color::srgb(0.96, 0.94, 0.86)),
@@ -36,9 +48,9 @@ pub(super) fn open(mut commands: Commands, tower: Res<Tower>, state: Res<State<A
         GlobalZIndex(20),
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Percent(7.0),
-            right: Val::Percent(7.0),
-            top: Val::Percent(8.0),
+            left: Val::Percent(if full_journal { 3.0 } else { 7.0 }),
+            right: Val::Percent(if full_journal { 3.0 } else { 7.0 }),
+            top: Val::Percent(if full_journal { 3.0 } else { 8.0 }),
             padding: UiRect::all(Val::VMin(2.0)),
             ..default()
         },

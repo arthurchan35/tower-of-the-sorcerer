@@ -58,6 +58,10 @@ impl Plugin for RenderPlugin {
         )
         .add_systems(OnEnter(AppState::Notepad), notepad::open)
         .add_systems(
+            OnEnter(AppState::Dialogue(StoryBeat::EarlyBlueKeyTip)),
+            notepad::open,
+        )
+        .add_systems(
             OnEnter(AppState::Dialogue(StoryBeat::NotepadClue(
                 NotepadElder::GuardDoors,
             ))),
@@ -72,7 +76,7 @@ impl Plugin for RenderPlugin {
         .add_systems(
             Update,
             notepad::fit.run_if(|state: Res<State<AppState>>| {
-                *state.get() == AppState::Notepad || notepad::is_elder(state.get())
+                *state.get() == AppState::Notepad || notepad::is_advice(state.get())
             }),
         )
         .add_systems(OnEnter(AppState::Handbook), handbook::open)

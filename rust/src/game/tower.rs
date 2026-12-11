@@ -55,8 +55,7 @@ pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
     pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
-    pub(super) f6_merchant_note: bool,
-    pub(super) f4_guard_note: Option<super::notepad::GuardNote>,
+    pub(super) journal: super::notepad::Journal,
     pub(super) enemy_names: HashMap<u32, String>,
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
@@ -141,19 +140,8 @@ impl Tower {
         self.floor(site.floor).get(site.at).is_none()
     }
 
-    pub(crate) fn notepad_entries(&self) -> impl Iterator<Item = &'static str> {
-        use super::notepad::{Elder, GuardNote};
-        let guard = self.f4_guard_note.map(|_| Elder::GuardDoors.line());
-        let merchant = self
-            .f6_merchant_note
-            .then_some(Elder::MerchantAdvice.line());
-        if self.f4_guard_note == Some(GuardNote::AfterF6) {
-            [merchant, guard]
-        } else {
-            [guard, merchant]
-        }
-        .into_iter()
-        .flatten()
+    pub(crate) fn notepad_entries(&self) -> impl ExactSizeIterator<Item = &'static str> + '_ {
+        self.journal.entries().map(super::notepad::Note::line)
     }
 
     pub(crate) fn has_scepter(&self) -> bool {
@@ -336,8 +324,7 @@ impl Tower {
         Ok(Self {
             start,
             handbook_cue: None,
-            f6_merchant_note: false,
-            f4_guard_note: None,
+            journal: Default::default(),
             enemy_names: properties
                 .values()
                 .filter(|p| p.kind == ResourceKind::Enemy && !p.name.is_empty())

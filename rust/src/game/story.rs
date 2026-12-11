@@ -303,9 +303,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
                 "KEY MERCHANT\nFind the Lucky Coin and every battle you win will earn twice the gold."
             }
             Self::EarlyBlueKeyOffer => "KEY MERCHANT\nOne blue key for 50 gold. Interested?",
-            Self::EarlyBlueKeyTip => {
-                "KEY MERCHANT\nThe tower has 50 floors. Every ten floors a boss guards the way. Defeat it to enter the next area."
-            }
+            Self::EarlyBlueKeyTip => super::notepad::Note::F6MerchantBosses.line(),
             Self::EarlyYellowKeyOffer => "KEY MERCHANT\nFive yellow keys for 50 gold. Want them?",
             Self::EarlyYellowKeyTip => {
                 "KEY MERCHANT\nImprove defense first. Raise attack only when it is below enemy defense."
@@ -851,6 +849,9 @@ pub(super) fn confirm(
             | StoryBeat::ClockHint
             | StoryBeat::WizardHint
     ) {
+        if beat == StoryBeat::EarlyBlueKeyTip && tower.has_notepad() {
+            tower.journal.record(super::notepad::Note::F6MerchantBosses);
+        }
         tower.clear(site);
         return Some(done(vec![site]));
     }
