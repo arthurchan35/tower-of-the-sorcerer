@@ -1,4 +1,4 @@
-//! The Clay and Fire Jars are solid, repeatable counters. A purchase changes only
+//! The tower’s jars are solid, repeatable counters. A purchase changes only
 //! ordinary player stats; there is no pending roll or shop receipt to serialize.
 use std::ops::Range;
 
@@ -45,24 +45,25 @@ pub(super) const FIRE: Jar = Jar {
     stat: 4..20,
     gold: 40..200,
 };
+pub(super) const WATER: Jar = Jar {
+    site: Location {
+        floor: 32,
+        at: TilePos { col: 9, row: 1 },
+    },
+    actor: 28,
+    offer: StoryBeat::WaterJarOffer,
+    name: "Water Jar",
+    price: 100,
+    hp: 200..800,
+    stat: 8..40,
+    gold: 80..400,
+};
 pub(super) const CLAY_DOOR: TilePos = TilePos { col: 5, row: 7 };
 
 pub(super) fn on_floor(floor: i32) -> Option<&'static Jar> {
-    [&CLAY, &FIRE]
+    [&CLAY, &FIRE, &WATER]
         .into_iter()
         .find(|jar| jar.site.floor == floor)
-}
-
-/// Only ordinary ground reached through the paid blue door can buy the Clay Jar.
-/// The original Fire Jar keeps its existing contact rules.
-pub(super) fn clay_contact(tower: &Tower, hero: Location, rules: TurnRules) -> bool {
-    !rules.invulnerable
-        && !rules.no_clip
-        && hero.floor == CLAY.site.floor
-        && hero.at.in_bounds()
-        && tower.prison.escaped(tower)
-        && tower.floor(CLAY.site.floor).get(CLAY_DOOR).is_none()
-        && tower.ordinary_berths(CLAY.site).any(|at| at == hero)
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -86,6 +87,42 @@ impl Jar {
         }
     }
 
+    /// Bumping the counter or confirming an offer requires the same live berth.
+    /// The Fire Jar retains its original adjacency rule; the other two rooms are gated.
+    pub(super) fn can_touch(
+        &self,
+        tower: &Tower,
+        hero: Location,
+        site: Location,
+        rules: TurnRules,
+    ) -> bool {
+        if site != self.site
+            || hero.floor != site.floor
+            || !hero.at.in_bounds()
+            || hero.at.col.abs_diff(site.at.col) + hero.at.row.abs_diff(site.at.row) != 1
+            || tower.floor(site.floor).get(site.at) != Some(&Tile::Story(self.offer))
+        {
+            return false;
+        }
+        let open = match self.offer {
+            StoryBeat::ClayJarOffer => {
+                tower.prison.escaped(tower) && tower.floor(site.floor).get(CLAY_DOOR).is_none()
+            }
+            StoryBeat::WaterJarOffer => {
+                tower.knight_captain.modal().is_none()
+                    && tower
+                        .floor(site.floor)
+                        .get(super::knight_captain::TRIGGER.at)
+                        .is_none()
+            }
+            StoryBeat::FireJarOffer => return true,
+            _ => return false,
+        };
+        open && !rules.invulnerable
+            && !rules.no_clip
+            && tower.ordinary_berths(site).any(|at| at == hero)
+    }
+
     pub(super) fn confirm(
         &self,
         tower: &Tower,
@@ -93,12 +130,7 @@ impl Jar {
         stats: &mut PlayerStats,
         rules: TurnRules,
     ) -> Option<Confirmation> {
-        if hero.floor != self.site.floor
-            || !hero.at.in_bounds()
-            || hero.at.col.abs_diff(self.site.at.col) + hero.at.row.abs_diff(self.site.at.row) != 1
-            || tower.floor(self.site.floor).get(self.site.at) != Some(&Tile::Story(self.offer))
-            || (self.offer == StoryBeat::ClayJarOffer && !clay_contact(tower, hero, rules))
-        {
+        if !self.can_touch(tower, hero, self.site, rules) {
             return None;
         }
         let status = self.purchase_with(stats, || {
@@ -183,6 +215,7 @@ mod tests {
         for (jar, hp, stat, gold) in [
             (&CLAY, 50..200, 2..10, 20..100),
             (&FIRE, 100..400, 4..20, 40..200),
+            (&WATER, 200..800, 8..40, 80..400),
         ] {
             let table: [(Range<i32>, Range<i32>, GiftMaker); 4] = [
                 (0..31, hp, Gift::Health),
@@ -209,7 +242,7 @@ mod tests {
 
     #[test]
     fn only_an_affordable_live_purchase_rolls_and_an_entropy_failure_does_not_charge() {
-        for jar in [&CLAY, &FIRE] {
+        for jar in [&CLAY, &FIRE, &WATER] {
             let mut stats = funded(jar.price - 1);
             assert_eq!(
                 jar.purchase_with(&mut stats, || panic!("unfunded roll")),
@@ -366,5 +399,79 @@ mod tests {
             "Won 20 gold (-5 after fee)."
         );
         assert_eq!(exact.gold, MAX_SAVED_STAT - 5);
+    }
+    #[test]
+    fn water_gifts_charge_one_hundred_once_and_do_not_apply_the_lucky_coin() {
+        let base = PlayerStats {
+            has_lucky_coin: true,
+            ..funded(100)
+        };
+        let paid = PlayerStats { gold: 0, ..base };
+        for (gift, expected, status) in [
+            (
+                Gift::Health(799),
+                PlayerStats {
+                    health: base.health + 799,
+                    ..paid
+                },
+                "Spent 100 gold: +799 HP.",
+            ),
+            (
+                Gift::Attack(8),
+                PlayerStats {
+                    attack: base.attack + 8,
+                    ..paid
+                },
+                "Spent 100 gold: +8 ATK.",
+            ),
+            (
+                Gift::Defense(39),
+                PlayerStats {
+                    defense: base.defense + 39,
+                    ..paid
+                },
+                "Spent 100 gold: +39 DEF.",
+            ),
+            (
+                Gift::Gold(80),
+                PlayerStats { gold: 80, ..paid },
+                "Won 80 gold (-20 after fee).",
+            ),
+            (
+                Gift::Gold(100),
+                PlayerStats { gold: 100, ..paid },
+                "Won 100 gold (+0 after fee).",
+            ),
+            (
+                Gift::Gold(399),
+                PlayerStats { gold: 399, ..paid },
+                "Won 399 gold (+299 after fee).",
+            ),
+        ] {
+            let mut actual = base;
+            assert_eq!(WATER.purchase_with(&mut actual, || Some(gift)), status);
+            assert_eq!(actual, expected);
+        }
+        for (starting, success) in [(MAX_SAVED_STAT - 299, true), (MAX_SAVED_STAT - 298, false)] {
+            let mut stats = funded(starting);
+            let result = WATER.purchase_with(&mut stats, || Some(Gift::Gold(399)));
+            assert_eq!(result.contains("No gold spent"), !success);
+            assert_eq!(stats.gold, if success { MAX_SAVED_STAT } else { starting });
+        }
+        let full = PlayerStats {
+            health: MAX_SAVED_STAT,
+            attack: MAX_SAVED_STAT,
+            defense: MAX_SAVED_STAT,
+            ..base
+        };
+        for gift in [Gift::Health(200), Gift::Attack(8), Gift::Defense(39)] {
+            let mut stats = full;
+            assert!(
+                WATER
+                    .purchase_with(&mut stats, || Some(gift))
+                    .contains("No gold spent")
+            );
+            assert_eq!(stats, full);
+        }
     }
 }

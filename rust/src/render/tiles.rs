@@ -504,6 +504,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         ) => Color::srgb(0.73, 0.64, 0.46),
         Tile::Story(StoryBeat::ClayJarOffer) => Color::srgb(0.72, 0.45, 0.30),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
+        Tile::Story(StoryBeat::WaterJarOffer) => Color::srgb(0.27, 0.64, 0.87),
         Tile::Blocker(Blocker::DormantItem(_) | Blocker::GoldenJarMerchant) => {
             Color::srgb(0.95, 0.72, 0.25)
         }
