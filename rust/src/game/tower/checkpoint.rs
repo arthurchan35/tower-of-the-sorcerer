@@ -1810,7 +1810,7 @@ impl Checkpoint {
         );
         ensure!(
             !supports_jade || !pickaxe_taken || foothold::pickaxe_reachable(&staged),
-            "Pickaxe could not have been collected through the F14–15 approach"
+            "Pickaxe could not have been collected through the F14-15 approach"
         );
         ensure!(
             self.stats.weapon != Some(Weapon::SilverSword) || sword_collected,

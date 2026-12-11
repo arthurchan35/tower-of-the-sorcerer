@@ -126,7 +126,7 @@ impl Plugin for GamePlugin {
 
 fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<StatusMessage>) {
     commands.spawn((Player, PlayerStats::default(), tower.start.at));
-    status.0 = format!("Floor {} — find the stairs.", tower.start.floor);
+    status.0 = format!("Floor {} - find the stairs.", tower.start.floor);
 }
 
 #[derive(SystemParam)]
@@ -345,7 +345,7 @@ fn advance_turn(
                         Err(flyer::Refusal::Ground) => "Use the Up Flyer on ordinary F43 ground, without dev powers. You keep it.".into(),
                         Err(flyer::Refusal::Unsafe(None)) => "Cannot pierce the two Elite Guards. You keep the Up Flyer.".into(),
                         Err(flyer::Refusal::Unsafe(Some(n))) => format!("Need {n} more HP for both Elite Guards. You keep the Up Flyer."),
-                        Err(flyer::Refusal::Purse) => "Make room for both guards’ gold first. You keep the Up Flyer.".into(),
+                        Err(flyer::Refusal::Purse) => "Make room for both guards' gold first. You keep the Up Flyer.".into(),
                     };
                 }
                 break;
@@ -540,7 +540,7 @@ fn describe(result: &ActionResult) -> String {
             hp_needed: Some(hp),
         } => format!("The guards together would kill you. Need {hp} more HP to enter."),
         ActionResult::VaultRefused { hp_needed: None } => {
-            "You cannot pierce every guard’s armor. The vault stays open.".into()
+            "You cannot pierce every guard's armor. The vault stays open.".into()
         }
         ActionResult::CombatRewardLimit => "Make room for the battle gold first.".into(),
         ActionResult::GauntletRefused { hp_needed: None } => {
@@ -552,13 +552,13 @@ fn describe(result: &ActionResult) -> String {
             format!("The whole formation would kill you. Need {hp} more HP. You can still retreat.")
         }
         ActionResult::KnightRefused { hp_needed: None } => {
-            "You cannot pierce the Knight Captain’s armor. The stairs behind you are clear.".into()
+            "You cannot pierce the Knight Captain's armor. The stairs behind you are clear.".into()
         }
         ActionResult::KnightRefused {
             hp_needed: Some(hp),
         } => format!("The Knight Captain would kill you. Need {hp} more HP. You can go back."),
         ActionResult::FinaleRefused { hp_needed: None } => {
-            "One-way portal: you cannot pierce the final demon’s armor.".into()
+            "One-way portal: you cannot pierce the final demon's armor.".into()
         }
         ActionResult::FinaleRefused { hp_needed: Some(n) } => {
             format!("One-way portal: need {n} more HP. You can still retreat.")
@@ -616,12 +616,12 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::SacredSwordLimit => "The full sword bonus exceeds your attack limit.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),
         ActionResult::ClockSolved => {
-            "Three o’clock. The clock doors open; a Mirror appears at the center.".into()
+            "Three o'clock. The clock doors open; a Mirror appears at the center.".into()
         }
         ActionResult::PickedUp {
             item: ItemKind::PharaohScepter,
             ..
-        } => "Pharaoh’s Scepter: Page Up / Down beside stairs revisits discovered routes.".into(),
+        } => "Pharaoh's Scepter: Page Up / Down beside stairs revisits discovered routes.".into(),
         ActionResult::PickedUp {
             item: ItemKind::Mirror,
             ..
@@ -685,7 +685,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::BlockedBy { blocker } => match blocker {
             Blocker::DragonBody => "The Magic Dragon blocks this chamber. Find another way around.",
             Blocker::DragonSeal => "The Dragon still seals this gate.",
-            Blocker::ThiefWall => "Solid stone. Try the thief’s old prison on floor 2.",
+            Blocker::ThiefWall => "Solid stone. Try the thief's old prison on floor 2.",
             Blocker::VaultSidePassage => "This side passage is not open yet.",
             Blocker::MagicDoor => "The magic door is sealed.",
             Blocker::Figure(_) => "The figure blocks the way.",

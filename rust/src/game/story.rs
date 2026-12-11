@@ -223,12 +223,12 @@ impl StoryBeat {
             Self::Gauntlet(cue) => cue.line(),
             Self::Captain(beat) => beat.dialogue(),
             Self::KnightCharge => {
-                "KNIGHT CAPTAIN\nSo you’ve made it this far. Let’s see what you can do!"
+                "KNIGHT CAPTAIN\nSo you've made it this far. Let's see what you can do!"
             }
             Self::KnightRetreat => {
                 "KNIGHT CAPTAIN\nI was only warming up. Meet me on floor 40 for the real fight!"
             }
-            Self::ClockHint => "OLD MAN\nThey say a teleporting treasure appears at three o’clock.",
+            Self::ClockHint => "OLD MAN\nThey say a teleporting treasure appears at three o'clock.",
             Self::EarthquakeHint => {
                 "OLD MAN\nThe walls of this treasury hide a fortune. With the Earthquake scroll, you could bring them down."
             }
@@ -256,7 +256,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::Puppet(super::PuppetCue::Challenge) => {
                 "PRINCESS\nChosen child, this is your destiny. If you do not fear death, cross time and space to reach me!"
             }
-            Self::Puppet(super::PuppetCue::Recognition) => "HERO\nWhat? It’s a doll?",
+            Self::Puppet(super::PuppetCue::Recognition) => "HERO\nWhat? It's a doll?",
             Self::ArchmageWarning => "MYSTERIOUS STRANGER\nKill! The! Intruder!",
             Self::ArchmageHint => {
                 "OLD MAN\nThis tower belongs to the Archmage on floor 25. Find stronger equipment before you face him."
@@ -284,7 +284,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
                 "KEY MERCHANT\nFour yellow keys and one blue key. Buy the whole set for 1000 gold?"
             }
             Self::KeyBundleTip => {
-                "KEY MERCHANT\nThere are 50 floors in the tower. You can’t reach the top directly."
+                "KEY MERCHANT\nThere are 50 floors in the tower. You can't reach the top directly."
             }
             Self::EarthquakeOffer => {
                 "MERCHANT\nAn Earthquake scroll for 4000 gold. It will bring down the walls of the F37 treasury. Buy it?"
@@ -294,7 +294,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             }
             Self::HealingOffer => "MERCHANT\nI can add 2000 HP for 1000 gold. Interested?",
             Self::HealingTip => {
-                "MERCHANT\nThe Sacred Shield protects you from magic. It’s hidden in another world."
+                "MERCHANT\nThe Sacred Shield protects you from magic. It's hidden in another world."
             }
             Self::YellowKeyOffer => "KEY MERCHANT\nThree yellow keys for 200 gold. Want them?",
             Self::YellowKeyTip => {
@@ -312,16 +312,16 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::RedKeyTip => "MERCHANT\nLook for unusual walls on floors 5, 9, 14, 16, and 18.",
             Self::BlueKeyOffer => "MERCHANT\nI have one blue key for sale. Buy it for 200 gold?",
             Self::BlueKeyTip => {
-                "MERCHANT\nThere’s a Cross hidden higher in the tower. Against Orcs and the Vampire, it doubles the damage you deal."
+                "MERCHANT\nThere's a Cross hidden higher in the tower. Against Orcs and the Vampire, it doubles the damage you deal."
             }
             Self::StoneManHint => {
-                "OLD MAN\nA Stone Man’s armor turns aside weak blows. Strengthen your attack before you try to fight one."
+                "OLD MAN\nA Stone Man's armor turns aside weak blows. Strengthen your attack before you try to fight one."
             }
             Self::JailedAgain => {
-                "THIEF\nYou found me again! I’ll dig a way around the Dragon. Meet me back on floor 35."
+                "THIEF\nYou found me again! I'll dig a way around the Dragon. Meet me back on floor 35."
             }
             Self::DragonFarewell => {
-                "THIEF\nThe tunnel is ready. Follow the loose stones around the Dragon. I’m off!"
+                "THIEF\nThe tunnel is ready. Follow the loose stones around the Dragon. I'm off!"
             }
             Self::UpperPassage(cue) => cue.line(),
             Self::Tunnel => {
