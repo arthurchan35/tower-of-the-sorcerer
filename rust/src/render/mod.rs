@@ -1,4 +1,5 @@
 pub mod animation;
+mod board_view;
 mod handbook;
 pub mod hud;
 mod notepad;
@@ -60,6 +61,7 @@ impl Plugin for RenderPlugin {
             )
                 .after(GameTurn),
         )
+        .add_systems(Update, board_view::fit_camera)
         .add_systems(OnEnter(AppState::Notepad), notepad::open)
         .add_systems(
             OnEnter(AppState::Dialogue(StoryBeat::EarlyYellowKeyTip)),
