@@ -103,7 +103,8 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     // In particular an unrevealed letter looks exactly like empty ground.
     if matches!(
         tile,
-        Tile::Story(StoryBeat::ArchmageWarning)
+        &crate::game::captain::thief::MARKER
+            | Tile::Story(StoryBeat::ArchmageWarning)
             | Tile::KnightVaultTrigger
             | Tile::ShieldPlate
             | Tile::LetterWall(LetterWall::Hidden)

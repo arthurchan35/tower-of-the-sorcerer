@@ -142,7 +142,12 @@ fn advance_turn(
     #[cfg(feature = "dev-tools")] mut tools: Option<ResMut<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
-    if intents.is_empty() && feedback.state.get() != &AppState::GauntletCharge {
+    if intents.is_empty()
+        && !matches!(
+            feedback.state.get(),
+            AppState::GauntletCharge | AppState::ThiefTravel
+        )
+    {
         return;
     }
     let Ok((mut pos, mut stats)) = player_q.single_mut() else {
@@ -152,6 +157,25 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
+    if feedback.state.get() == &AppState::ThiefTravel {
+        use captain::thief::{self, Milestone};
+        intents.clear();
+        match thief::tick(&mut tower, location, feedback.time.delta_secs()) {
+            Some(Milestone::Greet) => {
+                feedback.status.0 = "Press Enter to continue.".into();
+                feedback
+                    .next_state
+                    .set(AppState::Dialogue(captain::ThiefCue::Reunion.beat()));
+            }
+            Some(Milestone::Departed(site)) => {
+                feedback.changed.write(TileChanged(site));
+                feedback.status.0 = "The way to floor 11 is open.".into();
+                feedback.next_state.set(AppState::Playing);
+            }
+            None => {}
+        }
+        return;
+    }
     if feedback.state.get() == &AppState::GauntletCharge {
         intents.clear();
         if let Some(path) = gauntlet::ChargePath::current(&tower) {
@@ -206,6 +230,11 @@ fn advance_turn(
                     });
                 let state = if tower.finale.complete() && tower.finale.cue.is_none() {
                     AppState::CampaignComplete
+                } else if matches!(
+                    tower.captain.thief_scene(),
+                    Some(captain::thief::Scene::Leaving(_))
+                ) {
+                    AppState::ThiefTravel
                 } else if gauntlet::ChargePath::current(&tower).is_some() {
                     feedback.charge_clock.0 = 0.0;
                     AppState::GauntletCharge
@@ -348,6 +377,10 @@ fn advance_turn(
         let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
         feedback.status.0 = describe(&result);
         match result {
+            ActionResult::ThiefTravel => {
+                feedback.next_state.set(AppState::ThiefTravel);
+                break;
+            }
             ActionResult::ClockSolved => {
                 feedback.changed.write_batch(clock::FACE.map(TileChanged));
                 break;
@@ -527,6 +560,7 @@ fn describe(result: &ActionResult) -> String {
         }
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
+        ActionResult::ThiefTravel => "Footsteps echo from the southwest.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
         ActionResult::ArchmageRewardLimit => "The Archmage reward exceeds the stat limit.".into(),
         ActionResult::SacredRoomLimit => "This reward would exceed the stat limit.".into(),

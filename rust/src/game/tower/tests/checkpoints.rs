@@ -74,7 +74,7 @@ fn unassisted_chapter_resumes_each_stable_phase_and_partly_collected_spoils() {
     restore(&mut run); // Outro: new stair present, exit still blocked
     assert!(run.tower.landing(loc(10, 5, 0)).is_none());
     run.follow("D7 D");
-    run.confirm(StoryBeat::Captain(Outro)).unwrap();
+    super::captain::finish_thief_scene(&mut run);
     run.follow("D2");
     assert_eq!(run.hero, loc(11, 5, 1));
     restore(&mut run);
@@ -98,7 +98,10 @@ fn unassisted_chapter_resumes_each_stable_phase_and_partly_collected_spoils() {
     assert_eq!(run.hero, loc(11, 5, 1));
     run.step(Down);
     assert_eq!(run.hero, loc(10, 5, 1));
-    assert!(run.confirm(StoryBeat::Captain(Outro)).is_none());
+    assert!(
+        run.confirm(crate::game::captain::ThiefCue::Reunion.beat())
+            .is_none()
+    );
 }
 
 #[test]

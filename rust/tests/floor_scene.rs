@@ -763,3 +763,6 @@ mod handbook;
 
 #[path = "floor_scene/clock_mirror.rs"]
 mod clock_mirror;
+
+#[path = "floor_scene/thief_outro.rs"]
+mod thief_outro;
