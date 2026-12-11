@@ -6,6 +6,30 @@ use tower_of_the_sorcerer::{
 };
 
 #[test]
+fn opening_hint_and_dialogue_use_glyphs_in_the_stock_font() {
+    use tower_of_the_sorcerer::game::story::StoryBeat;
+
+    let mut app = game();
+    let label = singleton::<With<StatusLabel>>(app.world_mut());
+    assert_eq!(
+        app.world().get::<Text>(label).unwrap().0,
+        "Floor 1 - find the stairs."
+    );
+    for beat in [
+        StoryBeat::KnightCharge,
+        StoryBeat::ClockHint,
+        StoryBeat::DragonFarewell,
+    ] {
+        assert!(
+            beat.dialogue()
+                .bytes()
+                .all(|b| b == b'\n' || (b' '..=b'~').contains(&b)),
+            "unsupported glyph in {beat:?}"
+        );
+    }
+}
+
+#[test]
 fn guide_and_guards_are_distinct_animated_sprites_and_only_the_guide_leaves() {
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
@@ -217,7 +241,7 @@ fn clock_guide_leaves_without_replacing_the_clock_or_merchant_art() {
             .get::<Text>(label)
             .unwrap()
             .0
-            .contains("three o’clock")
+            .contains("three o'clock")
     );
     send(&mut app, TurnIntent::Confirm);
     assert_eq!(

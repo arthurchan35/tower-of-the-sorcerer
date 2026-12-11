@@ -235,7 +235,7 @@ pub(super) fn restore(
 // 1/1/3/1/1/3/2/1/2 lines. The last entry is its separate victory credit.
 const LINES: [&str; 18] = [
     "HERO\nHow did you get here? Who are you, really?",
-    "THIEF\nThe reason is…",
+    "THIEF\nThe reason is...",
     "HERO\nYou're the Demon King? How are you still alive?",
     "DEMON KING\nI cannot die. What you faced before was only a test of your abilities.",
     "HERO\nWhat?",
