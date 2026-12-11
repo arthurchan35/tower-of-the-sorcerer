@@ -149,7 +149,7 @@ pub enum StoryBeat {
     KnightCharge,
     KnightRetreat,
     FindLetters,
-    LetterPassage,
+    LetterPassage(super::LetterThiefCue),
     ClayJarOffer,
     FireJarOffer,
     HolyWaterGift,
@@ -247,10 +247,7 @@ impl StoryBeat {
                 "THIEF
 There's writing hidden in the walls of floor 23. Find every stroke, then come back."
             }
-            Self::LetterPassage => {
-                "THIEF
-You found the whole message! I can loosen this wall. The stairs are below us."
-            }
+            Self::LetterPassage(cue) => cue.line(),
             Self::ReadinessHint => {
                 "OLD MAN\nA traveler who reaches this floor with 1500 HP, 80 attack, 98 defense, one blue key and five yellow keys is well prepared for the climb."
             }
@@ -351,7 +348,7 @@ You found the whole message! I can loosen this wall. The stairs are below us."
             Self::FindLetters => {
                 "The thief waits for you to finish revealing the walls on floor 23."
             }
-            Self::LetterPassage => "The thief opens the wall and leaves. The stairs are clear.",
+            Self::LetterPassage(_) => "The thief heads down the passage.",
             Self::ReadinessHint => "The old man leaves you to choose your own path.",
             Self::Finale(_) => "Press Enter to continue.",
             Self::Puppet(super::PuppetCue::Challenge) => "Press Enter to continue.",
@@ -496,7 +493,7 @@ impl PrisonBreak {
             | StoryBeat::LetterHint
             | StoryBeat::ReadinessHint
             | StoryBeat::FindLetters
-            | StoryBeat::LetterPassage
+            | StoryBeat::LetterPassage(_)
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell
             | StoryBeat::UpperPassage(_)
@@ -626,6 +623,12 @@ pub(super) fn confirm(
     {
         return None;
     }
+    if tower
+        .letter_thief
+        .is_some_and(|scene| scene.beat() != Some(beat))
+    {
+        return None;
+    }
     let script = tower.prison;
     let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
@@ -680,7 +683,8 @@ pub(super) fn confirm(
         StoryBeat::JailedAgain => super::late_thief::JAIL,
         StoryBeat::DragonFarewell => super::late_thief::FRIEND,
         StoryBeat::UpperPassage(cue) => return super::upper_thief::confirm(tower, *hero, cue),
-        StoryBeat::FindLetters | StoryBeat::LetterPassage => LETTER_PASSAGE.thief,
+        StoryBeat::LetterPassage(cue) => return super::letter_thief::confirm(tower, *hero, cue),
+        StoryBeat::FindLetters => return super::letter_thief::dismiss_hint(tower, *hero),
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
         StoryBeat::Ambush => script.ambush,
         StoryBeat::Tunnel => thief,
@@ -691,18 +695,13 @@ pub(super) fn confirm(
     } else {
         (hero.at.col - site.at.col).abs() + (hero.at.row - site.at.row).abs() == 1
     };
-    let actor = if beat == StoryBeat::FindLetters {
-        StoryBeat::LetterPassage
-    } else {
-        beat
-    };
     if hero.floor != site.floor
         || !in_range
         || (matches!(site, EARLY_BLUE_MERCHANT | EARLY_YELLOW_MERCHANT)
             && !tower.can_shop_early(site, *hero, rules))
         || (matches!(beat, StoryBeat::YellowKeyTip | StoryBeat::HealingTip)
             && tower.floor(hero.floor).get(hero.at).is_some())
-        || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == actor)
+        || !matches!(tower.floor(site.floor).get(site.at), Some(Tile::Story(active)) if *active == beat)
     {
         return None;
     }
@@ -712,19 +711,6 @@ pub(super) fn confirm(
         }
         super::archmage::warn(tower);
         return Some(done(vec![site]));
-    }
-    if matches!(beat, StoryBeat::LetterPassage | StoryBeat::FindLetters) {
-        // Recheck the live board on confirmation, not just when showing the hint.
-        if tower.floor(hero.floor).get(hero.at).is_some()
-            || tower.all_letters_revealed() != (beat == StoryBeat::LetterPassage)
-        {
-            return None;
-        }
-        return if beat == StoryBeat::LetterPassage {
-            LETTER_PASSAGE.open(tower, beat).map(done)
-        } else {
-            Some(done(vec![]))
-        };
     }
     if matches!(beat, StoryBeat::JailedAgain | StoryBeat::DragonFarewell) {
         return super::late_thief::confirm(tower, *hero, beat).map(done);
@@ -905,6 +891,25 @@ impl ThiefPassage {
             at: self.wall,
             ..self.thief
         }
+    }
+
+    // Both passage thieves walk along one straight line and fade only at the stair.
+    pub(super) fn walk_pose(
+        self,
+        floor: i32,
+        stair: TilePos,
+        elapsed: f32,
+        walk: f32,
+        fade: f32,
+    ) -> Option<(TilePos, TilePos, f32, f32)> {
+        (floor == self.thief.floor).then(|| {
+            (
+                self.thief.at,
+                stair,
+                (elapsed / walk).min(1.),
+                (1. - (elapsed - walk).max(0.) / fade).max(0.),
+            )
+        })
     }
 
     pub(super) fn closed(self, floor: &Floor, beat: StoryBeat) -> bool {

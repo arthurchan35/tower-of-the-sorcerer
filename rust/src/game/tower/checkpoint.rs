@@ -376,8 +376,8 @@ impl Checkpoint {
         );
         ensure!(tower.finale.cue.is_none(), "finish the final scene first");
         ensure!(
-            tower.upper_thief.is_none(),
-            "finish the F15 thief scene first"
+            tower.upper_thief.is_none() && tower.letter_thief.is_none(),
+            "finish the thief passage scene first"
         );
         ensure!(
             !tower.vampire.is_transient(),
@@ -1154,7 +1154,7 @@ impl Checkpoint {
         staged
             .passage
             .restore(&mut staged, crate::game::upper_thief::GREETING, &empty)?;
-        LETTER_PASSAGE.restore(&mut staged, StoryBeat::LetterPassage, &empty)?;
+        LETTER_PASSAGE.restore(&mut staged, crate::game::letter_thief::GREETING, &empty)?;
         let jail = prison::Progress::project(
             &mut staged,
             max_floor >= 35,

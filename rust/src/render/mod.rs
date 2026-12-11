@@ -95,6 +95,8 @@ impl Plugin for RenderPlugin {
             .map(|c| c.beat())
             .into_iter()
             .chain(crate::game::UpperThiefCue::ALL.map(|c| c.beat()))
+            .chain(crate::game::LetterThiefCue::ALL.map(|c| c.beat()))
+            .chain([StoryBeat::FindLetters])
             .chain(NotepadElder::ALL.map(StoryBeat::NotepadClue))
         {
             app.add_systems(OnEnter(AppState::Dialogue(beat)), notepad::open);

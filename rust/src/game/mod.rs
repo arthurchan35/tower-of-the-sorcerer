@@ -30,6 +30,8 @@ mod holy_water;
 mod knight_captain;
 mod knight_vault;
 mod late_thief;
+pub(crate) mod letter_thief;
+pub use letter_thief::Cue as LetterThiefCue;
 mod magic_guard;
 mod octopus;
 mod pickaxe_cache;
@@ -176,6 +178,14 @@ fn advance_turn(
     if feedback.state.get() == &AppState::ThiefTravel {
         use captain::thief::{self, Milestone};
         intents.clear();
+        if tower.letter_thief.is_some() {
+            if let Some(site) = letter_thief::tick(&mut tower, feedback.time.delta_secs()) {
+                feedback.changed.write(TileChanged(site));
+                feedback.status.0 = "The way to floor 30 is open.".into();
+                feedback.next_state.set(AppState::Playing);
+            }
+            return;
+        }
         if tower.upper_thief.is_some() {
             if let Some(site) = upper_thief::tick(&mut tower, feedback.time.delta_secs()) {
                 feedback.changed.write(TileChanged(site));
@@ -258,6 +268,7 @@ fn advance_turn(
                     tower.captain.thief_scene(),
                     Some(captain::thief::Scene::Leaving(_))
                 ) || matches!(tower.upper_thief, Some(upper_thief::Scene::Leaving(_)))
+                    || matches!(tower.letter_thief, Some(letter_thief::Scene::Leaving(_)))
                 {
                     AppState::ThiefTravel
                 } else if gauntlet::ChargePath::current(&tower).is_some() {

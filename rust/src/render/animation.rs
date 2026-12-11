@@ -184,7 +184,7 @@ pub(crate) fn present_bats(
     }
 }
 
-/// One noninteractive thief overlay for F10 or the westbound F15 departure.
+/// One noninteractive thief overlay for the F10, F15 and F29 scenes.
 /// Its transform is a view of elapsed game time, never a movement or collision.
 #[derive(Component)]
 pub struct OutroThief;
@@ -198,7 +198,8 @@ pub(crate) fn present_thief(
 ) {
     let pose = crate::game::captain::thief::pose(&tower, floor.0)
         .map(|(a, b, t)| (a, b, t, 1.0))
-        .or_else(|| crate::game::upper_thief::pose(&tower, floor.0));
+        .or_else(|| crate::game::upper_thief::pose(&tower, floor.0))
+        .or_else(|| crate::game::letter_thief::pose(&tower, floor.0));
     let existing = actor.single_mut().ok();
     let Some((a, b, t, alpha)) = pose else {
         if let Some((entity, _, _)) = existing {

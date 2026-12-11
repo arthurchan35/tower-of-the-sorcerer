@@ -334,6 +334,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Story(
             StoryBeat::Handbook(_)
             | StoryBeat::UpperPassage(_)
+            | StoryBeat::LetterPassage(_)
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell,
         ) => "late_thief",
@@ -483,7 +484,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell
             | StoryBeat::UpperPassage(_)
-            | StoryBeat::LetterPassage
+            | StoryBeat::LetterPassage(_)
             | StoryBeat::FindLetters,
         ) => Color::srgb(0.46, 0.30, 0.53),
         Tile::Blocker(Blocker::OldMan | Blocker::SymmetryGuide)

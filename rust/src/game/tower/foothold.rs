@@ -105,7 +105,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (28, 0, 0) | (29, 5, 0) | (30, 5, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (28, 10, 0) | (29, 0, 0) | (30, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (28, 7, 7) => (Actor, 24, Tile::Blocker(Blocker::Merchant)),
-        (29, 5, 9) => (Actor, 25, Tile::Story(StoryBeat::LetterPassage)),
+        (29, 5, 9) => (Actor, 25, Tile::Story(crate::game::letter_thief::GREETING)),
         (29, 5, 8) => (Environment, 6, Tile::Wall),
         (30, 5, 7) => (Environment, 20, Tile::Blocker(Blocker::MagicDoor)),
         (31, 5, 0) | (32, 10, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
