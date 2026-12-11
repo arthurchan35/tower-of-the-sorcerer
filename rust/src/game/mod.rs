@@ -22,6 +22,8 @@ pub use gauntlet::Cue as GauntletCue;
 pub mod floor;
 mod guard_cache;
 mod guard_gate;
+pub(crate) mod handbook;
+pub use handbook::Cue as HandbookCue;
 mod holy_water;
 mod knight_captain;
 mod knight_vault;
@@ -82,18 +84,28 @@ impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         let tower = Tower::bundled().expect("invalid bundled tower");
         app.init_state::<AppState>()
+            .add_plugins(handbook::HandbookPlugin)
             .insert_resource(CurrentFloor(tower.start.floor))
             .insert_resource(tower)
             .init_resource::<StatusMessage>()
             .init_resource::<ChargeClock>()
             .add_message::<TileChanged>()
             .init_resource::<save_slot::SaveSlot>()
-            .configure_sets(Update, (save_slot::CheckpointInput, GameTurn).chain())
+            .configure_sets(
+                Update,
+                (
+                    handbook::HandbookControls,
+                    save_slot::CheckpointInput,
+                    GameTurn,
+                )
+                    .chain(),
+            )
             .add_systems(
                 Update,
                 save_slot::checkpoint_input
                     .in_set(save_slot::CheckpointInput)
-                    .run_if(save_slot::requested),
+                    .run_if(save_slot::requested)
+                    .run_if(not(handbook::modal)),
             )
             .add_systems(Startup, setup_player.in_set(GameSetup))
             .add_systems(
@@ -199,6 +211,12 @@ fn advance_turn(
                     next.map_or(AppState::Playing, AppState::Dialogue)
                 };
                 feedback.next_state.set(state);
+                break;
+            }
+            (AppState::Dialogue(story::StoryBeat::Handbook(_)), TurnIntent::Decline) => {
+                tower.handbook_cue = None;
+                feedback.status.0 = "The thief keeps the Handbook for you.".into();
+                feedback.next_state.set(AppState::Playing);
                 break;
             }
             (AppState::Dialogue(beat), TurnIntent::Decline) if beat.is_offer() => {

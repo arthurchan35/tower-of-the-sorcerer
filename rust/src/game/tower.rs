@@ -54,6 +54,8 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
+    pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
+    pub(super) enemy_names: HashMap<u32, String>,
     pub(super) passage: ThiefPassage,
     guard_gates: GuardGates,
     pub(super) captain: CaptainChapter,
@@ -93,6 +95,24 @@ impl Tower {
 
     pub(super) fn clock_ground(&self, hero: Location) -> bool {
         foothold::rooted_ground(self, super::clock::ENTRY, hero)
+    }
+
+    pub(crate) fn has_handbook(&self) -> bool {
+        let giver = super::handbook::GIVER;
+        self.floor(giver.floor).get(giver.at).is_none()
+    }
+
+    /// The old giver square and stairs from above can never prove his own receipt.
+    pub(super) fn handbook_berths(&self) -> impl Iterator<Item = Location> {
+        use super::{Direction::*, handbook::GIVER};
+        let ground = foothold::walkable(self, self.start, 1..=GIVER.floor, false, Some(GIVER));
+        [Up, Down, Left, Right]
+            .into_iter()
+            .map(|d| Location {
+                at: GIVER.at.step(d),
+                ..GIVER
+            })
+            .filter(move |s| ground.contains(s) && self.floor(s.floor).get(s.at).is_none())
     }
 
     pub(crate) fn has_scepter(&self) -> bool {
@@ -274,6 +294,12 @@ impl Tower {
             .collect();
         Ok(Self {
             start,
+            handbook_cue: None,
+            enemy_names: properties
+                .values()
+                .filter(|p| p.kind == ResourceKind::Enemy && !p.name.is_empty())
+                .map(|p| (p.id, p.name.clone()))
+                .collect(),
             earthquake: None,
             flyer: None,
             stair_visits: None,
@@ -750,6 +776,9 @@ fn read_floor(
             (ResourceKind::Actor, 33) if (Location { floor: id, at }) == super::captives::BOON => {
                 Tile::Story(StoryBeat::CaptiveBoon)
             }
+            (ResourceKind::Actor, 3) if (Location { floor: id, at }) == super::handbook::GIVER => {
+                super::handbook::ACTOR
+            }
             (ResourceKind::Actor, 3..=5) => Tile::Blocker(Blocker::OldMan),
             (ResourceKind::Actor, 16) if super::fire_jar::SITE == (Location { floor: id, at }) => {
                 ensure!(
@@ -863,6 +892,12 @@ fn read_floor(
                 && floor.get(ITEM.at) == Some(&Tile::Item(ItemKind::LuckyCoin))
                 && floor.get(EXIT.at) == Some(&Tile::Stairs(Stair::Up)),
             "incomplete F0 room"
+        );
+    }
+    if id == super::handbook::GIVER.floor {
+        ensure!(
+            floor.get(super::handbook::GIVER.at) == Some(&super::handbook::ACTOR),
+            "missing F3 Handbook giver"
         );
     }
     if id == super::scepter::ITEM.floor {

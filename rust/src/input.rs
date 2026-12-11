@@ -2,7 +2,11 @@ use bevy::prelude::*;
 
 use crate::{
     app_state::AppState,
-    game::{Direction, Stair, save_slot::CheckpointInput},
+    game::{
+        Direction, Stair,
+        handbook::{BookInput, HandbookControls},
+        story::StoryBeat,
+    },
 };
 
 #[derive(Clone, Copy, Debug, Message)]
@@ -27,7 +31,8 @@ pub struct InputPlugin;
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<TurnIntent>()
-            .add_systems(Update, keyboard_input.before(CheckpointInput));
+            .add_message::<BookInput>()
+            .add_systems(Update, keyboard_input.before(HandbookControls));
     }
 }
 
@@ -36,10 +41,13 @@ fn keyboard_input(
     keys: Res<ButtonInput<KeyCode>>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut writer: MessageWriter<TurnIntent>,
+    mut book: MessageWriter<BookInput>,
 ) {
     match state.get() {
         AppState::Dialogue(beat) => {
-            if beat.is_offer() && keys.just_pressed(KeyCode::Escape) {
+            if (beat.is_offer() || matches!(beat, StoryBeat::Handbook(_)))
+                && keys.just_pressed(KeyCode::Escape)
+            {
                 writer.write(TurnIntent::Decline);
             } else if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
                 writer.write(TurnIntent::Confirm);
@@ -52,8 +60,28 @@ fn keyboard_input(
             }
             return;
         }
+        AppState::Handbook => {
+            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyK) {
+                book.write(BookInput::Close);
+            } else {
+                let up = keys.just_pressed(KeyCode::ArrowUp);
+                let down = keys.just_pressed(KeyCode::ArrowDown);
+                if up != down {
+                    book.write(if up {
+                        BookInput::Previous
+                    } else {
+                        BookInput::Next
+                    });
+                }
+            }
+            return;
+        }
         AppState::GauntletCharge | AppState::GameOver => return,
         AppState::Playing => {}
+    }
+    if keys.just_pressed(KeyCode::KeyK) {
+        book.write(BookInput::Open);
+        return;
     }
     let up = keys.just_pressed(KeyCode::PageUp);
     let down = keys.just_pressed(KeyCode::PageDown);

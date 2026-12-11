@@ -1,4 +1,5 @@
 pub mod animation;
+mod handbook;
 pub mod hud;
 pub mod sprite_catalog;
 pub mod tiles;
@@ -53,6 +54,13 @@ impl Plugin for RenderPlugin {
                 hud::sync_dialogue,
             )
                 .after(GameTurn),
+        )
+        .add_systems(OnEnter(AppState::Handbook), handbook::open)
+        .add_systems(
+            Update,
+            handbook::sync_page
+                .after(GameTurn)
+                .run_if(in_state(AppState::Handbook)),
         )
         .add_systems(OnEnter(AppState::GameOver), hud::announce_game_over);
     }

@@ -97,7 +97,8 @@ const SCEPTER: &str = "tower-f01-f50-v5";
 const DOWN_FLYER: &str = "tower-f01-f50-v6";
 const LUCKY_COIN: &str = "tower-f01-f50-v7";
 const EARLY_YELLOW_SHOP: &str = "tower-f01-f50-v8";
-pub(super) const CONTENT: &str = "tower-f01-f50-v9";
+const EARLY_BLUE_SHOP: &str = "tower-f01-f50-v9";
+pub(super) const CONTENT: &str = "tower-f01-f50-v10";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -356,6 +357,10 @@ impl Checkpoint {
         );
         ensure!(tower.finale.cue.is_none(), "finish the final scene first");
         let demon = demon::capture(tower)?;
+        ensure!(
+            tower.handbook_cue.is_none(),
+            "finish the Handbook dialogue first"
+        );
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
         for site in board_cells(&baseline) {
@@ -468,7 +473,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let early_blue_era = self.content == CONTENT;
+        let handbook_era = self.content == CONTENT;
+        let early_blue_era = handbook_era || self.content == EARLY_BLUE_SHOP;
         let early_yellow_era = early_blue_era || self.content == EARLY_YELLOW_SHOP;
         let coin_era = early_yellow_era || self.content == LUCKY_COIN;
         let spent_down = self.down_flyer == Some(down_flyer::Phase::Spent);
@@ -611,6 +617,11 @@ impl Checkpoint {
         ensure!(
             !chamber_claim || self.flyer == Some(flyer::Flyer::Spent),
             "F44 without a spent Up Flyer"
+        );
+        use crate::game::handbook::GIVER;
+        ensure!(
+            handbook_era || !claims(|s| s == GIVER),
+            "F3 Handbook before its revision"
         );
         ensure!(
             early_blue_era || !claims(|s| s == EARLY_BLUE_MERCHANT),
@@ -1278,6 +1289,10 @@ impl Checkpoint {
             if matches {
                 continue;
             }
+            if site == GIVER {
+                ensure!(empty(site), "invalid F3 Handbook receipt");
+                continue; // Keep him solid until the original approach has been proven.
+            }
             if captives::SITES.contains(&site) {
                 ensure!(
                     captives_era && empty(site),
@@ -1791,6 +1806,13 @@ impl Checkpoint {
                 ),
             "unreachable F45 healing merchant"
         );
+        if empty(GIVER) {
+            ensure!(
+                staged.prison.escaped(&staged) && staged.handbook_berths().next().is_some(),
+                "F3 Handbook before escape or ordinary giver approach"
+            );
+            staged.clear(GIVER);
+        }
         // Both original approach tiles connect to this east berth without ever
         // stepping through the merchant, even after he leaves.
         ensure!(

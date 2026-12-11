@@ -17,6 +17,7 @@ cargo run --locked
 | --- | --- |
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
 | Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
+| K | Open the Monster Handbook after the F3 thief gives it to you. Up / Down turn pages; K or Esc closes it. Forecasts cover one melee fight, not spells or formations. |
 | P | Spend the Pickaxe once: F37 northwest for the Bomb, F37 northeast for a red key, or the F48 landing for the Jade Sword. Elsewhere you keep it. |
 | Page Up / Page Down | With the Pharaoh’s Scepter, revisit F1–F3 beside a stair. After the F41 wall rises, Page Up beside its north stair returns to the visited F42; Page Down beside its south stair returns to F40. |
 | M | Use the Clock Mirror once to reflect on F39, or cross the raised F41 wall from (5,2) to (5,8). An unsafe reflection keeps the Mirror. |

@@ -86,6 +86,16 @@ fn one_blue_key_separate_boss_hint_and_a_real_later_spend_survive_restart() {
         }
     ));
     assert_eq!(r.stats.blue_keys, 0);
+    let expected = save(&r);
+    let mut v9 = expected.clone();
+    v9["content"] = json!("tower-f01-f50-v9");
+    assert_eq!(
+        save(&load(v9.clone()).unwrap()),
+        expected,
+        "v9 blue purchased then spent"
+    );
+    v9["stats"]["blue_keys"] = json!(1);
+    assert!(load(v9).is_err(), "v9 still validates the spent blue");
     restore(&mut r);
     assert!(r.tower.floor(6).get(SELLER.at).is_none());
     assert!(r.tower.floor(8).get([2, 0].into()).is_none());

@@ -6,6 +6,8 @@ Spoilers for the connected floors of the Rust port. For installation and the bas
 
 Floors 1–10 connect in both directions. Defeating the floor-10 captain opens the stairs to floor 11. On your first trip into floor 3, the Demon King's ambush sends you to the prison on floor 2. Bump into the thief and press **Enter** to finish each conversation. His tunnel leads back into the tower. After escaping, you can collect the blue key on floor 3 and use it on the north blue door on floor 2; no key is granted by the script.
 
+**F3 Monster Handbook.** After the capture, tunnel and farewell, speak to the [thief at (10,7)](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel3Actor1.cs#L8-L21). Advance all three lines to receive the book; Esc leaves it with him. Press **K** to see [the live enemies on this floor](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemBook.cs#L22-L70). Identical enemies share a row. “Melee HP loss” is for one ordinary fight with your current gear; it does not price nearby spells or a whole sealed encounter. Gold includes the Lucky Coin. Use Up/Down to turn pages, and K or Esc to close. Older saves keep the thief available; the book survives a restart once given.
+
 **F1 Pharaoh’s Scepter.** The southwestern pickup at **(1,0)** is reusable. Beside a stair (one cardinal step, either orientation), **Page Up / Page Down** travels one floor and uses the same landing as walking that direction. Discover F2, then F3 by the ordinary ascending stairs first. For example, from F2’s north landing you can Page Up to F3’s west landing, or Page Down from F2’s south landing to F1. The separate [F41 wall](#floor-41-between-the-magic-guards) adds two return jumps, not a tower-wide fast-travel network. F0 is not open. In an older save the decorative pickup returns to its place and no floor visits are assumed. [Reference Scepter controls](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Item/EventItemArtifact3.cs).
 
 Capture resets HP/ATK/DEF to 400/10/10 and unequips any weapon and shield; it keeps your gold and keys. The capture, opened tunnel, NPC movement, and consumed items persist on revisits and are included in a manual save. Floor 4 leads to the Iron Sword on floor 5. The concealed passage to it looks like an ordinary wall. Bump once to open it without spending a key, then move again to pass. Picking up the sword equips it and adds 10 attack; the HUD shows the equipped weapon.
@@ -336,7 +338,7 @@ Press **Enter** on the creator's credit to see **Campaign complete**. Movement a
 
 ## Not yet playable
 
-The floor-6 elder remains noninteractive. Earlier unfinished encounters include the floor-4 shop and elder, floor-5 notepad and floor-3 handbook.
+The floor-6 elder remains noninteractive. Other unfinished encounters include the floor-4 shop and elder and the floor-5 notepad.
 
 ## Reference encounters and art
 
