@@ -559,6 +559,12 @@ fn describe(result: &ActionResult) -> String {
             format!("Need {hp_needed} more HP to survive the magic and get back.")
         }
         ActionResult::Moved { to } => format!("Moved to ({}, {}).", to.col, to.row),
+        ActionResult::CaptainRefused { hp_needed: Some(hp) } => {
+            format!("Captain's trap: need +{hp} HP. You can turn back.")
+        }
+        ActionResult::CaptainRefused { hp_needed: None } => {
+            "You cannot pierce every foe's armor. You can turn back.".into()
+        }
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
         ActionResult::ThiefTravel => "Footsteps echo from the southwest.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),

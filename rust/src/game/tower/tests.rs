@@ -250,6 +250,7 @@ fn bad_links_fail_to_load_instead_of_sending_the_player_to_an_invalid_tile() {
 mod dev_tools;
 
 mod captain;
+mod captain_muster;
 mod prison;
 mod red_key;
 mod red_merchant;

@@ -111,6 +111,9 @@ pub enum ActionResult {
     Bumped,
     Lava,
     CaptainProtected,
+    CaptainRefused {
+        hp_needed: Option<i64>,
+    },
     DragonRewardLimit,
     ArchmageRewardLimit,
     SacredSwordLimit,
@@ -284,6 +287,11 @@ pub fn step_player(
             } else {
                 ActionResult::Bumped
             }
+        }
+        Some(Tile::Story(StoryBeat::Captain(CaptainBeat::Muster))) => {
+            tower
+                .captain
+                .enter_muster(site, tower.floor(site.floor), stats, player)
         }
         Some(Tile::Story(StoryBeat::Gauntlet(_))) if site == gauntlet::PLATE => {
             gauntlet::enter(tower, stats, player)

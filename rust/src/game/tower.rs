@@ -477,8 +477,9 @@ impl Tower {
         &mut self,
         hero: Location,
         beat: CaptainBeat,
+        stats: &super::PlayerStats,
     ) -> Option<Vec<Location>> {
-        self.captain.confirm(&mut self.floors, hero, beat)
+        self.captain.confirm(&mut self.floors, hero, beat, stats)
     }
 
     pub(super) fn all_letters_revealed(&self) -> bool {

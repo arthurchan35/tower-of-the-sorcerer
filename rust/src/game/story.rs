@@ -637,7 +637,7 @@ pub(super) fn confirm(
         StoryBeat::Captain(CaptainBeat::Thief(cue)) => {
             return tower.captain.confirm_thief(*hero, cue);
         }
-        StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat).map(done),
+        StoryBeat::Captain(beat) => return tower.confirm_captain(*hero, beat, stats).map(done),
         StoryBeat::VampireIntro | StoryBeat::VampireVictory => {
             return super::vampire::confirm(tower, *hero, beat).map(done);
         }
