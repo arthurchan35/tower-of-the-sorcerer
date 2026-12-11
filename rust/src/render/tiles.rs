@@ -295,7 +295,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         | Tile::ConcealedEnemy(_)
         | Tile::Blocker(
             Blocker::ThiefWall
-            | Blocker::VaultSidePassage
             | Blocker::ConcealedMerchant
             | Blocker::ConcealedRedKey
             | Blocker::ConcealedHolyWater,
@@ -434,7 +433,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::ConcealedEnemy(_)
         | Tile::Blocker(
             Blocker::ThiefWall
-            | Blocker::VaultSidePassage
             | Blocker::ConcealedMerchant
             | Blocker::ConcealedRedKey
             | Blocker::ConcealedHolyWater,

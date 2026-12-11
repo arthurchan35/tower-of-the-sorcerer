@@ -136,14 +136,9 @@ fn two_doors_resume_the_exact_four_fights_and_award_one_cumulative_sword_upgrade
             ..before
         }
     );
-    assert!(matches!(
-        r.step(Left),
-        ActionResult::BlockedBy {
-            blocker: Blocker::VaultSidePassage
-        }
-    ));
+    assert!(matches!(r.step(Left), ActionResult::VaultSideEntered));
     restore(&mut r);
-    r.follow("U D"); // no duplicate pickup, door closure, or extra gold
+    r.follow("R U D"); // no duplicate pickup, door closure, or extra gold
     assert_eq!(
         (r.hero, r.stats.health, r.stats.attack, r.stats.gold),
         (SWORD, 504, 124, 981)
@@ -329,12 +324,7 @@ fn dev_tools_cannot_side_enter_the_sword_room_or_leave_an_active_vault() {
         assert!(matches!(r.step_with(dir, tools), ActionResult::Bumped));
     }
     r.hero = loc(33, 7, 1);
-    assert!(matches!(
-        r.step_with(Right, tools),
-        ActionResult::BlockedBy {
-            blocker: Blocker::VaultSidePassage
-        }
-    ));
+    assert!(matches!(r.step_with(Right, tools), ActionResult::Bumped));
     r.hero = SEALS[0];
     r.stats.health = 1790;
     assert!(matches!(

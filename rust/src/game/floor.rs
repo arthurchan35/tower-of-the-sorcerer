@@ -142,7 +142,6 @@ pub enum Blocker {
     DormantPortal,
     Starscape,
     SorcererTrigger,
-    VaultSidePassage,
     Princess,
 }
 
@@ -190,7 +189,6 @@ impl Tile {
                 | Blocker::SealedGate(_)
                 | Blocker::Starscape
                 | Blocker::DormantPortal
-                | Blocker::VaultSidePassage
                 | Blocker::SorcererTrigger
                 | Blocker::Princess,
             ) => false,

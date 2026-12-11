@@ -59,6 +59,9 @@ pub enum ActionResult {
         sealed: bool,
         changes: [Location; 3],
     },
+    VaultSideEntered,
+    VaultExitKey,
+    VaultUnsafeFight,
     GuardPulse {
         hp_lost: i32,
     },
@@ -272,6 +275,19 @@ pub fn step_player(
     {
         return ActionResult::Bumped;
     }
+    // The side wall, sword and guards cannot grant a real side-route receipt
+    // from an assisted turn or an adjacent phased wall. Keep the old north rules.
+    if site.floor == 33
+        && knight_vault::side_used(tower)
+        && (site == knight_vault::REAR
+            || site == knight_vault::SWORD
+            || site == knight_vault::TRIGGER
+            || site == knight_vault::EXIT
+            || knight_vault::GUARDS.iter().any(|(g, _)| *g == site))
+        && (rules.no_clip || rules.invulnerable || tower.floor(33).get(player.at).is_some())
+    {
+        return ActionResult::Bumped;
+    }
     let previous = *player;
     let result = match tile {
         None => {
@@ -320,6 +336,9 @@ pub fn step_player(
         }
         Some(Tile::Story(StoryBeat::Execution(_))) => super::farewell::enter(tower, player),
         Some(Tile::ShieldPlate) => shield_trap::enter(tower, stats, player),
+        Some(Tile::KnightVaultTrigger) if site == knight_vault::SIDE => {
+            knight_vault::enter_side(tower, stats, player, rules)
+        }
         Some(Tile::KnightVaultTrigger) => knight_vault::enter(tower, stats, player),
         Some(Tile::Story(StoryBeat::KnightCharge)) if site == knight_captain::TRIGGER => {
             knight_captain::enter(tower, stats, player)
@@ -553,6 +572,17 @@ pub fn step_player(
         }
         Some(Tile::Blocker(blocker)) => ActionResult::BlockedBy { blocker },
         Some(Tile::Item(kind)) => {
+            if site == knight_vault::SWORD
+                && knight_vault::side_used(tower)
+                && let ItemKind::Weapon {
+                    kind: weapon,
+                    attack_bonus,
+                } = kind
+                && stats.weapon != Some(weapon)
+                && stats.attack > super::stats::MAX_SAVED_STAT - attack_bonus
+            {
+                return ActionResult::SacredSwordLimit;
+            }
             if site == super::freeze::SWORD {
                 if !super::freeze::can_use(tower, stats, *player) {
                     return ActionResult::Bumped;
@@ -716,6 +746,24 @@ pub fn step_player(
                     }
                     if stats.has_lucky_coin || super::east_wing::inside(target) {
                         return ActionResult::CombatRewardLimit;
+                    }
+                }
+                if knight_vault::GUARDS.contains(&(target, enemy.id))
+                    && knight_vault::side_used(tower)
+                {
+                    if stats.gold > super::stats::MAX_SAVED_STAT - gold_gained {
+                        return ActionResult::CombatRewardLimit;
+                    }
+                    let after = PlayerStats {
+                        health: stats.health - hp_lost,
+                        gold: stats.gold + gold_gained,
+                        ..*stats
+                    };
+                    if let Err(reason) = knight_vault::side_escape(tower, &after, Some(target)) {
+                        return match reason {
+                            ActionResult::VaultRefused { .. } => ActionResult::VaultUnsafeFight,
+                            other => other,
+                        };
                     }
                 }
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
