@@ -82,6 +82,7 @@ fn keyboard_input(
             return;
         }
         AppState::GauntletCharge
+        | AppState::FarewellMotion
         | AppState::ThiefTravel
         | AppState::VampireFormation
         | AppState::GameOver => return,
@@ -199,6 +200,7 @@ mod tests {
             AppState::Dialogue(StoryBeat::Ambush),
             AppState::GameOver,
             AppState::GauntletCharge,
+            AppState::FarewellMotion,
             AppState::CampaignComplete,
         ] {
             app.world_mut()

@@ -606,7 +606,7 @@ pub(super) fn confirm(
     }
     if tower
         .farewell
-        .is_some_and(|cue| beat != StoryBeat::Execution(cue))
+        .is_some_and(|phase| phase.dialogue() != Some(beat))
     {
         return None;
     }

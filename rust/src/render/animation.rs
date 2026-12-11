@@ -277,3 +277,65 @@ pub(crate) fn present_thief(
         ));
     }
 }
+
+/// One static four-direction spell; never a tile, collider, or attack.
+#[derive(Component)]
+pub struct FarewellSpell;
+
+pub(crate) fn present_farewell(
+    mut commands: Commands,
+    state: Res<State<crate::app_state::AppState>>,
+    tower: Res<crate::game::Tower>,
+    floor: Res<crate::game::CurrentFloor>,
+    mut actors: Query<(&TilePos, &mut Transform), With<super::tiles::TileSprite>>,
+    marks: Query<Entity, With<FarewellSpell>>,
+) {
+    use crate::game::farewell::{Visual, visual};
+    // NextState is deferred. Wait for the same applied state that hides the
+    // dialogue panel; otherwise a new effect can render alongside the old line.
+    let pose = if *state.get() == crate::app_state::AppState::FarewellMotion {
+        visual(&tower, floor.0)
+    } else {
+        None
+    };
+    match pose {
+        Some(Visual::Spell { at }) => {
+            if marks.is_empty() {
+                spawn_farewell_spell(&mut commands, at);
+            }
+        }
+        pose => {
+            for mark in &marks {
+                commands.entity(mark).despawn();
+            }
+            if let Some(Visual::Flight { from, to, fraction }) = pose
+                && let Some((_, mut tf)) = actors.iter_mut().find(|(at, _)| **at == from)
+            {
+                tf.translation = tile_to_world(from)
+                    .lerp(tile_to_world(to), fraction)
+                    .with_z(tf.translation.z);
+            }
+        }
+    }
+}
+
+fn spawn_farewell_spell(commands: &mut Commands, at: TilePos) {
+    // The original displays four fixed cardinal sprites together for one second.
+    // Two short strokes per direction approximate that silhouette without flashing.
+    let center = tile_to_world(at).truncate();
+    for dir in [Vec2::Y, Vec2::X, Vec2::NEG_Y, Vec2::NEG_X] {
+        let tip = center + dir * 24.0;
+        for side in [-1.0, 1.0] {
+            let stroke = dir * 10.0 + dir.perp() * (side * 8.0);
+            commands.spawn((
+                FarewellSpell,
+                Sprite::from_color(
+                    Color::srgb(0.83, 0.47, 1.0),
+                    Vec2::new(stroke.length(), 5.5),
+                ),
+                Transform::from_translation((tip - stroke * 0.5).extend(2.0))
+                    .with_rotation(Quat::from_rotation_z(stroke.to_angle())),
+            ));
+        }
+    }
+}

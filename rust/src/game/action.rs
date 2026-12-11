@@ -202,8 +202,10 @@ pub fn step_player(
     if let Some(beat) = tower.knight_captain.modal() {
         return ActionResult::Dialogue(beat);
     }
-    if let Some(cue) = tower.farewell {
-        return ActionResult::Dialogue(StoryBeat::Execution(cue));
+    if let Some(phase) = tower.farewell {
+        return phase
+            .dialogue()
+            .map_or(ActionResult::Bumped, ActionResult::Dialogue);
     }
     if let Some(active) = tower.gauntlet {
         return active

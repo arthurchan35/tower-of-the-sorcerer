@@ -84,7 +84,7 @@ pub struct Tower {
     pub(super) bomb_use: Option<super::wizard::high::BombUse>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
-    pub(super) farewell: Option<super::ExecutionCue>,
+    pub(super) farewell: Option<super::farewell::Phase>,
     pub(super) gauntlet: Option<gauntlet::Active>,
     floors: HashMap<i32, Floor>,
     links: HashMap<Location, Location>,
