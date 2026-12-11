@@ -171,11 +171,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (42, 0 | 1, 0) | (42, 1 | 2, 2) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
         (42, 2, 0) => (ResourceKind::Item, 8, Tile::Item(ItemKind::BLUE_GEM)),
         (42, 0, 2) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
-        (42, 7, 6) => (
-            Environment,
-            1,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
-        ),
+        (42, 7, 6) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         // The optional west-wing wall event is dormant in this slice.
         (41, 1, 10) => (Environment, 32, Tile::Wall),
         (40, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
@@ -464,6 +460,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 42 {
         crate::game::farewell::validate(floor)?;
+        crate::game::east_wing::validate(floor)?;
         ensure!(
             [WEST_BAT, BOTTOM_BAT]
                 .into_iter()
