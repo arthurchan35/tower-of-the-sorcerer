@@ -201,6 +201,33 @@ mod tests {
     use crate::game::NotepadElder;
 
     #[test]
+    fn fifth_note_remains_a_complete_discovery_order_page_at_the_minimum_viewport() {
+        let west = StoryBeat::NotepadClue(NotepadElder::HiddenRedKeys).dialogue();
+        let notes = [
+            StoryBeat::EarlyYellowKeyTip.dialogue(),
+            StoryBeat::NotepadClue(NotepadElder::GuardDoors).dialogue(),
+            StoryBeat::EarlyBlueKeyTip.dialogue(),
+            StoryBeat::NotepadClue(NotepadElder::MerchantAdvice).dialogue(),
+            west,
+        ];
+        let small = Layout::fit(&notes, Vec2::new(180., 120.), 7.8);
+        let mut page = Page::default();
+        for (n, chunk) in notes.chunks(small.rows).enumerate() {
+            let body = page.show(&notes, small, (n > 0).then_some(BookInput::Next));
+            for entry in chunk {
+                assert!(body.contains(entry));
+            }
+            assert!(body.contains(TURN));
+        }
+        let last = page.show(&notes, small, Some(BookInput::Next));
+        assert!(last.contains(west));
+        let large = Layout::fit(&notes, Vec2::splat(800.), 20.);
+        assert_eq!(large.rows, notes.len());
+        assert!(page.show(&notes, large, None).contains(west));
+        assert_eq!(page.show(&notes, small, None), last);
+    }
+
+    #[test]
     fn compact_pages_keep_complete_clues_in_discovery_order_and_reflow_around_the_selected_note() {
         let g = StoryBeat::NotepadClue(NotepadElder::GuardDoors).dialogue();
         let e = StoryBeat::NotepadClue(NotepadElder::MerchantAdvice).dialogue();

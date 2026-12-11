@@ -20,6 +20,7 @@ pub(super) enum Note {
     F6ElderTrading,
     F6MerchantBosses,
     F7MerchantDefense,
+    F16HiddenRedKeys,
 }
 
 impl Note {
@@ -29,11 +30,15 @@ impl Note {
             Self::F6ElderTrading => Elder::MerchantAdvice.site(),
             Self::F6MerchantBosses => EARLY_BLUE_MERCHANT,
             Self::F7MerchantDefense => EARLY_YELLOW_MERCHANT,
+            Self::F16HiddenRedKeys => Elder::HiddenRedKeys.site(),
         }
     }
 
     pub(super) const fn line(self) -> &'static str {
         match self {
+            Self::F16HiddenRedKeys => {
+                "F16 ELDER\nI've heard there are two hidden red keys in this tower."
+            }
             Self::F4GuardDoors => {
                 "F4 ELDER\nKeys cannot open some doors. Defeat their guards to open them."
             }
@@ -98,11 +103,18 @@ impl<'de> Deserialize<'de> for Journal {
 pub enum Elder {
     GuardDoors,
     MerchantAdvice,
+    HiddenRedKeys,
 }
 
 impl Elder {
+    pub(crate) const ALL: [Self; 3] = [Self::GuardDoors, Self::MerchantAdvice, Self::HiddenRedKeys];
+
     pub(super) const fn site(self) -> Location {
         match self {
+            Self::HiddenRedKeys => Location {
+                floor: 16,
+                at: TilePos { col: 0, row: 0 },
+            },
             Self::GuardDoors => Location {
                 floor: 4,
                 at: TilePos { col: 9, row: 10 },
@@ -116,6 +128,7 @@ impl Elder {
 
     const fn note(self) -> Note {
         match self {
+            Self::HiddenRedKeys => Note::F16HiddenRedKeys,
             Self::GuardDoors => Note::F4GuardDoors,
             Self::MerchantAdvice => Note::F6ElderTrading,
         }
@@ -159,10 +172,11 @@ impl Elder {
     }
 }
 
-pub(super) const SITES: [(Location, Tile); 3] = [
+pub(super) const SITES: [(Location, Tile); 4] = [
     (ITEM, Tile::Item(ItemKind::Notepad)),
     (Elder::GuardDoors.site(), Elder::GuardDoors.tile()),
     (Elder::MerchantAdvice.site(), Elder::MerchantAdvice.tile()),
+    (Elder::HiddenRedKeys.site(), Elder::HiddenRedKeys.tile()),
 ];
 
 pub(super) fn can_touch(tower: &Tower, hero: Location, site: Location, rules: TurnRules) -> bool {

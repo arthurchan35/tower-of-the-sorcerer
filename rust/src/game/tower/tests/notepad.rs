@@ -12,6 +12,7 @@ use serde_json::json;
 
 mod blue_merchant;
 mod guard_doors;
+mod west_elder;
 mod yellow_merchant;
 
 const ELDER: Location = Elder::MerchantAdvice.site();

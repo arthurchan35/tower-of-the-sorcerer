@@ -102,7 +102,8 @@ const HANDBOOK: &str = "tower-f01-f50-v10";
 const F5_NOTEPAD: &str = "tower-f01-f50-v11";
 const F4_ELDER: &str = "tower-f01-f50-v12";
 const F6_MERCHANT_NOTE: &str = "tower-f01-f50-v13";
-pub(super) const CONTENT: &str = "tower-f01-f50-v14";
+const F7_MERCHANT_NOTE: &str = "tower-f01-f50-v14";
+pub(super) const CONTENT: &str = "tower-f01-f50-v15";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -498,7 +499,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let f7_merchant_note = self.content == CONTENT;
+        let f16_west_elder = self.content == CONTENT;
+        let f7_merchant_note = f16_west_elder || self.content == F7_MERCHANT_NOTE;
         let ordered_journal = f7_merchant_note || self.content == F6_MERCHANT_NOTE;
         let guard_elder_era = ordered_journal || self.content == F4_ELDER;
         let journal_era = guard_elder_era || self.content == F5_NOTEPAD;
@@ -658,6 +660,10 @@ impl Checkpoint {
                 self.journal.is_none()
             },
             "Notepad receipt format does not match its revision"
+        );
+        ensure!(
+            f16_west_elder || !claims(|s| s == Elder::HiddenRedKeys.site()),
+            "F16 west elder before its revision"
         );
         let legacy_f6 = self.f6_merchant_note.unwrap_or(false);
         ensure!(
@@ -1890,6 +1896,10 @@ impl Checkpoint {
             legacy
         };
         for note in journal.entries() {
+            ensure!(
+                f16_west_elder || note != Note::F16HiddenRedKeys,
+                "F16 west elder note before its revision"
+            );
             ensure!(
                 f7_merchant_note || note != Note::F7MerchantDefense,
                 "F7 merchant note before its revision"

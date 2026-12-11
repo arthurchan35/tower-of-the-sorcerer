@@ -72,18 +72,6 @@ impl Plugin for RenderPlugin {
             notepad::open,
         )
         .add_systems(
-            OnEnter(AppState::Dialogue(StoryBeat::NotepadClue(
-                NotepadElder::GuardDoors,
-            ))),
-            notepad::open,
-        )
-        .add_systems(
-            OnEnter(AppState::Dialogue(StoryBeat::NotepadClue(
-                NotepadElder::MerchantAdvice,
-            ))),
-            notepad::open,
-        )
-        .add_systems(
             Update,
             notepad::fit
                 .after(GameTurn)
@@ -99,11 +87,12 @@ impl Plugin for RenderPlugin {
                 .run_if(in_state(AppState::Handbook)),
         )
         .add_systems(OnEnter(AppState::GameOver), hud::announce_game_over);
-        // The same responsive dialogue panel keeps thief dialogue readable on small viewports.
+        // Elders and thieves use the same responsive dialogue panel.
         for beat in crate::game::captain::ThiefCue::ALL
             .map(|c| c.beat())
             .into_iter()
             .chain(crate::game::UpperThiefCue::ALL.map(|c| c.beat()))
+            .chain(NotepadElder::ALL.map(StoryBeat::NotepadClue))
         {
             app.add_systems(OnEnter(AppState::Dialogue(beat)), notepad::open);
         }
