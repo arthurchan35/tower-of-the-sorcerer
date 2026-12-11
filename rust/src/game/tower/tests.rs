@@ -343,3 +343,5 @@ mod holy_water;
 mod notepad;
 mod sacred_shield;
 mod yellow_merchant;
+
+mod east_wing;

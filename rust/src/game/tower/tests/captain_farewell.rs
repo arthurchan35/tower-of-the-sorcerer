@@ -204,12 +204,7 @@ fn developer_cannot_skip_scene_or_pay_for_closed_side_wings() {
     }
     r.stats.yellow_keys = 3;
     r.hero = loc(42, 6, 6);
-    assert!(matches!(
-        r.step_with(Right, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped));
     assert_eq!((r.stats.yellow_keys, r.hero), (3, loc(42, 6, 6)));
     r.hero = loc(42, 5, 6);
     let before = r.stats;

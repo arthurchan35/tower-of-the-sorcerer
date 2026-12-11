@@ -103,7 +103,8 @@ const F5_NOTEPAD: &str = "tower-f01-f50-v11";
 const F4_ELDER: &str = "tower-f01-f50-v12";
 const F6_MERCHANT_NOTE: &str = "tower-f01-f50-v13";
 const F7_MERCHANT_NOTE: &str = "tower-f01-f50-v14";
-pub(super) const CONTENT: &str = "tower-f01-f50-v15";
+const F16_WEST_ELDER: &str = "tower-f01-f50-v15";
+pub(super) const CONTENT: &str = "tower-f01-f50-v16";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -496,7 +497,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let f16_west_elder = self.content == CONTENT;
+        let east_era = self.content == CONTENT;
+        let f16_west_elder = east_era || self.content == F16_WEST_ELDER;
         let f7_merchant_note = f16_west_elder || self.content == F7_MERCHANT_NOTE;
         let ordered_journal = f7_merchant_note || self.content == F6_MERCHANT_NOTE;
         let guard_elder_era = ordered_journal || self.content == F4_ELDER;
@@ -714,6 +716,12 @@ impl Checkpoint {
         ensure!(
             yellow_trade || !claims(|s| s == YELLOW_KEY_MERCHANT),
             "F38 merchant was inactive in this revision"
+        );
+        use crate::game::east_wing;
+        let east_claimed = claims(east_wing::inside);
+        ensure!(
+            !east_claimed || east_era,
+            "F42 east wing was sealed in this revision"
         );
         let bottom_claimed = claims(foothold::f42_bottom);
         ensure!(
@@ -1273,6 +1281,10 @@ impl Checkpoint {
         ensure!(
             !west_prizes || empty(foothold::WEST_BAT),
             "F42 west supplies are behind the living Vampire Bat"
+        );
+        ensure!(
+            !east_claimed || (won_gauntlet && farewell && empty(east_wing::GATE)),
+            "F42 east wing requires the F40 stair, Captain farewell and paid Yellow"
         );
         if bottom_claimed {
             // The only approach crosses every original west pickup, ending
@@ -1960,6 +1972,18 @@ impl Checkpoint {
         }
         if highest_floor >= 19 {
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
+            if east_claimed {
+                let local =
+                    foothold::walkable(&staged, crate::game::farewell::ENTRY, 42..=42, false, None);
+                ensure!(
+                    reachable.contains(&crate::game::farewell::ENTRY)
+                        && std::iter::once(self.hero)
+                            .chain(changes.keys().copied())
+                            .filter(|&s| east_wing::inside(s))
+                            .all(|s| local.contains(&s)),
+                    "unreachable F42 east-wing pose or receipt"
+                );
+            }
             ensure!(
                 !visited_dragon || reachable.contains(&late_thief::ENTRY),
                 "late thief before the first possible F35 arrival"

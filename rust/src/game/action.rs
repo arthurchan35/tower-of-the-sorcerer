@@ -119,6 +119,7 @@ pub enum ActionResult {
     ArchmageRewardLimit,
     SacredSwordLimit,
     SacredRoomLimit,
+    KeyLimit,
     AwaitingThief,
     ThiefTravel,
     Fought {
@@ -265,6 +266,12 @@ pub fn step_player(
                 .filter(|tile| !(can_phase && tile.can_phase_through())),
         )
     };
+    if super::east_wing::inside(site)
+        && matches!(tile, Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(_)))
+        && !super::east_wing::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     let previous = *player;
     let result = match tile {
         None => {
@@ -562,6 +569,16 @@ pub fn step_player(
             {
                 return ActionResult::ArchmageRewardLimit;
             }
+            if super::east_wing::inside(site) {
+                let held = match kind {
+                    ItemKind::YellowKey => stats.yellow_keys,
+                    ItemKind::BlueKey => stats.blue_keys,
+                    _ => 0,
+                };
+                if held >= super::stats::MAX_SAVED_STAT as u32 {
+                    return ActionResult::KeyLimit;
+                }
+            }
             let mut after = *stats;
             apply_item(&mut after, kind);
             match super::wizard::arrival(tower, site, &after, 0, Some(to)) {
@@ -697,7 +714,7 @@ pub fn step_player(
                     if target == super::dragon::CENTER {
                         return ActionResult::DragonRewardLimit;
                     }
-                    if stats.has_lucky_coin {
+                    if stats.has_lucky_coin || super::east_wing::inside(target) {
                         return ActionResult::CombatRewardLimit;
                     }
                 }

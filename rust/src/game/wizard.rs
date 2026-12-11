@@ -109,7 +109,7 @@ pub(super) fn has_authored_board(id: i32) -> bool {
 // F43 validates its own original placements in tower::foothold. Its Apprentice
 // uses the same arrival rule; every ward there has an unwarded step back east.
 fn has_spells(id: i32) -> bool {
-    id == 43 || has_authored_board(id)
+    matches!(id, super::east_wing::FLOOR | 43) || has_authored_board(id)
 }
 
 // Original map rows, north first. Every placement, including the unimplemented
@@ -392,7 +392,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
 }
 
 /// Count live Master3/4 spells on a successful arrival, before any caster retreats.
-fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
+pub(super) fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     use Direction::{Down, Left, Right, Up};
     [Left, Right, Up, Down]
         .into_iter()
@@ -498,6 +498,9 @@ fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
 /// HP needed *after* arriving. `removed` is the tile this turn will clear
 /// (paid door, defeated enemy or consumed item), not a second credit.
 pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
+    if super::east_wing::inside(to) {
+        return super::east_wing::minimum(tower.floor(to.floor), to.at, removed);
+    }
     if to.floor == RED_ENTRY {
         // F48's paid shortcuts, remaining potions and halving guards make its
         // required HP nonlinear. Compute it *at the real return landing*,
@@ -566,9 +569,15 @@ pub(super) fn arrival(
     }
     let floor = tower.floor(to.floor);
     let incoming = pulse(floor, to.at, removed);
-    let halves = to.floor == EAST_ENTRY
-        && to.at == super::magic_guard::CENTRAL_MIDPOINT
-        && super::magic_guard::central_pair(floor, removed);
+    let halves = match (to.floor, to.at) {
+        (EAST_ENTRY, super::magic_guard::CENTRAL_MIDPOINT) => {
+            super::magic_guard::central_pair(floor, removed)
+        }
+        (super::east_wing::FLOOR, super::east_wing::MIDPOINT) => {
+            super::east_wing::live_pair(floor, removed)
+        }
+        _ => false,
+    };
     let needed_after_flat = minimum_after(tower, to, removed) * if halves { 2 } else { 1 };
     let shortage = needed_after_flat
         .saturating_add(incoming)

@@ -10,6 +10,7 @@ mod dragon;
 mod lucky_coin;
 pub use demon::Cue as DemonCue;
 mod earthquake;
+mod east_wing;
 mod farewell;
 mod finale;
 pub use farewell::{Cue as ExecutionCue, Figure};
@@ -610,6 +611,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::ThiefTravel => "Footsteps echo from the southwest.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),
         ActionResult::ArchmageRewardLimit => "The Archmage reward exceeds the stat limit.".into(),
+        ActionResult::KeyLimit => "Cannot carry another key of that color.".into(),
         ActionResult::SacredRoomLimit => "This reward would exceed the stat limit.".into(),
         ActionResult::SacredSwordLimit => "The full sword bonus exceeds your attack limit.".into(),
         ActionResult::Lava => "The lava is impassable.".into(),

@@ -150,6 +150,9 @@ fn real_western_loose_wall_and_great_slime_allow_the_other_berth_without_the_sou
         save(&r)["journal"],
         json!(["f6_elder_trading", "f16_hidden_red_keys"])
     );
+    let mut old = save(&r);
+    old["content"] = json!("tower-f01-f50-v15");
+    assert_eq!(save(&load(old).unwrap()), save(&r));
     let mut orphan = had_pad;
     orphan["journal"] = save(&r)["journal"].clone();
     assert!(load(orphan).is_err());
