@@ -349,11 +349,12 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Environment, 1) if !matches!((at.col, at.row), (10, 8 | 6 | 3)) => {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
-            (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
+            (Environment, 2) if at != super::jar::GOLDEN_GATE.at => {
+                Blocker::SealedGate(DoorColor::Blue)
+            }
             (Enemy, 26) if at == [9, 2].into() => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Actor, 42) => Blocker::SymmetryGuide,
-            (Actor, 43) => Blocker::GoldenJarMerchant,
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });

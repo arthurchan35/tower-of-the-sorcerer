@@ -58,10 +58,34 @@ pub(super) const WATER: Jar = Jar {
     stat: 8..40,
     gold: 80..400,
 };
+pub(super) const GOLDEN: Jar = Jar {
+    site: Location {
+        floor: 46,
+        at: TilePos { col: 5, row: 10 },
+    },
+    actor: 43,
+    offer: StoryBeat::GoldenJarOffer,
+    name: "Golden Jar",
+    price: 200,
+    hp: 400..1600,
+    stat: 16..80,
+    gold: 160..800,
+};
+pub(super) const GOLDEN_GATE: Location = Location {
+    floor: GOLDEN.site.floor,
+    at: TilePos { col: 8, row: 10 },
+};
+
+/// This pocket and its paid threshold were unreachable on every pre-v18 board.
+pub(super) fn golden_pocket(site: Location) -> bool {
+    site.floor == GOLDEN.site.floor
+        && matches!((site.at.col, site.at.row), (3..=7, 9) | (3..=8, 10))
+}
+
 pub(super) const CLAY_DOOR: TilePos = TilePos { col: 5, row: 7 };
 
 pub(super) fn on_floor(floor: i32) -> Option<&'static Jar> {
-    [&CLAY, &FIRE, &WATER]
+    [&CLAY, &FIRE, &WATER, &GOLDEN]
         .into_iter()
         .find(|jar| jar.site.floor == floor)
 }
@@ -88,7 +112,7 @@ impl Jar {
     }
 
     /// Bumping the counter or confirming an offer requires the same live berth.
-    /// The Fire Jar retains its original adjacency rule; the other two rooms are gated.
+    /// The Fire Jar retains its original adjacency rule; the other rooms are gated.
     pub(super) fn can_touch(
         &self,
         tower: &Tower,
@@ -115,6 +139,7 @@ impl Jar {
                         .get(super::knight_captain::TRIGGER.at)
                         .is_none()
             }
+            StoryBeat::GoldenJarOffer => tower.floor(site.floor).get(GOLDEN_GATE.at).is_none(),
             StoryBeat::FireJarOffer => return true,
             _ => return false,
         };
@@ -216,6 +241,7 @@ mod tests {
             (&CLAY, 50..200, 2..10, 20..100),
             (&FIRE, 100..400, 4..20, 40..200),
             (&WATER, 200..800, 8..40, 80..400),
+            (&GOLDEN, 400..1600, 16..80, 160..800),
         ] {
             let table: [(Range<i32>, Range<i32>, GiftMaker); 4] = [
                 (0..31, hp, Gift::Health),
@@ -242,7 +268,7 @@ mod tests {
 
     #[test]
     fn only_an_affordable_live_purchase_rolls_and_an_entropy_failure_does_not_charge() {
-        for jar in [&CLAY, &FIRE, &WATER] {
+        for jar in [&CLAY, &FIRE, &WATER, &GOLDEN] {
             let mut stats = funded(jar.price - 1);
             assert_eq!(
                 jar.purchase_with(&mut stats, || panic!("unfunded roll")),
@@ -400,6 +426,81 @@ mod tests {
         );
         assert_eq!(exact.gold, MAX_SAVED_STAT - 5);
     }
+    #[test]
+    fn golden_jar_charges_exactly_two_hundred_once_without_a_lucky_coin_multiplier() {
+        let base = PlayerStats {
+            has_lucky_coin: true,
+            ..funded(200)
+        };
+        let paid = PlayerStats { gold: 0, ..base };
+        for (gift, expect, message) in [
+            (
+                Gift::Health(1599),
+                PlayerStats {
+                    health: paid.health + 1599,
+                    ..paid
+                },
+                "Spent 200 gold: +1599 HP.",
+            ),
+            (
+                Gift::Attack(16),
+                PlayerStats {
+                    attack: paid.attack + 16,
+                    ..paid
+                },
+                "Spent 200 gold: +16 ATK.",
+            ),
+            (
+                Gift::Defense(79),
+                PlayerStats {
+                    defense: paid.defense + 79,
+                    ..paid
+                },
+                "Spent 200 gold: +79 DEF.",
+            ),
+            (
+                Gift::Gold(160),
+                PlayerStats { gold: 160, ..paid },
+                "Won 160 gold (-40 after fee).",
+            ),
+            (
+                Gift::Gold(200),
+                PlayerStats { gold: 200, ..paid },
+                "Won 200 gold (+0 after fee).",
+            ),
+            (
+                Gift::Gold(799),
+                PlayerStats { gold: 799, ..paid },
+                "Won 799 gold (+599 after fee).",
+            ),
+        ] {
+            let mut s = base;
+            assert_eq!(GOLDEN.purchase_with(&mut s, || Some(gift)), message);
+            assert_eq!(s, expect);
+        }
+        for (start, success) in [(MAX_SAVED_STAT - 599, true), (MAX_SAVED_STAT - 598, false)] {
+            let mut s = funded(start);
+            let reply = GOLDEN.purchase_with(&mut s, || Some(Gift::Gold(799)));
+            assert_eq!(reply.contains("No gold spent"), !success);
+            assert_eq!(s.gold, if success { MAX_SAVED_STAT } else { start });
+        }
+        let full = PlayerStats {
+            health: MAX_SAVED_STAT,
+            attack: MAX_SAVED_STAT,
+            defense: MAX_SAVED_STAT,
+            ..base
+        };
+        for gift in [Gift::Health(400), Gift::Attack(16), Gift::Defense(79)] {
+            let mut s = full;
+            assert!(
+                GOLDEN
+                    .purchase_with(&mut s, || Some(gift))
+                    .contains("No gold spent")
+            );
+            assert_eq!(s, full);
+        }
+    }
+
     #[test]
     fn water_gifts_charge_one_hundred_once_and_do_not_apply_the_lucky_coin() {
         let base = PlayerStats {

@@ -253,7 +253,6 @@ fn both_older_headers_stop_at_45_and_balanced_deltas_still_need_a_real_approach(
         assert!(load(bad).is_err(), "{version} claimed an F46 payment");
     }
     for at in [
-        [8, 10],
         [8, 0],
         [6, 3],
         [5, 10],
@@ -337,6 +336,8 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
     let expected = (1..=9)
         .map(|y| [10, y].into())
         .chain([0, 1, 2, 4, 5, 7, 9, 10].map(|y| [9, y].into()))
+        .chain((3..=7).map(|x| [x, 9].into()))
+        .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))
         .collect();
     assert_eq!(open, expected);
     let wall = rows
@@ -370,11 +371,13 @@ fn dev_collision_keeps_the_source_masonry_real_and_f6_does_not_disable_magic() {
     r.step_with(Up, dev);
     assert!(matches!(
         r.step_with(Left, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
+        ActionResult::OpenedDoor {
+            color: DoorColor::Blue,
+            ..
         }
     ));
-    assert_eq!((r.hero, r.stats.blue_keys), (loc(46, 9, 10), 2));
+    assert_eq!((r.hero, r.stats.blue_keys), (loc(46, 8, 10), 1)); // Paid, not phased.
+    r.step_with(Right, dev);
     r.step_with(Down, dev);
     r.step_with(Right, dev);
     for _ in 0..7 {

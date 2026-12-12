@@ -387,6 +387,11 @@ pub fn step_player(
         {
             ActionResult::Bumped
         }
+        Some(Tile::Story(StoryBeat::GoldenJarOffer))
+            if !super::jar::GOLDEN.can_touch(tower, *player, site, rules) =>
+        {
+            ActionResult::Bumped
+        }
         Some(Tile::Story(StoryBeat::NotepadClue(elder)))
             if site != elder.site() || !super::notepad::can_touch(tower, *player, site, rules) =>
         {

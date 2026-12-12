@@ -322,7 +322,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
         Tile::Blocker(Blocker::DormantItem(30)) => "iron_sword",
         Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
-        Tile::Blocker(Blocker::GoldenJarMerchant) => "key_merchant",
         Tile::Blocker(Blocker::DormantItem(1 | 4)) => "yellow_key",
         Tile::Blocker(Blocker::DormantItem(2)) => "blue_key",
         Tile::Blocker(Blocker::DormantItem(5)) => "small_potion",
@@ -350,6 +349,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "movement_guide",
         Tile::Story(
             StoryBeat::CaptiveBoon
+            | StoryBeat::GoldenJarOffer
             | StoryBeat::RedKeyOffer
             | StoryBeat::RedKeyTip
             | StoryBeat::KeyBundleOffer
@@ -505,7 +505,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(StoryBeat::ClayJarOffer) => Color::srgb(0.72, 0.45, 0.30),
         Tile::Story(StoryBeat::FireJarOffer) => Color::srgb(0.91, 0.49, 0.16),
         Tile::Story(StoryBeat::WaterJarOffer) => Color::srgb(0.27, 0.64, 0.87),
-        Tile::Blocker(Blocker::DormantItem(_) | Blocker::GoldenJarMerchant) => {
+        Tile::Blocker(Blocker::DormantItem(_)) | Tile::Story(StoryBeat::GoldenJarOffer) => {
             Color::srgb(0.95, 0.72, 0.25)
         }
         Tile::Item(ItemKind::Mirror) => Color::srgb(0.55, 0.89, 0.96),

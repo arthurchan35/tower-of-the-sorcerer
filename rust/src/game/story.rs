@@ -153,6 +153,7 @@ pub enum StoryBeat {
     ClayJarOffer,
     FireJarOffer,
     WaterJarOffer,
+    GoldenJarOffer,
     HolyWaterGift,
     CaptiveGold,
     CaptiveBoon,
@@ -207,6 +208,7 @@ impl StoryBeat {
                 | Self::ClayJarOffer
                 | Self::FireJarOffer
                 | Self::WaterJarOffer
+                | Self::GoldenJarOffer
         )
     }
 
@@ -282,6 +284,9 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             }
             Self::WaterJarOffer => {
                 "WATER JAR\nSpend 100 gold for one random gift: health, attack, defense, or gold?"
+            }
+            Self::GoldenJarOffer => {
+                "GOLDEN JAR\nSpend 200 gold for one random gift: health, attack, defense, or gold?"
             }
             Self::KeyBundleOffer => {
                 "KEY MERCHANT\nFour yellow keys and one blue key. Buy the whole set for 1000 gold?"
@@ -376,7 +381,10 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::CaptiveGold => "Received 1000 gold.",
             Self::CaptiveBoon => "Your attack and defense increased by 3%.",
             Self::HolyWaterGift => "Received Holy Water. Press H when you want to drink it.",
-            Self::ClayJarOffer | Self::FireJarOffer | Self::WaterJarOffer => {
+            Self::ClayJarOffer
+            | Self::FireJarOffer
+            | Self::WaterJarOffer
+            | Self::GoldenJarOffer => {
                 unreachable!("the jar reports its rolled reward")
             }
             Self::EarlyBlueKeyOffer => "Bought one blue key for 50 gold.",
@@ -515,6 +523,7 @@ impl PrisonBreak {
             | StoryBeat::ClayJarOffer
             | StoryBeat::FireJarOffer
             | StoryBeat::WaterJarOffer
+            | StoryBeat::GoldenJarOffer
             | StoryBeat::EarlyBlueKeyOffer
             | StoryBeat::EarlyBlueKeyTip
             | StoryBeat::EarlyYellowKeyOffer
@@ -678,6 +687,7 @@ pub(super) fn confirm(
         StoryBeat::ClayJarOffer => return super::jar::CLAY.confirm(tower, *hero, stats, rules),
         StoryBeat::FireJarOffer => return super::jar::FIRE.confirm(tower, *hero, stats, rules),
         StoryBeat::WaterJarOffer => return super::jar::WATER.confirm(tower, *hero, stats, rules),
+        StoryBeat::GoldenJarOffer => return super::jar::GOLDEN.confirm(tower, *hero, stats, rules),
         StoryBeat::EarlyBlueKeyOffer | StoryBeat::EarlyBlueKeyTip => EARLY_BLUE_MERCHANT,
         StoryBeat::EarlyYellowKeyOffer | StoryBeat::EarlyYellowKeyTip => EARLY_YELLOW_MERCHANT,
         StoryBeat::KeyBundleOffer | StoryBeat::KeyBundleTip => BUNDLE_MERCHANT,
