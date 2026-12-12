@@ -1,4 +1,4 @@
-//! The F3 thief owns the only book. Opening it is a read, not a turn.
+//! The F3 old man owns the only book. Opening it is a read, not a turn.
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -26,11 +26,11 @@ pub enum Cue {
 impl Cue {
     pub(super) fn line(self) -> &'static str {
         match self {
-            Self::Gift => "THIEF\nThis Monster Handbook is for you.",
+            Self::Gift => "OLD MAN\nThis Monster Handbook is for you.",
             Self::Instructions => {
-                "THIEF\nIt shows the enemies on your current floor. Press K to read it."
+                "OLD MAN\nIt shows the enemies on your current floor. Press K to read it."
             }
-            Self::Farewell => "THIEF\nGood luck!",
+            Self::Farewell => "OLD MAN\nGood luck!",
         }
     }
 }
@@ -77,7 +77,7 @@ pub(super) fn confirm(
             "Received the Monster Handbook. Press K to read it.",
         )
     } else {
-        (vec![], "The thief speaks.")
+        (vec![], "The old man speaks.")
     };
     Some(Confirmation {
         next,

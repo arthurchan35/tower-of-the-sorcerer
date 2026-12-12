@@ -459,7 +459,7 @@ fn advance_turn(
             }
             (AppState::Dialogue(story::StoryBeat::Handbook(_)), TurnIntent::Decline) => {
                 tower.handbook_cue = None;
-                feedback.status.0 = "The thief keeps the Handbook for you.".into();
+                feedback.status.0 = "The old man keeps the Handbook for you.".into();
                 feedback.next_state.set(AppState::Playing);
                 break;
             }

@@ -334,7 +334,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         | Tile::Story(
             StoryBeat::Tunnel
             | StoryBeat::Farewell
-            | StoryBeat::Handbook(_)
             | StoryBeat::UpperPassage(_)
             | StoryBeat::LetterPassage(_)
             | StoryBeat::JailedAgain
@@ -342,6 +341,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         ) => "late_thief",
         Tile::Story(
             StoryBeat::CaptiveGold
+            | StoryBeat::Handbook(_)
             | StoryBeat::NotepadClue(_)
             | StoryBeat::HolyWaterGift
             | StoryBeat::StoneManHint
@@ -496,7 +496,6 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         | Tile::Blocker(Blocker::Thief)
         | Tile::Story(
             StoryBeat::Tunnel
-            | StoryBeat::Handbook(_)
             | StoryBeat::Farewell
             | StoryBeat::JailedAgain
             | StoryBeat::DragonFarewell
@@ -507,6 +506,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::OldMan | Blocker::SymmetryGuide)
         | Tile::Story(
             StoryBeat::CaptiveGold
+            | StoryBeat::Handbook(_)
             | StoryBeat::NotepadClue(_)
             | StoryBeat::HolyWaterGift
             | StoryBeat::StoneManHint
@@ -638,6 +638,29 @@ mod tests {
             tile_atlas_key(&Tile::Blocker(Blocker::DormantEnemy(14))),
             None
         );
+    }
+
+    #[test]
+    fn handbook_giver_uses_the_guide_art_not_the_prison_thief() {
+        use crate::game::HandbookCue::{Farewell, Gift, Instructions};
+
+        let guide = Tile::Story(StoryBeat::MovementHint);
+        let atlas = load_sprite_atlas(include_str!("../../assets/data/sprite_atlas.json")).unwrap();
+        let entry = &atlas.entries[tile_atlas_key(&guide).unwrap()];
+        assert_eq!(entry.sheet, "F36-Corridors.png");
+        assert_eq!(entry.frames, [[0, 0], [1, 0]]);
+        assert_eq!(entry.fps, 1.5);
+        for cue in [Gift, Instructions, Farewell] {
+            let giver = Tile::Story(StoryBeat::Handbook(cue));
+            assert_eq!(tile_atlas_key(&giver), tile_atlas_key(&guide));
+            assert_eq!(
+                fallback_color_sprite(&giver).color,
+                fallback_color_sprite(&guide).color
+            );
+        }
+        for beat in [StoryBeat::Tunnel, StoryBeat::Farewell] {
+            assert_eq!(tile_atlas_key(&Tile::Story(beat)), Some("late_thief"));
+        }
     }
 
     #[test]

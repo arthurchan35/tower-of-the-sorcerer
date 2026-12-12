@@ -348,7 +348,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
 
     pub(super) fn aftermath(self) -> &'static str {
         match self {
-            Self::Handbook(_) => "The thief speaks.",
+            Self::Handbook(_) => "The old man speaks.",
             Self::NotepadClue(_) => "The elder leaves.",
             Self::Demon(_) => "The Demon King speaks.",
             Self::Execution(_) => "The Demon King leaves.",
