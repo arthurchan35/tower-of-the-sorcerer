@@ -311,10 +311,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             "door_red"
         }
         Tile::Stairs(_) => "stairs_up",
-        Tile::Lava
-        | Tile::KnightVaultTrigger
-        | Tile::ShieldPlate
-        | Tile::LetterWall(LetterWall::Hidden) => {
+        Tile::Lava => "lava",
+        Tile::KnightVaultTrigger | Tile::ShieldPlate | Tile::LetterWall(LetterWall::Hidden) => {
             return None;
         }
         Tile::Blocker(Blocker::Figure(Figure::Captain | Figure::BlackKnight)) => "skeleton_captain",

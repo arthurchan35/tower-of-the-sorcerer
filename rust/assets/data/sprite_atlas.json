@@ -1,6 +1,7 @@
 {
   "tile_size": 32,
   "sheets": {
+    "Lava-Terrain.png": { "columns": 1, "rows": 1 },
     "Jar-Shops.png": { "columns": 4, "rows": 1 },
     "F0-LuckyCoin.png": { "columns": 4, "rows": 1 },
     "F39-Mirror.png": { "columns": 1, "rows": 1 },
@@ -61,6 +62,7 @@
     }
   },
   "entries": {
+    "lava": { "sheet": "Lava-Terrain.png", "frames": [[0, 0]], "fps": 0.0 },
     "jar_clay": { "sheet": "Jar-Shops.png", "frames": [[0, 0]], "fps": 0.0 },
     "jar_fire": { "sheet": "Jar-Shops.png", "frames": [[1, 0]], "fps": 0.0 },
     "jar_water": { "sheet": "Jar-Shops.png", "frames": [[2, 0]], "fps": 0.0 },
