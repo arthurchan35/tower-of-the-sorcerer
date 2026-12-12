@@ -77,6 +77,10 @@ pub struct CurrentFloor(pub i32);
 #[derive(Message)]
 pub struct TileChanged(pub Location);
 
+/// Transient win cue. Restoring a cleared floor never emits it.
+#[derive(Message)]
+pub(crate) struct DragonGateOpened(pub Location);
+
 #[derive(Default, Resource)]
 pub struct StatusMessage(pub String);
 
@@ -98,6 +102,7 @@ impl Plugin for GamePlugin {
             .init_resource::<StatusMessage>()
             .init_resource::<ChargeClock>()
             .add_message::<TileChanged>()
+            .add_message::<DragonGateOpened>()
             .init_resource::<save_slot::SaveSlot>()
             .configure_sets(
                 Update,
@@ -134,6 +139,7 @@ fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<St
 struct TurnFeedback<'w> {
     status: ResMut<'w, StatusMessage>,
     changed: MessageWriter<'w, TileChanged>,
+    dragon_gate: MessageWriter<'w, DragonGateOpened>,
     state: Res<'w, State<AppState>>,
     time: Res<'w, Time>,
     charge_clock: ResMut<'w, ChargeClock>,
@@ -500,6 +506,9 @@ fn advance_turn(
                     floor: location.floor,
                     at,
                 }));
+                if opened_gate == Some(GateOpening::Dragon) {
+                    feedback.dragon_gate.write(DragonGateOpened(dragon::SEAL));
+                }
                 if let Some(seal) = opened_gate {
                     feedback
                         .changed

@@ -740,3 +740,6 @@ mod thief_outro;
 
 #[path = "floor_scene/vampire_formation.rs"]
 mod vampire_formation;
+
+#[path = "floor_scene/dragon_gate.rs"]
+mod dragon_gate;

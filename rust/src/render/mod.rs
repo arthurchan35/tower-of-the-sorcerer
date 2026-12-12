@@ -1,5 +1,6 @@
 pub mod animation;
 mod board_view;
+mod dragon_gate;
 mod handbook;
 pub mod hud;
 mod notepad;
@@ -46,6 +47,7 @@ impl Plugin for RenderPlugin {
                         .or_eager(resource_changed::<CurrentFloor>),
                 ),
                 animation::present_vampire_gates.after(tiles::sync_floor_tiles),
+                dragon_gate::present.after(tiles::sync_floor_tiles),
                 animation::present_bats
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::VampireFormation)),
