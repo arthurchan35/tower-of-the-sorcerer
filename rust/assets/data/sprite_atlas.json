@@ -1,6 +1,7 @@
 {
   "tile_size": 32,
   "sheets": {
+    "Stone-Man.png": { "columns": 2, "rows": 1 },
     "Apprentice-Guard.png": { "columns": 2, "rows": 1 },
     "Lava-Terrain.png": { "columns": 1, "rows": 1 },
     "Jar-Shops.png": { "columns": 4, "rows": 1 },
@@ -63,6 +64,7 @@
     }
   },
   "entries": {
+    "stone_man": { "sheet": "Stone-Man.png", "frames": [[0, 0], [1, 0]], "fps": 2.0 },
     "apprentice_guard": { "sheet": "Apprentice-Guard.png", "frames": [[0, 0], [1, 0]], "fps": 2.0 },
     "lava": { "sheet": "Lava-Terrain.png", "frames": [[0, 0]], "fps": 0.0 },
     "jar_clay": { "sheet": "Jar-Shops.png", "frames": [[0, 0]], "fps": 0.0 },

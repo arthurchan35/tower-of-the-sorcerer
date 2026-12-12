@@ -400,6 +400,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             ItemKind::PharaohScepter => "pharaoh_scepter",
         },
         Tile::Enemy(EnemyTile { id: 7, .. }) => "apprentice_guard",
+        Tile::Enemy(EnemyTile { id: 14, .. }) => "stone_man",
         Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) => match id {
             1 => "green_slime",
             2 => "red_slime",
@@ -575,6 +576,58 @@ mod tests {
         assert_ne!(
             tile_atlas_key(&Tile::Blocker(Blocker::DormantEnemy(guard.id))),
             Some("apprentice_guard")
+        );
+    }
+
+    #[test]
+    fn only_the_nine_authored_live_stone_men_get_the_two_frame_sprite() {
+        let tower = Tower::bundled().unwrap();
+        let atlas = load_sprite_atlas(include_str!("../../assets/data/sprite_atlas.json")).unwrap();
+        let sheet = &atlas.sheets["Stone-Man.png"];
+        assert_eq!((atlas.tile_size, sheet.columns, sheet.rows), (32, 2, 1));
+        let entry = &atlas.entries["stone_man"];
+        assert_eq!(entry.sheet, "Stone-Man.png");
+        assert_eq!(entry.frames, [[0, 0], [1, 0]]);
+        assert_eq!(entry.fps, 2.0);
+
+        let mut shown = Vec::new();
+        for floor in 0..=50 {
+            for col in 0..11 {
+                for row in 0..11 {
+                    let Some(tile) = tower.displayed_tile(Location {
+                        floor,
+                        at: TilePos::new(col, row),
+                    }) else {
+                        continue;
+                    };
+                    if tile_atlas_key(&tile) == Some("stone_man") {
+                        let Tile::Enemy(enemy) = tile else {
+                            panic!("only a live Stone Man may show its sprite");
+                        };
+                        assert_eq!(enemy.id, 14);
+                        assert_eq!(tile_atlas_key(&Tile::ConcealedEnemy(enemy)), Some("wall"));
+                        shown.push((floor, col, row));
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            shown,
+            [
+                (14, 5, 6),
+                (16, 2, 5),
+                (18, 0, 6),
+                (18, 2, 6),
+                (18, 9, 4),
+                (19, 4, 5),
+                (19, 6, 5),
+                (20, 1, 1),
+                (20, 9, 1),
+            ]
+        );
+        assert_eq!(
+            tile_atlas_key(&Tile::Blocker(Blocker::DormantEnemy(14))),
+            None
         );
     }
 
