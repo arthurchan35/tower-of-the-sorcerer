@@ -1,0 +1,13 @@
+Original turn sounds for Tower of the Sorcerer
+
+These three cues were synthesized for this project without sampled recordings or
+third-party sound packs. Each is a mono, 24,000 Hz, 16-bit little-endian PCM WAV:
+unlock.wav (latch, 132 ms), pickup.wav (rising chime, 171 ms), melee.wav (impact, 108 ms).
+
+The standard-library-only recipe is rust/tools/generate_turn_sfx.py. From the
+repository root, run python3 rust/tools/generate_turn_sfx.py --check to verify.
+
+SHA-256:
+66462c48ff815d54bf7518c616182870b0b40dc2a1cfa3beb3e38a6043f410bf  unlock.wav
+3749bf3caa05d173dbda29a990636c76c6fae9cc3a43d2dac16edf2229bb2c8b  pickup.wav
+f20532c6a7367e22a3f274dac1c9c252d846dd523f017ea2f1875deb7456c7ed  melee.wav
