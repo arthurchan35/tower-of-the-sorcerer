@@ -647,6 +647,12 @@ mod tests {
             (23, 10, 0, StoryBeat::LetterHint),
             (27, 5, 10, StoryBeat::ReadinessHint),
             (31, 10, 10, StoryBeat::SwordsmanHint),
+            (
+                33,
+                3,
+                8,
+                StoryBeat::NotepadClue(crate::game::NotepadElder::SlowDown),
+            ),
             (36, 0, 10, StoryBeat::MovementHint),
             (37, 0, 0, StoryBeat::EarthquakeHint),
         ] {

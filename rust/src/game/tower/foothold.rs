@@ -233,7 +233,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (34, 1, 5) => (Environment, 25, Tile::Blocker(Blocker::ConcealedRedKey)),
         (33, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (33, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
-        (33, 3, 8) => (Actor, 29, Tile::Blocker(Blocker::OldMan)),
+        (33, 3, 8) => (Actor, 29, crate::game::notepad::Elder::SlowDown.tile()),
         (33, 10, 8) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
         (33, 7, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (33, 9, 6) => (Environment, 24, Tile::KnightVaultTrigger),

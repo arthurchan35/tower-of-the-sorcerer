@@ -21,6 +21,7 @@ pub(super) enum Note {
     F6MerchantBosses,
     F7MerchantDefense,
     F16HiddenRedKeys,
+    F33SlowDown,
 }
 
 impl Note {
@@ -31,11 +32,13 @@ impl Note {
             Self::F6MerchantBosses => EARLY_BLUE_MERCHANT,
             Self::F7MerchantDefense => EARLY_YELLOW_MERCHANT,
             Self::F16HiddenRedKeys => Elder::HiddenRedKeys.site(),
+            Self::F33SlowDown => Elder::SlowDown.site(),
         }
     }
 
     pub(super) const fn line(self) -> &'static str {
         match self {
+            Self::F33SlowDown => "F33 ELDER\nDon't rush. Slow down.",
             Self::F16HiddenRedKeys => {
                 "F16 ELDER\nI've heard there are two hidden red keys in this tower."
             }
@@ -104,13 +107,23 @@ pub enum Elder {
     GuardDoors,
     MerchantAdvice,
     HiddenRedKeys,
+    SlowDown,
 }
 
 impl Elder {
-    pub(crate) const ALL: [Self; 3] = [Self::GuardDoors, Self::MerchantAdvice, Self::HiddenRedKeys];
+    pub(crate) const ALL: [Self; 4] = [
+        Self::GuardDoors,
+        Self::MerchantAdvice,
+        Self::HiddenRedKeys,
+        Self::SlowDown,
+    ];
 
     pub(super) const fn site(self) -> Location {
         match self {
+            Self::SlowDown => Location {
+                floor: 33,
+                at: TilePos { col: 3, row: 8 },
+            },
             Self::HiddenRedKeys => Location {
                 floor: 16,
                 at: TilePos { col: 0, row: 0 },
@@ -129,6 +142,7 @@ impl Elder {
     const fn note(self) -> Note {
         match self {
             Self::HiddenRedKeys => Note::F16HiddenRedKeys,
+            Self::SlowDown => Note::F33SlowDown,
             Self::GuardDoors => Note::F4GuardDoors,
             Self::MerchantAdvice => Note::F6ElderTrading,
         }
@@ -172,11 +186,12 @@ impl Elder {
     }
 }
 
-pub(super) const SITES: [(Location, Tile); 4] = [
+pub(super) const SITES: [(Location, Tile); 5] = [
     (ITEM, Tile::Item(ItemKind::Notepad)),
     (Elder::GuardDoors.site(), Elder::GuardDoors.tile()),
     (Elder::MerchantAdvice.site(), Elder::MerchantAdvice.tile()),
     (Elder::HiddenRedKeys.site(), Elder::HiddenRedKeys.tile()),
+    (Elder::SlowDown.site(), Elder::SlowDown.tile()),
 ];
 
 pub(super) fn can_touch(tower: &Tower, hero: Location, site: Location, rules: TurnRules) -> bool {

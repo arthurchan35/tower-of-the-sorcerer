@@ -48,6 +48,10 @@ fn original_west_approach_equips_first_and_spends_the_last_yellow_only_at_the_no
     assert!(matches!(r.step(Right), ActionResult::VaultSideEntered));
     assert_eq!((r.hero, r.stats), (vault::SIDE, before));
     assert_eq!(rear(&r), Some(&Tile::LetterWall(LetterWall::Hidden)));
+    let modern = save(&r);
+    let mut v17 = modern.clone();
+    v17["content"] = json!("tower-f01-f50-v17");
+    assert_eq!(save(&load(v17).unwrap()), modern);
     restore(&mut r);
     assert!(matches!(r.step(Left), ActionResult::RevealedWall { .. }));
     assert_eq!(rear(&r), Some(&Tile::LetterWall(LetterWall::Revealed)));
