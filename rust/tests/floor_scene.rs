@@ -173,6 +173,7 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     let label = singleton::<With<DialogueLabel>>(app.world_mut());
+    let status = singleton::<With<StatusLabel>>(app.world_mut());
 
     app.world_mut().insert_resource(CurrentFloor(3));
     app.world_mut().entity_mut(hero).insert(TilePos::new(4, 1));
@@ -186,31 +187,111 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
     app.update();
     app.world_mut().write_message(TurnIntent::Move(Left));
     app.update();
+    use tower_of_the_sorcerer::game::AmbushCue::{Challenge, Hey, Reply, Wake, Welcome};
     assert_eq!(
         app.world().resource::<State<AppState>>().get(),
-        &AppState::Dialogue(StoryBeat::Ambush)
+        &AppState::AmbushMotion
     );
-    assert_eq!(
-        app.world().get::<Visibility>(label),
-        Some(&Visibility::Visible)
-    );
-    assert_eq!(app.world().resource::<CurrentFloor>().0, 3);
+    let base = app.world().get::<PlayerStats>(hero).unwrap();
+    assert_eq!((base.health, base.attack, base.defense), (1000, 100, 100));
     assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(4, 2)));
-    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 1000);
-
-    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-    keys.press(KeyCode::Enter);
-    keys.press(KeyCode::ArrowLeft);
-    app.update();
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .reset_all();
-    app.update();
     assert_eq!(
         app.world().get::<Visibility>(label),
         Some(&Visibility::Hidden)
     );
-    assert_eq!(app.world().resource::<CurrentFloor>().0, 2);
+    let frame = |app: &mut App, intents: &[TurnIntent]| {
+        for &intent in intents {
+            app.world_mut().write_message(intent);
+        }
+        app.update();
+    };
+    let panel = |app: &App, cue| {
+        assert_eq!(
+            app.world().resource::<State<AppState>>().get(),
+            &AppState::Dialogue(StoryBeat::AmbushLine(cue))
+        );
+        assert_eq!(
+            app.world().get::<Visibility>(label),
+            Some(&Visibility::Visible)
+        );
+        assert_eq!(
+            app.world().get::<Node>(label).unwrap().top,
+            Val::Percent(24.)
+        );
+        assert!(
+            app.world()
+                .get::<Text>(label)
+                .unwrap()
+                .0
+                .contains(StoryBeat::AmbushLine(cue).dialogue())
+        );
+    };
+    // 64 × 16ms includes the frame applying Welcome. Neither a pending
+    // timer edge nor its first presentation accepts older input.
+    for _ in 0..64 {
+        frame(&mut app, &[TurnIntent::Confirm, TurnIntent::Move(Left)]);
+        if app.world().resource::<State<AppState>>().get() == &AppState::AmbushMotion {
+            assert_eq!(
+                app.world().get::<Visibility>(label),
+                Some(&Visibility::Hidden)
+            );
+            assert_eq!(
+                app.world().get::<Visibility>(status),
+                Some(&Visibility::Hidden)
+            );
+        }
+    }
+    for cue in [Welcome, Challenge, Reply] {
+        panel(&app, cue);
+        frame(
+            &mut app,
+            &[
+                TurnIntent::Confirm,
+                TurnIntent::Confirm,
+                TurnIntent::Move(Left),
+            ],
+        );
+        frame(&mut app, &[TurnIntent::Confirm]);
+    }
+    assert_eq!(
+        app.world().resource::<State<AppState>>().get(),
+        &AppState::AmbushMotion
+    );
+    assert_eq!(
+        app.world().get::<Visibility>(label),
+        Some(&Visibility::Hidden)
+    );
+    for _ in 0..106 {
+        frame(&mut app, &[TurnIntent::Confirm, TurnIntent::Move(Left)]);
+        if app.world().resource::<State<AppState>>().get() == &AppState::AmbushMotion {
+            assert_eq!(
+                app.world().get::<Visibility>(label),
+                Some(&Visibility::Hidden)
+            );
+            assert_eq!(
+                app.world().get::<Visibility>(status),
+                Some(&Visibility::Hidden)
+            );
+        }
+    }
+    for cue in [Hey, Wake] {
+        panel(&app, cue);
+        assert_eq!(app.world().resource::<CurrentFloor>().0, 2);
+        assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 400);
+        frame(
+            &mut app,
+            &[
+                TurnIntent::Confirm,
+                TurnIntent::Confirm,
+                TurnIntent::Move(Left),
+            ],
+        );
+        frame(&mut app, &[]);
+    }
+    assert_eq!(
+        app.world().get::<Visibility>(label),
+        Some(&Visibility::Hidden)
+    );
     let cell = TilePos::new(2, 3);
     assert_eq!(app.world().get::<TilePos>(hero), Some(&cell));
     assert_eq!(

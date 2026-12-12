@@ -169,11 +169,13 @@ pub fn sync_status(
     }
     // Don't show an Enter prompt during the timed reveal. Keeping its normal
     // layout footprint prevents the fitted board from jumping as it disappears.
-    visibility.set_if_neq(if *state.get() == AppState::FinaleReveal {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    });
+    visibility.set_if_neq(
+        if matches!(state.get(), AppState::FinaleReveal | AppState::AmbushMotion) {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        },
+    );
 }
 
 pub fn sync_dialogue(
@@ -191,6 +193,16 @@ pub fn sync_dialogue(
     // top of new prizes for one frame while Bevy applies NextState.
     let display = match &*next {
         NextState::Pending(s) if victory(s) || victory(state.get()) => s,
+        // Hide the old reply on the very update that starts the guard spell or
+        // releases the prisoner. The next spoken cue appears on its applied frame.
+        NextState::Pending(s @ (AppState::AmbushMotion | AppState::Playing))
+            if matches!(
+                state.get(),
+                AppState::Dialogue(crate::game::story::StoryBeat::AmbushLine(_))
+            ) =>
+        {
+            s
+        }
         _ if state.is_changed() => state.get(),
         _ => return,
     };
@@ -202,7 +214,22 @@ pub fn sync_dialogue(
             display,
             AppState::Dialogue(crate::game::story::StoryBeat::KnightRetreat)
         );
-    if middle || victory(state.get()) || *state.get() == AppState::KnightMotion {
+    let ambush = |s: &AppState| {
+        matches!(
+            s,
+            AppState::Dialogue(crate::game::story::StoryBeat::AmbushLine(_))
+        )
+    };
+    if ambush(display) {
+        // At 480×360 the stock bottom card sits directly on the King,
+        // the hero and the waking thief. All three stand in the southern half.
+        (*node, *font) = dialogue_layout(true);
+        node.top = Val::Percent(24.);
+    } else if middle
+        || victory(state.get())
+        || *state.get() == AppState::KnightMotion
+        || ambush(state.get())
+    {
         (*node, *font) = dialogue_layout(middle);
     }
     if super::notepad::is_advice(display) {

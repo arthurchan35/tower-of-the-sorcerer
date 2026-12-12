@@ -2,7 +2,7 @@ use super::*;
 use bevy::prelude::KeyCode::*;
 use tower_of_the_sorcerer::{
     app_state::AppState,
-    game::{PlayerStats, save_slot::SaveSlot},
+    game::{AmbushCue, PlayerStats, save_slot::SaveSlot, story::StoryBeat},
 };
 
 fn press(app: &mut App, keys: &[KeyCode]) {
@@ -53,7 +53,29 @@ fn handbook_replaces_no_board_entities_and_eats_world_commands_even_on_open_and_
             (ArrowDown, 9),
             (ArrowRight, 3),
             (ArrowUp, 2),
-            (Enter, 1),
+        ],
+    );
+    // Read each actual ambush/wake cue; don't use a synthetic escape to reach the book.
+    for cue in [
+        AmbushCue::Welcome,
+        AmbushCue::Challenge,
+        AmbushCue::Reply,
+        AmbushCue::Hey,
+        AmbushCue::Wake,
+    ] {
+        let expected = AppState::Dialogue(StoryBeat::AmbushLine(cue));
+        for _ in 0..110 {
+            if *app.world().resource::<State<AppState>>().get() == expected {
+                break;
+            }
+            app.update();
+        }
+        assert_eq!(*app.world().resource::<State<AppState>>().get(), expected);
+        press(&mut app, &[Enter]);
+    }
+    route(
+        &mut app,
+        &[
             (ArrowUp, 1),
             (Enter, 1),
             (ArrowUp, 1),

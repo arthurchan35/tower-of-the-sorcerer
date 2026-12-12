@@ -178,7 +178,7 @@ fn earlier_physical_visits_survive_the_prison_scene_temporarily_blocking_the_wes
     use crate::game::story::StoryBeat;
     let mut r = Run::new();
     r.follow("U L R U2 R5 U7 L10 D9 R3 U2");
-    r.confirm(StoryBeat::Ambush).unwrap();
+    r.finish_ambush();
     restore(&mut r);
     r.confirm(StoryBeat::Tunnel).unwrap(); // The thief now occupies (0,2), once empty.
     restore(&mut r);

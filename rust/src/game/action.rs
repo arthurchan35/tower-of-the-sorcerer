@@ -96,6 +96,7 @@ pub enum ActionResult {
         hp_needed: Option<i64>,
     },
     KnightApproach,
+    AmbushMotion,
     KnightRefused {
         hp_needed: Option<i32>,
     },
@@ -173,6 +174,11 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    if let Some(phase) = tower.ambush {
+        return phase
+            .modal()
+            .map_or(ActionResult::Bumped, ActionResult::Dialogue);
+    }
     if let Some(cue) = tower.handbook_cue {
         return ActionResult::Dialogue(StoryBeat::Handbook(cue));
     }
@@ -436,6 +442,11 @@ pub fn step_player(
         )) if tower.floor(player.floor).get(player.at).is_some() => {
             // Phasing into the masonry below the counter is not a shopping stance.
             ActionResult::Bumped
+        }
+        Some(Tile::Story(StoryBeat::Ambush)) if site == tower.prison.ambush => {
+            *player = site;
+            tower.ambush = Some(super::ambush::Phase::Devil(std::time::Duration::ZERO));
+            ActionResult::AmbushMotion
         }
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {

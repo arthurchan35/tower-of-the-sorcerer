@@ -1,4 +1,6 @@
 pub mod action;
+pub(crate) mod ambush;
+pub use ambush::Cue as AmbushCue;
 mod archmage;
 pub mod captain;
 mod captives;
@@ -164,6 +166,7 @@ fn advance_turn(
             feedback.state.get(),
             AppState::GauntletCharge
                 | AppState::FarewellMotion
+                | AppState::AmbushMotion
                 | AppState::KnightMotion
                 | AppState::FinaleReveal
                 | AppState::ThiefTravel
@@ -182,9 +185,36 @@ fn advance_turn(
     // A key sampled before the first reaction panel has ever been drawn
     // cannot advance it, even on the update that applies that dialogue.
     if feedback.state.is_changed()
-        && *feedback.state.get() == AppState::Dialogue(story::StoryBeat::Finale(finale::REACTION))
+        && matches!(
+            feedback.state.get(),
+            AppState::Dialogue(
+                story::StoryBeat::Finale(finale::REACTION) | story::StoryBeat::AmbushLine(_)
+            )
+        )
     {
         intents.clear();
+        return;
+    }
+    if feedback.state.get() == &AppState::AmbushMotion {
+        intents.clear();
+        if !feedback.state.is_changed()
+            && let Some(event) = ambush::tick(
+                &mut tower,
+                &mut location,
+                &mut stats,
+                feedback.real_time.delta(),
+            )
+        {
+            feedback
+                .changed
+                .write_batch(event.changes.into_iter().map(TileChanged));
+            feedback.status.0 = event.status;
+            feedback
+                .next_state
+                .set(event.next.map_or(AppState::Playing, AppState::Dialogue));
+            current.set_if_neq(CurrentFloor(location.floor));
+            pos.set_if_neq(location.at);
+        }
         return;
     }
     if feedback.state.get() == &AppState::FinaleReveal {
@@ -337,7 +367,9 @@ fn advance_turn(
                         feedback.status.0 = confirmation.status;
                         confirmation.next
                     });
-                let state = if tower.finale.revealing() {
+                let state = if tower.ambush.is_some_and(|p| p.modal().is_none()) {
+                    AppState::AmbushMotion
+                } else if tower.finale.revealing() {
                     AppState::FinaleReveal
                 } else if tower.finale.complete() && !tower.finale.active() {
                     AppState::CampaignComplete
@@ -500,6 +532,10 @@ fn advance_turn(
         }
         feedback.status.0 = describe(&result);
         match result {
+            ActionResult::AmbushMotion => {
+                feedback.next_state.set(AppState::AmbushMotion);
+                break;
+            }
             ActionResult::KnightApproach => {
                 feedback.changed.write(TileChanged(knight_captain::TRIGGER));
                 feedback.next_state.set(AppState::KnightMotion);
@@ -710,6 +746,7 @@ fn describe(result: &ActionResult) -> String {
             "You cannot pierce every foe's armor. You can turn back.".into()
         }
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
+        ActionResult::AmbushMotion => "A figure appears.".into(),
         ActionResult::KnightApproach => "The Knight Captain approaches.".into(),
         ActionResult::VampireFormation => "The bats gather.".into(),
         ActionResult::ThiefTravel => "Footsteps echo from the southwest.".into(),

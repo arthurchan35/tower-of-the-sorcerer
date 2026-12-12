@@ -82,6 +82,7 @@ fn keyboard_input(
             return;
         }
         AppState::GauntletCharge
+        | AppState::AmbushMotion
         | AppState::KnightMotion
         | AppState::FinaleReveal
         | AppState::FarewellMotion
