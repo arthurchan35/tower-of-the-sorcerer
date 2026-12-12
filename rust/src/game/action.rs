@@ -402,6 +402,11 @@ pub(super) fn step_with_melee(
         {
             return ActionResult::Bumped;
         }
+        Some(Tile::Story(StoryBeat::MysteriousTrade))
+            if !super::mysterious_merchant::can_touch(tower, *player, site, rules) =>
+        {
+            ActionResult::Bumped
+        }
         Some(Tile::Story(StoryBeat::ClayJarOffer))
             if !super::jar::CLAY.can_touch(tower, *player, site, rules) =>
         {

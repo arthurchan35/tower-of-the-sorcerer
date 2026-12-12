@@ -293,6 +293,7 @@ mod key_bundle;
 mod knight_shield;
 mod late_blue_merchant;
 mod movement_routes;
+mod mysterious_trade;
 mod quake_treasury;
 
 mod final_gauntlet;

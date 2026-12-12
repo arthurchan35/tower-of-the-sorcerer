@@ -1,7 +1,9 @@
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*, ui::UiScale, window::PrimaryWindow};
 
 use crate::app_state::AppState;
-use crate::game::{CurrentFloor, Player, PlayerStats, StatusMessage, Tower};
+use crate::game::{
+    CurrentFloor, MerchantTradeReceipt, Player, PlayerStats, StatusMessage, Tower, story::StoryBeat,
+};
 
 #[derive(Component)]
 pub(super) struct HudRoot;
@@ -46,6 +48,26 @@ fn dialogue_layout(middle: bool) -> (Node, TextFont) {
     )
 }
 
+const TRADE_TITLE: &str = "MYSTERIOUS MERCHANT";
+const COMPACT_TRADE: &str = "MYSTERIOUS MERCHANT\nRandom loss: 1 stat\nRandom gain: 1 stat\nNo gold fee.\nEnter: Trade\nEsc: Leave";
+
+fn compact_trade_layout() -> (Node, TextFont) {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(6.),
+            right: Val::Px(6.),
+            bottom: Val::Px(4.),
+            padding: UiRect::all(Val::Px(6.)),
+            ..default()
+        },
+        TextFont {
+            font_size: FontSize::Px(12.),
+            ..default()
+        },
+    )
+}
+
 pub fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         DialogueLabel,
@@ -67,6 +89,7 @@ pub fn spawn_hud(mut commands: Commands) {
                 row_gap: Val::Px(4.0),
                 ..default()
             },
+            Visibility::Inherited,
         ))
         .with_children(|parent| {
             parent.spawn((
@@ -204,11 +227,46 @@ pub(super) fn sync_status(
     );
 }
 
-pub fn sync_dialogue(
+#[derive(SystemParam)]
+pub(super) struct TradeUi<'w, 's> {
+    window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+    scale: Option<Res<'w, UiScale>>,
+    status: Res<'w, StatusMessage>,
+    receipts: MessageReader<'w, 's, MerchantTradeReceipt>,
+    shows_receipt: Local<'s, bool>,
+    was_compact: Local<'s, bool>,
+}
+
+impl TradeUi<'_, '_> {
+    fn small_window(&self) -> bool {
+        let viewport = self.window.single().map_or(Vec2::splat(800.), Window::size)
+            / self.scale.as_ref().map_or(1., |s| s.0.max(0.01));
+        viewport.x < 420. || viewport.y < 300.
+    }
+
+    fn read_receipt(&mut self, state: AppState) -> bool {
+        let fresh = self.receipts.read().last().is_some();
+        if fresh {
+            *self.shows_receipt = true;
+        } else if self.status.is_changed() || state != AppState::Playing {
+            // A subsequent status (movement, save/load, another offer) replaces it
+            // just as it replaces the normal size HUD receipt.
+            *self.shows_receipt = false;
+        }
+        fresh
+    }
+}
+
+pub(super) fn sync_dialogue(
     state: Res<State<AppState>>,
     next: Res<NextState<AppState>>,
     mut label: Query<(&mut Text, &mut Visibility, &mut Node, &mut TextFont), With<DialogueLabel>>,
+    mut hud: Query<&mut Visibility, (With<HudRoot>, Without<DialogueLabel>)>,
+    mut trade_ui: TradeUi,
 ) {
+    let fresh_receipt = trade_ui.read_receipt(*state.get());
+    let trade = |s: &AppState| *s == AppState::Dialogue(StoryBeat::MysteriousTrade);
+
     let victory = |s: &AppState| {
         matches!(
             s,
@@ -217,8 +275,9 @@ pub fn sync_dialogue(
     };
     // GameTurn has already committed this beat. Do not render the old line on
     // top of new prizes for one frame while Bevy applies NextState.
-    let display = match &*next {
-        NextState::Pending(s) if victory(s) || victory(state.get()) => s,
+    let (display, display_changed) = match &*next {
+        NextState::Pending(s) if victory(s) || victory(state.get()) => (s, true),
+        NextState::Pending(s @ AppState::Playing) if trade(state.get()) => (s, true),
         // Hide the old reply on the very update that starts the guard spell or
         // releases the prisoner. The next spoken cue appears on its applied frame.
         NextState::Pending(
@@ -231,14 +290,43 @@ pub fn sync_dialogue(
             )
         ) =>
         {
-            s
+            (s, true)
         }
-        _ if state.is_changed() => state.get(),
-        _ => return,
+        _ => (state.get(), state.is_changed()),
     };
+    let compact = (trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt))
+        && trade_ui.small_window();
+    if !display_changed && compact == *trade_ui.was_compact && !fresh_receipt {
+        return;
+    }
     let Ok((mut text, mut visibility, mut node, mut font)) = label.single_mut() else {
         return;
     };
+    if compact != *trade_ui.was_compact {
+        if let Ok(mut visible) = hud.single_mut() {
+            // Keep the board's layout footprint; only hide the wrapped text
+            // while the small trade card owns this part of the screen.
+            *visible = if compact {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
+        }
+        *trade_ui.was_compact = compact;
+    }
+    if compact {
+        (*node, *font) = compact_trade_layout();
+        **text = if trade(display) {
+            COMPACT_TRADE.into()
+        } else {
+            // Start the gain on its own line so its number and stat stay together.
+            let receipt = trade_ui.status.0.replacen(", ", "\n", 1);
+            format!("{TRADE_TITLE}\n{receipt}")
+        };
+        *visibility = Visibility::Visible;
+        return;
+    }
+
     let middle = victory(display)
         || matches!(
             display,
@@ -258,12 +346,13 @@ pub fn sync_dialogue(
         // the hero and the waking thief. All three stand in the southern half.
         (*node, *font) = dialogue_layout(true);
         node.top = Val::Percent(24.);
-    } else if middle
-        || victory(state.get())
-        || *state.get() == AppState::KnightMotion
-        || prison_line(state.get())
-    {
+    } else {
         (*node, *font) = dialogue_layout(middle);
+        if trade(display) {
+            // Leave both the merchant and his southern speaking berth visible
+            // on the compact board. Other scenes keep their normal placement.
+            node.bottom = Val::Px(8.);
+        }
     }
     if super::notepad::is_advice(display) {
         // This line shares the Notepad's responsive reader, even before acquisition.
@@ -273,6 +362,8 @@ pub fn sync_dialogue(
             "[Enter] Accept    [Esc] Decline"
         } else if matches!(beat, crate::game::story::StoryBeat::Handbook(_)) {
             "[Enter] Continue    [Esc] Leave"
+        } else if *beat == crate::game::story::StoryBeat::MysteriousTrade {
+            "[Enter] Trade    [Esc] Leave"
         } else if beat.is_offer() {
             "[Enter] Buy    [Esc] Decline"
         } else {
@@ -296,4 +387,117 @@ pub fn sync_dialogue(
 
 pub fn announce_game_over(mut status: ResMut<StatusMessage>) {
     status.0 = "You died. Press Esc to quit.".into();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::{state::app::StatesPlugin, window::WindowResolution};
+
+    fn set_scene(app: &mut App, scene: AppState) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(scene);
+        app.update();
+    }
+
+    fn labels(app: &mut App) -> (String, Visibility, Visibility, FontSize) {
+        let world = app.world_mut();
+        let ordinary = *world
+            .query_filtered::<&Visibility, With<HudRoot>>()
+            .single(world)
+            .unwrap();
+        let (text, episode, font) = world
+            .query_filtered::<(&Text, &Visibility, &TextFont), With<DialogueLabel>>()
+            .single(world)
+            .unwrap();
+        (text.0.clone(), *episode, ordinary, font.font_size)
+    }
+
+    fn resize(app: &mut App, size: (u32, u32)) {
+        let world = app.world_mut();
+        world
+            .query_filtered::<&mut Window, With<PrimaryWindow>>()
+            .single_mut(world)
+            .unwrap()
+            .resolution = WindowResolution::new(size.0, size.1);
+        app.update();
+    }
+
+    #[test]
+    fn f28_offer_and_receipt_reflow_without_new_input_and_only_hide_the_hud_at_small_sizes() {
+        let mut app = App::new();
+        app.add_plugins(StatesPlugin)
+            .init_state::<AppState>()
+            .add_message::<MerchantTradeReceipt>()
+            .init_resource::<StatusMessage>()
+            .add_systems(Startup, spawn_hud)
+            .add_systems(Update, sync_dialogue);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let offer = AppState::Dialogue(StoryBeat::MysteriousTrade);
+        let min = (180, 120);
+        resize(&mut app, min);
+        set_scene(&mut app, offer);
+        let (text, card, ordinary, size) = labels(&mut app);
+        assert_eq!(text, COMPACT_TRADE);
+        assert_eq!((card, ordinary), (Visibility::Visible, Visibility::Hidden));
+        assert!(matches!(size, FontSize::Px(12.)));
+        resize(&mut app, (480, 360));
+        let (text, card, ordinary, size) = labels(&mut app);
+        assert!(
+            text.contains("No gold fee.")
+                && text.contains("[Enter] Trade")
+                && text.contains("[Esc] Leave")
+        );
+        assert_eq!(
+            (card, ordinary),
+            (Visibility::Visible, Visibility::Inherited)
+        );
+        assert!(matches!(size, FontSize::Px(19.)));
+        resize(&mut app, min);
+        assert_eq!(labels(&mut app).0, COMPACT_TRADE);
+        // Leaving without a receipt does not retain or fabricate a result.
+        set_scene(&mut app, AppState::Playing);
+        assert_eq!(
+            (labels(&mut app).1, labels(&mut app).2),
+            (Visibility::Hidden, Visibility::Inherited)
+        );
+
+        for status in [
+            "Trade: -990 HP, +990 HP.",
+            "Unsafe trade refused. Stats unchanged.",
+            "No roll available. Stats unchanged.",
+        ] {
+            set_scene(&mut app, offer);
+            app.world_mut().resource_mut::<StatusMessage>().0 = status.into();
+            app.world_mut().write_message(MerchantTradeReceipt);
+            set_scene(&mut app, AppState::Playing);
+            let (text, card, ordinary, size) = labels(&mut app);
+            let expected = match status {
+                "Trade: -990 HP, +990 HP." => "Trade: -990 HP\n+990 HP.",
+                _ => status,
+            };
+            assert_eq!(text, format!("{TRADE_TITLE}\n{expected}"));
+            assert_eq!((card, ordinary), (Visibility::Visible, Visibility::Hidden));
+            assert!(matches!(size, FontSize::Px(12.)));
+            resize(&mut app, (800, 800));
+            assert_eq!(labels(&mut app).1, Visibility::Hidden);
+            assert_eq!(labels(&mut app).2, Visibility::Inherited);
+            resize(&mut app, min);
+            assert_eq!(labels(&mut app).0, text);
+            app.world_mut().resource_mut::<StatusMessage>().0 = "Saved game.".into();
+            app.update();
+            assert_eq!(labels(&mut app).1, Visibility::Hidden);
+            assert_eq!(labels(&mut app).2, Visibility::Inherited);
+        }
+
+        set_scene(&mut app, AppState::Dialogue(StoryBeat::BlueKeyOffer));
+        let (text, card, ordinary, size) = labels(&mut app);
+        assert!(text.contains("[Enter] Buy"));
+        assert_eq!(
+            (card, ordinary),
+            (Visibility::Visible, Visibility::Inherited)
+        );
+        assert!(matches!(size, FontSize::Px(19.)));
+    }
 }

@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 mod prison;
 
-#[cfg(any(test, not(feature = "dev-tools")))]
 use anyhow::Context;
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -367,7 +366,6 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
     Ok(())
 }
 
-#[cfg(any(test, not(feature = "dev-tools")))]
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
         ensure!(
@@ -1571,8 +1569,8 @@ impl Checkpoint {
                 staged.set(site, Tile::LetterWall(LetterWall::Revealed));
                 continue;
             }
-            // F3 capture resets stats. Every defense pickup on F4 or above is
-            // permanent afterwards; random Fire Jar rewards can only increase it.
+            // F3 capture resets stats. Late shields still require the earned
+            // defense floor; an F28 exchange cannot spend through that proof.
             if (took_jade_shield || took_sacred_shield) && site.floor >= 4 && empty(site) {
                 earned_defense += match expected {
                     Some(Tile::Item(
@@ -1589,8 +1587,8 @@ impl Checkpoint {
                     ..
                 })) => site == freeze::SWORD && self.stats.weapon.is_some(),
                 Some(Tile::Enemy(e)) => {
-                    // Attack only increases on these routes. The Cross can multiply
-                    // penetrating damage, but cannot bypass an enemy's armor.
+                    // Retain enough attack to explain earned kills, even after F28.
+                    // The Cross multiplies penetrating damage, not armor penetration.
                     if late_thief::GUARDS.contains(&site)
                         || (site.floor == 19 && e.id == 14)
                         || matches!(site.floor, 31..=43)

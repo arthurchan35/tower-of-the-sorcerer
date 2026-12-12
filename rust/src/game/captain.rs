@@ -352,7 +352,6 @@ impl CaptainChapter {
         Ok(())
     }
 
-    #[cfg(any(test, not(feature = "dev-tools")))]
     pub(super) fn stable_phase(&self) -> Option<StablePhase> {
         Some(match self.phase {
             Phase::Dormant => StablePhase::Dormant,
