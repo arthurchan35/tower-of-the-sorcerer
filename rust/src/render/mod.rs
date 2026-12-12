@@ -7,6 +7,7 @@ pub mod hud;
 mod notepad;
 pub mod sprite_catalog;
 pub mod tiles;
+mod tunnel;
 
 use bevy::prelude::*;
 
@@ -43,6 +44,9 @@ impl Plugin for RenderPlugin {
             Update,
             (
                 tiles::sync_floor_tiles,
+                tunnel::present
+                    .after(tiles::sync_floor_tiles)
+                    .run_if(in_state(AppState::TunnelMotion)),
                 animation::present_thief.run_if(
                     resource_changed::<crate::game::Tower>
                         .or_eager(resource_changed::<CurrentFloor>),

@@ -300,19 +300,119 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
     );
     assert!(app.world().get::<TileTransition>(hero).is_none());
 
+    // File operations have priority over simultaneous contact on a *stable* frame.
+    // The exact same inputs are inert behind the three lines and the motion handoff.
+    let slot = manual::Slot::new("prison-tunnel");
+    app.insert_resource(tower_of_the_sorcerer::game::save_slot::SaveSlot::at(
+        slot.0.clone(),
+    ));
+    let key_frame = |app: &mut App, key, extra| {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        keys.press(key);
+        frame(app, &[extra]);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+    };
+    key_frame(&mut app, KeyCode::F5, TurnIntent::Move(Up));
+    frame(&mut app, &[]);
+    assert_eq!(
+        app.world().resource::<State<AppState>>().get(),
+        &AppState::Playing
+    );
+    std::fs::write(&slot.0, manual::V1).unwrap(); // A distinguishable valid F1 slot.
     let prison = tile_entities(app.world_mut());
     assert_prison_thief(app.world(), prison[&TilePos::new(2, 4)]);
     app.world_mut().write_message(TurnIntent::Move(Up));
     app.update();
     app.update();
-    assert_eq!(
-        app.world().resource::<State<AppState>>().get(),
-        &AppState::Dialogue(StoryBeat::Tunnel)
-    );
-    app.world_mut().write_message(TurnIntent::Confirm);
-    app.world_mut().write_message(TurnIntent::Move(Left));
-    app.update();
-    app.update();
+    use tower_of_the_sorcerer::game::TunnelCue::{Awake, Captured, Passage};
+    for cue in [Awake, Captured, Passage] {
+        let beat = StoryBeat::TunnelLine(cue);
+        for key in [KeyCode::F5, KeyCode::F9] {
+            key_frame(&mut app, key, TurnIntent::Confirm);
+            assert_eq!(std::fs::read(&slot.0).unwrap(), manual::V1);
+            assert_eq!(app.world().resource::<CurrentFloor>().0, 2);
+        }
+        assert_eq!(
+            app.world().resource::<State<AppState>>().get(),
+            &AppState::Dialogue(beat)
+        );
+        assert!(
+            app.world()
+                .get::<Text>(label)
+                .unwrap()
+                .0
+                .contains(beat.dialogue())
+        );
+        assert_eq!(
+            app.world().get::<Node>(label).unwrap().top,
+            Val::Percent(24.)
+        );
+        frame(
+            &mut app,
+            &[
+                TurnIntent::Confirm,
+                TurnIntent::Confirm,
+                TurnIntent::Move(Left),
+            ],
+        );
+        frame(&mut app, &[TurnIntent::Confirm]); // The next cue must first be drawn.
+    }
+    let wall_id = prison[&TilePos::new(1, 4)];
+    let actor_id = prison[&TilePos::new(2, 4)];
+    let mut wall_keys = vec![];
+    let mut west = false;
+    let mut south = false;
+    let origin = tile_to_world(TilePos::new(2, 4));
+    let corner = tile_to_world(TilePos::new(0, 4));
+    for _ in 0..75 {
+        let w = app.world();
+        if let Some(vis) = w.get::<Visibility>(wall_id) {
+            assert_eq!(w.get::<Visibility>(label), Some(&Visibility::Hidden));
+            assert_eq!(w.get::<Visibility>(status), Some(&Visibility::Hidden));
+            let p = w.get::<Transform>(actor_id).unwrap().translation;
+            if *vis != Visibility::Hidden {
+                assert_eq!(p, origin);
+                let key = w
+                    .get::<Sprite>(wall_id)
+                    .unwrap()
+                    .texture_atlas
+                    .as_ref()
+                    .unwrap()
+                    .index;
+                if wall_keys.last() != Some(&key) {
+                    wall_keys.push(key);
+                }
+            } else if p.x > corner.x {
+                assert_eq!(p.y, origin.y);
+                west |= p.x < origin.x;
+            } else {
+                assert_eq!(p.x, corner.x);
+                south |= p.y < corner.y;
+            }
+            assert!(
+                w.resource::<Tower>()
+                    .floor(2)
+                    .get(TilePos::new(1, 4))
+                    .is_some()
+            );
+        } else {
+            break;
+        }
+        frame(&mut app, &[TurnIntent::Confirm, TurnIntent::Move(Left)]);
+    }
+    assert!(west && south);
+    let grid = tower_of_the_sorcerer::data::load_sprite_atlas(include_str!(
+        "../assets/data/sprite_atlas.json"
+    ))
+    .unwrap();
+    let cols = grid.sheets["Event01-Wall01.png"].columns as usize;
+    assert_eq!(wall_keys, vec![1, 1 + cols, 1 + 2 * cols, 1 + 3 * cols]);
+    key_frame(&mut app, KeyCode::F9, TurnIntent::Move(Left)); // First applied Playing still belongs to the handoff.
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 2);
+    assert_eq!(std::fs::read(&slot.0).unwrap(), manual::V1);
     let after = tile_entities(app.world_mut());
     assert_eq!(app.world().get::<TilePos>(hero), Some(&cell));
     let old = TilePos::new(2, 4);

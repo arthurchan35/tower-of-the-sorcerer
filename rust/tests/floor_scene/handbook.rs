@@ -73,11 +73,28 @@ fn handbook_replaces_no_board_entities_and_eats_world_commands_even_on_open_and_
         assert_eq!(*app.world().resource::<State<AppState>>().get(), expected);
         press(&mut app, &[Enter]);
     }
+    press(&mut app, &[ArrowUp]);
+    use tower_of_the_sorcerer::game::TunnelCue::{Awake, Captured, Passage};
+    for cue in [Awake, Captured, Passage] {
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::Dialogue(StoryBeat::TunnelLine(cue))
+        );
+        press(&mut app, &[Enter]);
+    }
+    for _ in 0..75 {
+        if *app.world().resource::<State<AppState>>().get() == AppState::Playing {
+            break;
+        }
+        app.update();
+    }
+    assert_eq!(
+        *app.world().resource::<State<AppState>>().get(),
+        AppState::Playing
+    );
     route(
         &mut app,
         &[
-            (ArrowUp, 1),
-            (Enter, 1),
             (ArrowUp, 1),
             (ArrowLeft, 2),
             (ArrowDown, 2),

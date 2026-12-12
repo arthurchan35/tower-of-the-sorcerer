@@ -209,6 +209,11 @@
       ],
       "fps": 2.0
     },
+    "prison_wall_open": {
+      "sheet": "Event01-Wall01.png",
+      "frames": [[1, 0], [1, 1], [1, 2], [1, 3]],
+      "fps": 12.0
+    },
     "wall": {
       "sheet": "Event01-Wall01.png",
       "frames": [

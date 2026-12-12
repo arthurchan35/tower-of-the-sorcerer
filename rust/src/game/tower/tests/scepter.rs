@@ -175,12 +175,12 @@ fn forged_item_visit_disconnected_approach_assists_and_a_later_pose_are_not_proo
 
 #[test]
 fn earlier_physical_visits_survive_the_prison_scene_temporarily_blocking_the_west_corridor() {
-    use crate::game::story::StoryBeat;
     let mut r = Run::new();
     r.follow("U L R U2 R5 U7 L10 D9 R3 U2");
     r.finish_ambush();
     restore(&mut r);
-    r.confirm(StoryBeat::Tunnel).unwrap(); // The thief now occupies (0,2), once empty.
+    r.step(Up);
+    r.finish_tunnel(); // The thief now occupies (0,2), once empty.
     restore(&mut r);
     assert_eq!(save(&r)["stair_visits"], "through_f3");
     let north = loc(2, 0, 9);

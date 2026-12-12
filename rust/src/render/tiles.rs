@@ -474,6 +474,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Story(
             StoryBeat::Ambush
             | StoryBeat::AmbushLine(_)
+            | StoryBeat::TunnelLine(_)
             | StoryBeat::VampireIntro
             | StoryBeat::Demon(_)
             | StoryBeat::Execution(_)

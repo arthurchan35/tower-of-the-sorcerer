@@ -378,6 +378,7 @@ impl Checkpoint {
             "finish the Princess dialogue first"
         );
         ensure!(tower.ambush.is_none(), "finish the prison ambush first");
+        ensure!(tower.tunnel.is_none(), "finish the prison tunnel first");
         ensure!(!tower.finale.active(), "finish the final scene first");
         ensure!(
             tower.upper_thief.is_none() && tower.letter_thief.is_none(),
