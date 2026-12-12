@@ -26,7 +26,7 @@ fn three_doors_disappear_once_while_the_visible_caster_only_pulses_on_arrival() 
         ([8, 7], "great_bat"),
         ([8, 10], "door_blue"),
         ([7, 2], "movement_guide"),
-        ([5, 10], "key_merchant"),
+        ([5, 10], "jar_golden"),
         ([2, 3], "yellow_key"),
         ([6, 5], "small_potion"),
         ([0, 8], "red_gem"),
