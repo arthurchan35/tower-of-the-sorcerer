@@ -1,0 +1,79 @@
+name: Native build smoke
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/native-build-smoke.yml
+      - rust/Cargo.toml
+      - rust/Cargo.lock
+      - rust/rust-toolchain.toml
+      - rust/src/main.rs
+      - rust/src/lib.rs
+      - rust/src/game/save_slot.rs
+      - rust/src/game/save_slot/file.rs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: >-
+      github.repository == 'arthurchan35/tower-of-the-sorcerer' &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    name: Native build and save test (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            host: aarch64-apple-darwin
+          - runner: windows-2025
+            host: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: rust
+        shell: bash
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+
+      - name: Verify source and native toolchain
+        env:
+          EXPECTED_HOST: ${{ matrix.host }}
+        run: |
+          git show -s --format='Commit: %H%nTree: %T' HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          printf 'Workflow: %s at %s\n' "$GITHUB_WORKFLOW_REF" "$GITHUB_WORKFLOW_SHA"
+          printf 'Runner: %s/%s; image: %s %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unreported}" "${ImageVersion:-unreported}"
+          pin=$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' rust-toolchain.toml)
+          test -n "$pin"
+          compiler=$(rustc -vV | tr -d '\r')
+          printf '%s\n' "$compiler"
+          grep -Fxq "release: $pin" <<< "$compiler"
+          grep -Fxq "host: $EXPECTED_HOST" <<< "$compiler"
+
+      - name: Link stock release executable
+        run: cargo build --locked --release --no-default-features --bin tower_of_the_sorcerer --jobs 2
+
+      - name: Exercise atomic save replacement
+        env:
+          SAVE_TEST: game::save_slot::file::tests::atomic_replace_keeps_old_slot_and_cleans_own_temp_on_failure
+        run: |
+          status=0
+          output=$(cargo test --locked --release --no-default-features --lib --jobs 2 "$SAVE_TEST" -- --exact) || status=$?
+          printf '%s\n' "$output"
+          if (( status != 0 )); then exit "$status"; fi
+          # libtest also exits successfully when --exact matches zero tests.
+          if ! grep -Fq "test $SAVE_TEST ... ok" <<< "$output" ||
+             ! grep -Eq '^test result: ok\. 1 passed; 0 failed; 0 ignored;' <<< "$output"; then
+            echo "::error::Expected the one named atomic save test to run and pass."
+            exit 1
+          fi
