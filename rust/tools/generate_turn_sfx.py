@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the game's three original turn cues, or verify them byte-for-byte with --check."""
+"""Generate the game's original turn cues, or verify them byte-for-byte with --check."""
 import argparse
 import hashlib
 import io
@@ -9,7 +9,7 @@ import wave
 
 AUDIO = Path(__file__).resolve().parents[1] / "assets/audio"
 RATE = 24000
-LENGTHS = {"unlock": 132, "pickup": 171, "melee": 108}  # milliseconds
+LENGTHS = {"unlock": 132, "pickup": 171, "melee": 108, "stairs": 154}  # milliseconds
 
 
 def tone(i, hz):
@@ -40,6 +40,15 @@ def render(name):
         elif name == "pickup":
             value = (pulse(i, 0, 1540, 125, tone(i, 660) + tone(i, 1320) // 4)
                      + pulse(i, 1536, 2520, 120, tone(i - 1536, 990) + tone(i - 1536, 1980) // 5))
+        elif name == "stairs":
+            # A pair of hollow tread taps. Offset the quieter second contact;
+            # its shorter, lower resonance settles without a musical tail.
+            # Leave the decoder's initial buffer quiet so both taps keep their
+            # pitch when a higher-rate playback device starts this mono clip.
+            first = i - 528
+            second = first - 1512
+            value = (pulse(first, 0, 1512, 42, tone(first, 208) + tone(first, 571) // 3 + low // 3)
+                     + pulse(second, 0, 1656, 55, (tone(second, 166) + tone(second, 433) // 3 + low // 4) * 3 // 4))
         else:
             # A short noisy contact over a low resonant body, without a pitched reward tail.
             value = (pulse(i, 0, 570, 25, noise // 3)

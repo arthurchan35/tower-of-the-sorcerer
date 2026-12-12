@@ -48,7 +48,7 @@ pub use puppet::Cue as PuppetCue;
 pub mod save_slot;
 mod scepter;
 mod sound;
-pub(crate) use sound::TurnSound;
+pub(crate) use sound::{StairArrival, TurnSound};
 mod shield_trap;
 pub mod stats;
 pub mod story;
@@ -117,6 +117,7 @@ impl Plugin for GamePlugin {
             .add_message::<MerchantTradeReceipt>()
             .add_message::<DragonGateOpened>()
             .add_message::<TurnSound>()
+            .init_resource::<StairArrival>()
             .init_resource::<save_slot::SaveSlot>()
             .configure_sets(
                 Update,
@@ -156,6 +157,7 @@ struct TurnFeedback<'w> {
     trade_receipt: MessageWriter<'w, MerchantTradeReceipt>,
     dragon_gate: MessageWriter<'w, DragonGateOpened>,
     sounds: MessageWriter<'w, TurnSound>,
+    stair: ResMut<'w, StairArrival>,
     state: Res<'w, State<AppState>>,
     time: Res<'w, Time>,
     real_time: Res<'w, Time<Real>>,
@@ -173,6 +175,7 @@ fn advance_turn(
     #[cfg(feature = "dev-tools")] mut tools: Option<ResMut<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
+    feedback.stair.clear();
     if let Some(playback) = feedback.melee.as_mut()
         && playback.0.is_some()
     {
@@ -587,6 +590,15 @@ fn advance_turn(
             (AppState::Playing, TurnIntent::Move(dir)) => dir,
             _ => continue,
         };
+        // F24's portal can also return ChangedFloor. Only a step onto a live
+        // stair may carry a new sound across the cut.
+        let at = location.at.step(dir);
+        let stair = matches!(tower.floor(location.floor).get(at), Some(Tile::Stairs(_))).then_some(
+            Location {
+                floor: location.floor,
+                at,
+            },
+        );
         let mut strikes = None;
         let result = action::step_with_melee(
             &mut tower,
@@ -714,7 +726,10 @@ fn advance_turn(
                 feedback.next_state.set(AppState::Dialogue(beat));
                 break;
             }
-            ActionResult::ChangedFloor { .. } => break,
+            ActionResult::ChangedFloor { to } => {
+                feedback.stair.commit(stair, to, rules);
+                break;
+            }
             ActionResult::Dialogue(beat) => {
                 feedback.next_state.set(AppState::Dialogue(beat));
                 break;
