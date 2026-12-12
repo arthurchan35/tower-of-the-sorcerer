@@ -344,6 +344,11 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             StoryBeat::CaptiveGold
             | StoryBeat::NotepadClue(_)
             | StoryBeat::HolyWaterGift
+            | StoryBeat::StoneManHint
+            | StoryBeat::ArchmageHint
+            | StoryBeat::LetterHint
+            | StoryBeat::ReadinessHint
+            | StoryBeat::SwordsmanHint
             | StoryBeat::MovementHint
             | StoryBeat::EarthquakeHint
             | StoryBeat::ClockHint
@@ -631,6 +636,31 @@ mod tests {
             tile_atlas_key(&Tile::Blocker(Blocker::DormantEnemy(14))),
             None
         );
+    }
+
+    #[test]
+    fn live_hint_elders_share_the_guide_sprite_without_revealing_inactive_actors() {
+        let tower = Tower::bundled().unwrap();
+        for (floor, col, row, hint) in [
+            (18, 2, 9, StoryBeat::StoneManHint),
+            (21, 5, 5, StoryBeat::ArchmageHint),
+            (23, 10, 0, StoryBeat::LetterHint),
+            (27, 5, 10, StoryBeat::ReadinessHint),
+            (31, 10, 10, StoryBeat::SwordsmanHint),
+            (36, 0, 10, StoryBeat::MovementHint),
+            (37, 0, 0, StoryBeat::EarthquakeHint),
+        ] {
+            let tile = tower.displayed_tile(Location {
+                floor,
+                at: TilePos::new(col, row),
+            });
+            assert_eq!(tile, Some(Tile::Story(hint)));
+            assert_eq!(
+                tile.as_ref().and_then(tile_atlas_key),
+                Some("movement_guide")
+            );
+        }
+        assert_eq!(tile_atlas_key(&Tile::Blocker(Blocker::OldMan)), None);
     }
 
     #[test]
