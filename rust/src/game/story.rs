@@ -340,9 +340,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::UpperPassage(cue) => cue.line(),
             Self::Tunnel => "TUNNEL", // Map landmark, not a dialogue.
             Self::TunnelLine(cue) => cue.line(),
-            Self::Farewell => {
-                "THIEF\nA sword waits on floor 5 and a shield on floor 9. You'll want both. From here, we go our own ways."
-            }
+            Self::Farewell => "PRISON EXIT", // Map landmark, not a dialogue.
         }
     }
 
@@ -690,8 +688,6 @@ pub(super) fn confirm(
     {
         return None;
     }
-    let script = tower.prison;
-    let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Handbook(cue) => return super::handbook::confirm(tower, *hero, cue, rules),
         StoryBeat::NotepadClue(elder) => return elder.confirm(tower, *hero, rules),
@@ -754,8 +750,8 @@ pub(super) fn confirm(
         StoryBeat::Ambush
         | StoryBeat::AmbushLine(_)
         | StoryBeat::Tunnel
+        | StoryBeat::Farewell
         | StoryBeat::TunnelLine(_) => return None,
-        StoryBeat::Farewell => exit,
     };
     let in_range = if beat.enters_tile() {
         hero.at == site.at
@@ -928,7 +924,7 @@ pub(super) fn confirm(
         tower.clear(site);
         return Some(done(vec![site]));
     }
-    Some(done(script.change_board(tower, beat)))
+    None
 }
 
 // A stable, completed passage consists of these two cleared cells.

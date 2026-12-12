@@ -17,7 +17,7 @@ pub(super) fn present(
         return;
     };
     for (&at, mut sprite, mut transform, mut visibility) in &mut tiles {
-        if at == pose.wall {
+        if Some(at) == pose.wall {
             if let Some(index) = pose.frame {
                 let (frames, _) = catalog
                     .frames("prison_wall_open")
@@ -31,6 +31,10 @@ pub(super) fn present(
         } else if at == pose.actor {
             transform.translation =
                 tile_to_world(pose.from).lerp(tile_to_world(pose.to), pose.progress);
+            if pose.wall.is_none() {
+                transform.translation.z = 0.5; // Draw over, not instead of, the real stair.
+                sprite.color.set_alpha(pose.alpha);
+            }
         }
     }
 }

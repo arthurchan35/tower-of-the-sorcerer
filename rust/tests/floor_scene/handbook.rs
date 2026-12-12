@@ -32,6 +32,47 @@ fn panel(app: &mut App) -> Vec<String> {
         .collect()
 }
 
+// Exercise the real approach and its separately owned exit; no fake escaped save.
+fn read_prison_farewell(app: &mut App) {
+    use tower_of_the_sorcerer::game::TunnelCue::{Escaped, Goodbye, Replacements, StolenGear};
+    let from = TilePos::new(0, 2);
+    let stair = TilePos::new(0, 0);
+    let tiles = tile_entities(app.world_mut());
+    let actor = tiles[&from];
+    for cue in [Escaped, StolenGear, Replacements, Goodbye] {
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::Dialogue(StoryBeat::TunnelLine(cue))
+        );
+        press(app, &[Enter]);
+    }
+    let mut walked = false;
+    let mut faded = false;
+    for _ in 0..75 {
+        let Some(transform) = app.world().get::<Transform>(actor) else {
+            break;
+        };
+        let position = transform.translation;
+        let alpha = app.world().get::<Sprite>(actor).unwrap().color.alpha();
+        walked |= position.y < tile_to_world(from).y && position.y > tile_to_world(stair).y;
+        if alpha < 0.99 {
+            assert_eq!(position, tile_to_world(stair).with_z(0.5));
+            faded = true;
+        }
+        app.world_mut()
+            .write_message(TurnIntent::Move(Direction::Down));
+        app.update();
+    }
+    assert!(walked && faded);
+    assert!(app.world().get_entity(actor).is_err());
+    assert_eq!(
+        tile_entities(app.world_mut()).get(&stair),
+        tiles.get(&stair)
+    );
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 2);
+    app.update(); // Drain the first normal handoff frame before sending a fresh arrow.
+}
+
 #[test]
 fn handbook_replaces_no_board_entities_and_eats_world_commands_even_on_open_and_close() {
     let slot = manual::Slot::new("handbook-modal");
@@ -92,13 +133,11 @@ fn handbook_replaces_no_board_entities_and_eats_world_commands_even_on_open_and_
         *app.world().resource::<State<AppState>>().get(),
         AppState::Playing
     );
+    route(&mut app, &[(ArrowUp, 1), (ArrowLeft, 2), (ArrowDown, 2)]);
+    read_prison_farewell(&mut app);
     route(
         &mut app,
         &[
-            (ArrowUp, 1),
-            (ArrowLeft, 2),
-            (ArrowDown, 2),
-            (Enter, 1),
             (ArrowDown, 3),
             (ArrowRight, 3),
             (ArrowUp, 6),
