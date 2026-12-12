@@ -135,6 +135,10 @@ fn pre_v18_cannot_claim_a_room_or_payment_and_current_saves_require_the_funded_r
     for input in [&inside, &outside_paid] {
         let recovered = load(input.clone()).unwrap();
         assert_eq!(&save(&recovered), input);
+        // The F33 elder revision must not reseal a paid v18 Golden Jar room.
+        let mut v18 = input.clone();
+        v18["content"] = json!("tower-f01-f50-v18");
+        assert_eq!(&save(&load(v18).unwrap()), input);
         let mut free = input.clone();
         free["stats"]["blue_keys"] = closed["stats"]["blue_keys"].clone();
         assert!(load(free).is_err());
