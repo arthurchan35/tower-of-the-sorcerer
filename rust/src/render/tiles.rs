@@ -364,6 +364,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             | StoryBeat::RedKeyTip
             | StoryBeat::BlueKeyOffer
             | StoryBeat::BlueKeyTip
+            | StoryBeat::MysteriousTrade
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
             | StoryBeat::EarlyBlueKeyOffer
@@ -534,6 +535,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::RedKeyTip
             | StoryBeat::BlueKeyOffer
             | StoryBeat::BlueKeyTip
+            | StoryBeat::MysteriousTrade
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
             | StoryBeat::EarlyBlueKeyOffer
@@ -674,6 +676,7 @@ mod tests {
         for beat in [
             StoryBeat::BlueKeyOffer,
             StoryBeat::BlueKeyTip,
+            StoryBeat::MysteriousTrade,
             StoryBeat::KeyBundleOffer,
             StoryBeat::KeyBundleTip,
         ] {

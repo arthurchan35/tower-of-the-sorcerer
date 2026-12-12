@@ -89,9 +89,7 @@ fn incomplete_letters_leave_a_repeatable_hint_and_all_stats_and_cells_unchanged(
     r.follow("L2 U6");
     assert!(matches!(
         r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::Merchant
-        }
+        ActionResult::Dialogue(StoryBeat::MysteriousTrade)
     ));
     assert_eq!((r.hero, r.stats), (loc(28, 7, 6), stats));
     r.follow("D6 R3");

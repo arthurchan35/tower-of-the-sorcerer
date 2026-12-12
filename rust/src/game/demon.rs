@@ -306,7 +306,6 @@ pub(super) fn confirm(tower: &mut Tower, hero: Location, cue: Cue) -> Option<Con
     })
 }
 
-#[cfg(any(test, not(feature = "dev-tools")))]
 pub(super) fn capture(tower: &Tower) -> Result<Option<Stable>> {
     Ok(match tower.demon.phase {
         Phase::Dormant => None,

@@ -110,7 +110,6 @@ pub(super) fn defeat(tower: &mut Tower) {
     release(tower, Victory { claimed: 0 });
 }
 
-#[cfg(any(test, not(feature = "dev-tools")))]
 pub(super) fn capture(tower: &Tower) -> Option<Victory> {
     if live(tower).is_some() {
         return None;

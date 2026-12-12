@@ -24,6 +24,7 @@ mod flyer;
 mod freeze;
 pub(crate) mod gauntlet;
 mod jar;
+mod mysterious_merchant;
 pub use gauntlet::Cue as GauntletCue;
 pub mod floor;
 mod guard_cache;
@@ -84,6 +85,10 @@ pub struct CurrentFloor(pub i32);
 #[derive(Message)]
 pub struct TileChanged(pub Location);
 
+/// Marks the status just written by F28 so the compact HUD can show its receipt.
+#[derive(Message)]
+pub(crate) struct MerchantTradeReceipt;
+
 /// Transient win cue. Restoring a cleared floor never emits it.
 #[derive(Message)]
 pub(crate) struct DragonGateOpened(pub Location);
@@ -109,6 +114,7 @@ impl Plugin for GamePlugin {
             .init_resource::<StatusMessage>()
             .init_resource::<ChargeClock>()
             .add_message::<TileChanged>()
+            .add_message::<MerchantTradeReceipt>()
             .add_message::<DragonGateOpened>()
             .add_message::<TurnSound>()
             .init_resource::<save_slot::SaveSlot>()
@@ -147,6 +153,7 @@ fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<St
 struct TurnFeedback<'w> {
     status: ResMut<'w, StatusMessage>,
     changed: MessageWriter<'w, TileChanged>,
+    trade_receipt: MessageWriter<'w, MerchantTradeReceipt>,
     dragon_gate: MessageWriter<'w, DragonGateOpened>,
     sounds: MessageWriter<'w, TurnSound>,
     state: Res<'w, State<AppState>>,
@@ -414,6 +421,9 @@ fn advance_turn(
                             .changed
                             .write_batch(confirmation.changes.into_iter().map(TileChanged));
                         feedback.status.0 = confirmation.status;
+                        if *beat == story::StoryBeat::MysteriousTrade {
+                            feedback.trade_receipt.write(MerchantTradeReceipt);
+                        }
                         confirmation.next
                     });
                 let state = if tower.ambush.is_some_and(|p| p.modal().is_none()) {
@@ -728,6 +738,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::Dialogue(story::StoryBeat::CaptiveBoon) => {
             "Enter to accept, Esc to decline.".into()
         }
+        ActionResult::Dialogue(story::StoryBeat::MysteriousTrade) => "Enter to trade, Esc to leave.".into(),
         ActionResult::Dialogue(beat) if beat.is_offer() => "Enter to buy, Esc to decline.".into(),
         ActionResult::ShieldTrapSprung => "A wall rises north of the pressure plate.".into(),
         ActionResult::ShieldTrapNeedsKeys(keys) => {
