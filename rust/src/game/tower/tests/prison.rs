@@ -29,6 +29,24 @@ impl Run {
         }
     }
 
+    pub(super) fn finish_tunnel(&mut self) -> Vec<Location> {
+        use crate::game::{
+            TunnelCue::{Awake, Captured, Passage},
+            tunnel,
+        };
+        for cue in [Awake, Captured, Passage] {
+            assert!(self.confirm(StoryBeat::TunnelLine(cue)).unwrap().is_empty());
+        }
+        let changes = (0..120)
+            .find_map(|_| tunnel::tick(&mut self.tower, std::time::Duration::from_millis(10)))
+            .unwrap();
+        assert!(matches!(
+            self.tower.tunnel.take(),
+            Some(tunnel::Scene::Arrived)
+        ));
+        changes
+    }
+
     pub(super) fn confirm(&mut self, beat: StoryBeat) -> Option<Vec<Location>> {
         story::confirm(
             &mut self.tower,
@@ -76,7 +94,7 @@ pub(super) fn after_escape() -> Run {
     assert!(run.confirm(StoryBeat::Ambush).is_none());
     assert!(matches!(
         run.step(Up),
-        ActionResult::Dialogue(StoryBeat::Tunnel)
+        ActionResult::Dialogue(StoryBeat::TunnelLine(crate::game::TunnelCue::Awake))
     ));
     assert_eq!(run.hero, loc(2, 2, 3), "a bump does not enter the NPC");
     assert!(matches!(
@@ -84,7 +102,7 @@ pub(super) fn after_escape() -> Run {
         Some(Tile::Wall)
     ));
     assert_eq!(
-        run.confirm(StoryBeat::Tunnel).unwrap(),
+        run.finish_tunnel(),
         [loc(2, 2, 4), loc(2, 1, 4), loc(2, 0, 2)]
     );
     assert!(run.confirm(StoryBeat::Tunnel).is_none());
@@ -306,4 +324,106 @@ fn only_the_timed_cut_changes_the_run_and_early_or_duplicate_commands_do_not_adv
     }
     assert_eq!((r.hero, r.stats), (loc(2, 2, 3), assigned));
     assert!(r.confirm(StoryBeat::AmbushLine(Wake)).is_none());
+}
+
+#[test]
+fn tunnel_keeps_closed_journal_until_the_last_leg_and_never_replays() {
+    use crate::game::{
+        TunnelCue::{Awake, Captured, Passage},
+        tower::checkpoint::Checkpoint,
+        tunnel,
+    };
+    use std::time::Duration;
+    let mut r = Run::new();
+    r.follow("U L R U2 R5 U7 L10 D9 R3 U2");
+    r.finish_ambush();
+    let here = r.hero;
+    let stats = r.stats;
+    let [actor, wall, exit] = r.tower.prison.tunnel_sites();
+    let old = Checkpoint::capture(&r.tower, here, stats).unwrap();
+    assert!(matches!(
+        r.step(Up),
+        ActionResult::Dialogue(StoryBeat::TunnelLine(Awake))
+    ));
+    let closed = |r: &Run| {
+        assert_eq!(r.hero, here);
+        assert_eq!(r.stats, stats);
+        assert_eq!(
+            r.tower.floor(2).get(actor.at),
+            Some(&Tile::Story(StoryBeat::Tunnel))
+        );
+        assert_eq!(r.tower.floor(2).get(wall.at), Some(&Tile::Wall));
+        assert_eq!(r.tower.floor(2).get(exit.at), None);
+        assert!(Checkpoint::capture(&r.tower, here, stats).is_err());
+        assert!(tunnel::pose(&r.tower, 3).is_none());
+    };
+    for (cue, wrong) in [(Awake, Passage), (Captured, Awake), (Passage, Captured)] {
+        closed(&r);
+        assert!(matches!(r.step(Left),ActionResult::Dialogue(StoryBeat::TunnelLine(c)) if c==cue));
+        assert!(r.confirm(StoryBeat::Farewell).is_none());
+        assert!(r.confirm(StoryBeat::Tunnel).is_none());
+        assert!(r.confirm(StoryBeat::TunnelLine(wrong)).is_none());
+        assert!(r.confirm(StoryBeat::TunnelLine(cue)).unwrap().is_empty());
+    }
+    let mut elapsed = 0;
+    let mut advance = |r: &mut Run, target: u64| {
+        let mut arrival = None;
+        while elapsed < target {
+            let n = (target - elapsed).min(50_000_000u64);
+            arrival = tunnel::tick(&mut r.tower, Duration::from_nanos(n));
+            elapsed += n;
+        }
+        arrival
+    };
+    let corner = TilePos::new(0, 4);
+    for (ns, frame, from, to, p) in [
+        (0, Some(0), actor.at, actor.at, 0.),
+        (83_333_334, Some(1), actor.at, actor.at, 0.),
+        (166_666_667, Some(2), actor.at, actor.at, 0.),
+        (250_000_000, Some(3), actor.at, actor.at, 0.),
+        (333_333_333, None, actor.at, corner, 0.),
+        (533_333_333, None, actor.at, corner, 0.5),
+        (733_333_333, None, corner, exit.at, 0.),
+        (933_333_333, None, corner, exit.at, 0.5),
+        (1_133_333_332, None, corner, exit.at, 1.),
+    ] {
+        assert!(advance(&mut r, ns).is_none());
+        closed(&r);
+        assert!(matches!(r.step(Down), ActionResult::Bumped));
+        assert!(r.confirm(StoryBeat::TunnelLine(Passage)).is_none());
+        let view = tunnel::pose(&r.tower, 2).unwrap();
+        assert_eq!((view.wall, view.actor), (wall.at, actor.at));
+        assert_eq!((view.frame, view.from, view.to), (frame, from, to));
+        assert!((view.progress - p).abs() < 0.0001);
+    }
+    assert_eq!(advance(&mut r, 1_133_333_333).unwrap(), [actor, wall, exit]);
+    assert!(tunnel::tick(&mut r.tower, Duration::from_secs(1)).is_none());
+    assert!(tunnel::pose(&r.tower, 2).is_none());
+    assert!(
+        Checkpoint::capture(&r.tower, here, stats).is_err(),
+        "arrival handoff is still modal"
+    );
+    assert!(matches!(
+        r.tower.tunnel.take(),
+        Some(tunnel::Scene::Arrived)
+    ));
+    assert_eq!(r.hero, here);
+    assert_eq!(r.stats, stats);
+    let (cold_closed, _, _) = old.stage().unwrap();
+    assert!(cold_closed.tunnel.is_none());
+    assert_eq!(
+        cold_closed.floor(2).get(actor.at),
+        Some(&Tile::Story(StoryBeat::Tunnel))
+    );
+    let (cold_open, _, _) = Checkpoint::capture(&r.tower, here, stats)
+        .unwrap()
+        .stage()
+        .unwrap();
+    assert!(cold_open.tunnel.is_none());
+    assert_eq!(
+        cold_open.floor(2).get(exit.at),
+        Some(&Tile::Story(StoryBeat::Farewell))
+    );
+    assert_eq!(cold_open.floor(2).get(wall.at), None);
+    assert_eq!(cold_open.floor(2).get(actor.at), None);
 }

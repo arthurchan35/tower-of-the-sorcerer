@@ -156,9 +156,10 @@ pub fn sync_stats(
 pub fn sync_status(
     status: Res<StatusMessage>,
     state: Res<State<AppState>>,
+    next: Res<NextState<AppState>>,
     mut q: Query<(&mut Text, &mut Visibility), With<StatusLabel>>,
 ) {
-    if !status.is_changed() && !state.is_changed() {
+    if !status.is_changed() && !state.is_changed() && !next.is_changed() {
         return;
     }
     let Ok((mut text, mut visibility)) = q.single_mut() else {
@@ -170,7 +171,11 @@ pub fn sync_status(
     // Don't show an Enter prompt during the timed reveal. Keeping its normal
     // layout footprint prevents the fitted board from jumping as it disappears.
     visibility.set_if_neq(
-        if matches!(state.get(), AppState::FinaleReveal | AppState::AmbushMotion) {
+        if matches!(
+            state.get(),
+            AppState::FinaleReveal | AppState::AmbushMotion | AppState::TunnelMotion
+        ) || matches!(*next, NextState::Pending(AppState::TunnelMotion))
+        {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -195,11 +200,15 @@ pub fn sync_dialogue(
         NextState::Pending(s) if victory(s) || victory(state.get()) => s,
         // Hide the old reply on the very update that starts the guard spell or
         // releases the prisoner. The next spoken cue appears on its applied frame.
-        NextState::Pending(s @ (AppState::AmbushMotion | AppState::Playing))
-            if matches!(
-                state.get(),
-                AppState::Dialogue(crate::game::story::StoryBeat::AmbushLine(_))
-            ) =>
+        NextState::Pending(
+            s @ (AppState::AmbushMotion | AppState::TunnelMotion | AppState::Playing),
+        ) if matches!(
+            state.get(),
+            AppState::Dialogue(
+                crate::game::story::StoryBeat::AmbushLine(_)
+                    | crate::game::story::StoryBeat::TunnelLine(_)
+            )
+        ) =>
         {
             s
         }
@@ -214,13 +223,16 @@ pub fn sync_dialogue(
             display,
             AppState::Dialogue(crate::game::story::StoryBeat::KnightRetreat)
         );
-    let ambush = |s: &AppState| {
+    let prison_line = |s: &AppState| {
         matches!(
             s,
-            AppState::Dialogue(crate::game::story::StoryBeat::AmbushLine(_))
+            AppState::Dialogue(
+                crate::game::story::StoryBeat::AmbushLine(_)
+                    | crate::game::story::StoryBeat::TunnelLine(_)
+            )
         )
     };
-    if ambush(display) {
+    if prison_line(display) {
         // At 480×360 the stock bottom card sits directly on the King,
         // the hero and the waking thief. All three stand in the southern half.
         (*node, *font) = dialogue_layout(true);
@@ -228,7 +240,7 @@ pub fn sync_dialogue(
     } else if middle
         || victory(state.get())
         || *state.get() == AppState::KnightMotion
-        || ambush(state.get())
+        || prison_line(state.get())
     {
         (*node, *font) = dialogue_layout(middle);
     }

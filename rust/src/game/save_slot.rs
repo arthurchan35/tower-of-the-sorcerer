@@ -60,7 +60,7 @@ pub(super) fn checkpoint_input(
 ) {
     // A simultaneous direction or confirm cannot leak across the boundary.
     control.intents.clear();
-    if tower.ambush.is_some() || tower.finale.revealing() {
+    if tower.ambush.is_some() || tower.tunnel.is_some() || tower.finale.revealing() {
         // Keep this silent one-second beat still. A wrapped refusal in the
         // top HUD would resize the compact board in the middle of the fade.
         return;

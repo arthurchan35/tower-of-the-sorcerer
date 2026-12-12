@@ -198,6 +198,9 @@ fn apply(
     let (state, mut next) = state;
     let command = input.read().next().copied();
     input.clear(); // a state boundary accepts at most one modal command
+    if tower.tunnel.is_some() {
+        return;
+    }
     match state.get() {
         AppState::Playing
             if matches!(command, Some(BookInput::OpenHandbook))

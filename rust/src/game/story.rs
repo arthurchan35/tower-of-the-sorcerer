@@ -126,6 +126,7 @@ pub enum StoryBeat {
     Handbook(super::HandbookCue),
     NotepadClue(super::NotepadElder),
     Tunnel,
+    TunnelLine(super::TunnelCue),
     Farewell,
     UpperPassage(super::UpperThiefCue),
     JailedAgain,
@@ -332,9 +333,8 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
                 "THIEF\nThe tunnel is ready. Follow the loose stones around the Dragon. I'm off!"
             }
             Self::UpperPassage(cue) => cue.line(),
-            Self::Tunnel => {
-                "THIEF\nKeep your voice down. I loosened the stones on this side of the cell. Follow me through."
-            }
+            Self::Tunnel => "TUNNEL", // Map landmark, not a dialogue.
+            Self::TunnelLine(cue) => cue.line(),
             Self::Farewell => {
                 "THIEF\nA sword waits on floor 5 and a shield on floor 9. You'll want both. From here, we go our own ways."
             }
@@ -371,7 +371,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::Puppet(super::PuppetCue::Recognition) => "The doll stays put.",
             Self::ArchmageWarning => "The Archmage waits. You can still turn back.",
             Self::ArchmageHint => "The old man leaves. The path back remains open.",
-            Self::AmbushLine(_) => "Press Enter to continue.",
+            Self::AmbushLine(_) | Self::TunnelLine(_) => "Press Enter to continue.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
@@ -491,11 +491,13 @@ impl PrisonBreak {
         Some(self.change_board(tower, StoryBeat::Ambush))
     }
 
+    pub(super) fn tunnel_sites(self) -> [Location; 3] {
+        [self.thief, self.tunnel_wall, self.thief_exit].map(|at| self.in_prison(at))
+    }
+
     // Both gameplay and checkpoint staging use the same authored board edits.
-    fn change_board(self, tower: &mut Tower, beat: StoryBeat) -> Vec<Location> {
-        let thief = self.in_prison(self.thief);
-        let wall = self.in_prison(self.tunnel_wall);
-        let exit = self.in_prison(self.thief_exit);
+    pub(super) fn change_board(self, tower: &mut Tower, beat: StoryBeat) -> Vec<Location> {
+        let [thief, wall, exit] = self.tunnel_sites();
         match beat {
             StoryBeat::Ambush => {
                 tower.clear(self.ambush);
@@ -514,6 +516,7 @@ impl PrisonBreak {
             }
             StoryBeat::Captain(_)
             | StoryBeat::AmbushLine(_)
+            | StoryBeat::TunnelLine(_)
             | StoryBeat::NotepadClue(_)
             | StoryBeat::Handbook(_)
             | StoryBeat::Demon(_)
@@ -609,7 +612,10 @@ pub(super) fn confirm(
     if let StoryBeat::AmbushLine(cue) = beat {
         return super::ambush::confirm(tower, cue);
     }
-    if tower.ambush.is_some() {
+    if let StoryBeat::TunnelLine(cue) = beat {
+        return super::tunnel::confirm(tower, *hero, cue);
+    }
+    if tower.ambush.is_some() || tower.tunnel.is_some() {
         return None;
     }
     if (tower.finale.active() || tower.finale.complete())
@@ -678,7 +684,6 @@ pub(super) fn confirm(
         return None;
     }
     let script = tower.prison;
-    let thief = script.in_prison(script.thief);
     let exit = script.in_prison(script.thief_exit);
     let site = match beat {
         StoryBeat::Handbook(cue) => return super::handbook::confirm(tower, *hero, cue, rules),
@@ -736,8 +741,10 @@ pub(super) fn confirm(
         StoryBeat::LetterPassage(cue) => return super::letter_thief::confirm(tower, *hero, cue),
         StoryBeat::FindLetters => return super::letter_thief::dismiss_hint(tower, *hero),
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
-        StoryBeat::Ambush | StoryBeat::AmbushLine(_) => return None,
-        StoryBeat::Tunnel => thief,
+        StoryBeat::Ambush
+        | StoryBeat::AmbushLine(_)
+        | StoryBeat::Tunnel
+        | StoryBeat::TunnelLine(_) => return None,
         StoryBeat::Farewell => exit,
     };
     let in_range = if beat.enters_tile() {

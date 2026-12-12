@@ -174,6 +174,11 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    if let Some(scene) = tower.tunnel {
+        return scene
+            .modal()
+            .map_or(ActionResult::Bumped, ActionResult::Dialogue);
+    }
     if let Some(phase) = tower.ambush {
         return phase
             .modal()
@@ -448,6 +453,7 @@ pub fn step_player(
             tower.ambush = Some(super::ambush::Phase::Devil(std::time::Duration::ZERO));
             ActionResult::AmbushMotion
         }
+        Some(Tile::Story(StoryBeat::Tunnel)) => super::tunnel::start(tower, *player, site),
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {
                 player.at = to;

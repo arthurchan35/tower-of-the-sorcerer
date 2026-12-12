@@ -1,6 +1,8 @@
 pub mod action;
 pub(crate) mod ambush;
 pub use ambush::Cue as AmbushCue;
+pub(crate) mod tunnel;
+pub use tunnel::Cue as TunnelCue;
 mod archmage;
 pub mod captain;
 mod captives;
@@ -161,12 +163,20 @@ fn advance_turn(
     #[cfg(feature = "dev-tools")] mut tools: Option<ResMut<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
+    if matches!(tower.tunnel, Some(tunnel::Scene::Arrived))
+        && *feedback.state.get() == AppState::Playing
+    {
+        tower.tunnel = None;
+        intents.clear();
+        return;
+    }
     if intents.is_empty()
         && !matches!(
             feedback.state.get(),
             AppState::GauntletCharge
                 | AppState::FarewellMotion
                 | AppState::AmbushMotion
+                | AppState::TunnelMotion
                 | AppState::KnightMotion
                 | AppState::FinaleReveal
                 | AppState::ThiefTravel
@@ -188,11 +198,26 @@ fn advance_turn(
         && matches!(
             feedback.state.get(),
             AppState::Dialogue(
-                story::StoryBeat::Finale(finale::REACTION) | story::StoryBeat::AmbushLine(_)
+                story::StoryBeat::Finale(finale::REACTION)
+                    | story::StoryBeat::AmbushLine(_)
+                    | story::StoryBeat::TunnelLine(_)
             )
         )
     {
         intents.clear();
+        return;
+    }
+    if feedback.state.get() == &AppState::TunnelMotion {
+        intents.clear();
+        if !feedback.state.is_changed()
+            && let Some(sites) = tunnel::tick(&mut tower, feedback.real_time.delta())
+        {
+            feedback
+                .changed
+                .write_batch(sites.into_iter().map(TileChanged));
+            feedback.status.0 = story::StoryBeat::Tunnel.aftermath().into();
+            feedback.next_state.set(AppState::Playing);
+        }
         return;
     }
     if feedback.state.get() == &AppState::AmbushMotion {
@@ -369,6 +394,8 @@ fn advance_turn(
                     });
                 let state = if tower.ambush.is_some_and(|p| p.modal().is_none()) {
                     AppState::AmbushMotion
+                } else if matches!(tower.tunnel, Some(tunnel::Scene::Opening(_))) {
+                    AppState::TunnelMotion
                 } else if tower.finale.revealing() {
                     AppState::FinaleReveal
                 } else if tower.finale.complete() && !tower.finale.active() {
