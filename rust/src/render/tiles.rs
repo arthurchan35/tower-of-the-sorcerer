@@ -351,9 +351,12 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             | StoryBeat::ClockHint
             | StoryBeat::WizardHint,
         ) => "movement_guide",
+        Tile::Story(StoryBeat::ClayJarOffer) => "jar_clay",
+        Tile::Story(StoryBeat::FireJarOffer) => "jar_fire",
+        Tile::Story(StoryBeat::WaterJarOffer) => "jar_water",
+        Tile::Story(StoryBeat::GoldenJarOffer) => "jar_golden",
         Tile::Story(
             StoryBeat::CaptiveBoon
-            | StoryBeat::GoldenJarOffer
             | StoryBeat::RedKeyOffer
             | StoryBeat::RedKeyTip
             | StoryBeat::KeyBundleOffer
@@ -550,5 +553,48 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         color,
         custom_size: Some(Vec2::splat(TILE_PX * 0.92)),
         ..default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::load_sprite_atlas;
+
+    #[test]
+    fn jar_counters_use_four_distinct_stills_on_the_authored_board() {
+        let tower = Tower::bundled().unwrap();
+        let atlas = load_sprite_atlas(include_str!("../../assets/data/sprite_atlas.json")).unwrap();
+        let key_at = |floor, col, row| {
+            let tile = tower.displayed_tile(Location {
+                floor,
+                at: TilePos::new(col, row),
+            })?;
+            tile_atlas_key(&tile)
+        };
+        let sheet = &atlas.sheets["Jar-Shops.png"];
+        assert_eq!((atlas.tile_size, sheet.columns, sheet.rows), (32, 4, 1));
+        for (frame, (floor, col, row, key)) in [
+            (4, 5, 10, "jar_clay"),
+            (12, 5, 2, "jar_fire"),
+            (32, 9, 1, "jar_water"),
+            (46, 5, 10, "jar_golden"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(key_at(floor, col, row), Some(key));
+            let entry = &atlas.entries[key];
+            assert_eq!(entry.sheet, "Jar-Shops.png");
+            assert_eq!(entry.frames, [[frame as u32, 0]]);
+            assert_eq!(entry.fps, 0.);
+        }
+        assert_eq!(key_at(4, 5, 7), Some("door_blue"));
+        assert_eq!(key_at(46, 8, 10), Some("door_blue"));
+        assert_eq!(key_at(12, 10, 10), Some("wall")); // Hidden seller stays hidden.
+        assert_eq!(
+            tile_atlas_key(&Tile::Story(StoryBeat::HealingOffer)),
+            Some("key_merchant")
+        );
     }
 }
