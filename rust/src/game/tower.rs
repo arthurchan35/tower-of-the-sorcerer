@@ -852,7 +852,9 @@ fn read_floor(
                 super::NotepadElder::GuardDoors.tile()
             }
             (ResourceKind::Actor, 3..=5) => Tile::Blocker(Blocker::OldMan),
-            (ResourceKind::Actor, 15 | 16) => {
+            (ResourceKind::Actor, actor)
+                if matches!(actor, 15 | 16) || floor_jar.is_some_and(|jar| jar.actor == actor) =>
+            {
                 if let Some(jar) = floor_jar.filter(|j| j.actor == m.id || j.site.at == at) {
                     ensure!(
                         m.id == jar.actor

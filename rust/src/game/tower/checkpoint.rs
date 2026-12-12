@@ -105,7 +105,8 @@ const F6_MERCHANT_NOTE: &str = "tower-f01-f50-v13";
 const F7_MERCHANT_NOTE: &str = "tower-f01-f50-v14";
 const F16_WEST_ELDER: &str = "tower-f01-f50-v15";
 const F42_EAST: &str = "tower-f01-f50-v16";
-pub(super) const CONTENT: &str = "tower-f01-f50-v17";
+const F33_SIDE_VAULT: &str = "tower-f01-f50-v17";
+pub(super) const CONTENT: &str = "tower-f01-f50-v18";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -498,7 +499,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let side_era = self.content == CONTENT;
+        let golden_era = self.content == CONTENT;
+        let side_era = golden_era || self.content == F33_SIDE_VAULT;
         let east_era = side_era || self.content == F42_EAST;
         let f16_west_elder = east_era || self.content == F16_WEST_ELDER;
         let f7_merchant_note = f16_west_elder || self.content == F7_MERCHANT_NOTE;
@@ -623,6 +625,10 @@ impl Checkpoint {
         let claims = |inside: fn(Location) -> bool| {
             inside(self.hero) || self.cells.iter().any(|d| inside(d.site))
         };
+        ensure!(
+            golden_era || !claims(crate::game::jar::golden_pocket),
+            "Golden Jar room was sealed in this revision"
+        );
         ensure!(
             clock_era || (self.clock.is_none() && !claims(clock::room)),
             "F39 clock before its revision"
