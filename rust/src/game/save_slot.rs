@@ -60,7 +60,8 @@ pub(super) fn checkpoint_input(
 ) {
     // A simultaneous direction or confirm cannot leak across the boundary.
     control.intents.clear();
-    if tower.vampire.is_transient()
+    if tower.knight_captain.active()
+        || tower.vampire.is_transient()
         || tower.upper_thief.is_some()
         || tower.letter_thief.is_some()
         || tower.captain.thief_scene().is_some()

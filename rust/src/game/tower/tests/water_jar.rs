@@ -25,8 +25,7 @@ fn arrival() -> Run {
 fn counter() -> Run {
     let mut r = arrival();
     r.step(Up);
-    r.confirm(KnightCharge).unwrap();
-    r.confirm(KnightRetreat).unwrap();
+    super::knight_supplies::finish_knight(&mut r);
     r.follow("R3");
     assert_eq!(
         (r.hero, r.stats.health, r.stats.gold),
@@ -64,11 +63,14 @@ fn water_offer_requires_the_completed_captain_and_a_solid_actor_on_grounded_cont
     r.hero = west;
     no_offer(&mut r);
     r.hero = TRIGGER;
+    super::knight_supplies::wait_for_knight(&mut r);
     r.confirm(KnightCharge).unwrap();
+    super::knight_supplies::wait_for_knight(&mut r);
     r.hero = west;
     no_offer(&mut r);
     r.hero = TRIGGER;
     r.confirm(KnightRetreat).unwrap();
+    super::knight_supplies::wait_for_knight(&mut r);
     r.follow("R3");
     for (invulnerable, no_clip) in [(true, false), (false, true), (true, true)] {
         let rules = TurnRules {

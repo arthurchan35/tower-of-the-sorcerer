@@ -371,3 +371,42 @@ fn spawn_farewell_spell(commands: &mut Commands, at: TilePos) {
         }
     }
 }
+
+/// The F32 Captain is scenery, not a tile on the stair or a second combatant.
+#[derive(Component)]
+pub struct PassingKnight;
+pub(super) fn present_knight(
+    mut commands: Commands,
+    state: Res<State<crate::app_state::AppState>>,
+    tower: Res<crate::game::Tower>,
+    floor: Res<crate::game::CurrentFloor>,
+    catalog: Res<SpriteCatalog>,
+    mut visual: Query<(Entity, &mut Transform), With<PassingKnight>>,
+) {
+    let dialogue = match *state.get() {
+        crate::app_state::AppState::Dialogue(beat) => Some(beat),
+        _ => None,
+    };
+    let current = visual.single_mut().ok();
+    let Some((from, to, t)) = crate::game::knight_captain::pose(&tower, floor.0, dialogue) else {
+        if let Some((id, _)) = current {
+            commands.entity(id).despawn();
+        }
+        return;
+    };
+    let pos = tile_to_world(from).lerp(tile_to_world(to), t).with_z(2.);
+    if let Some((_, mut transform)) = current {
+        transform.translation = pos;
+    } else if let (Some(mut sprite), Some((frames, fps))) = (
+        catalog.make_sprite("skeleton_captain", super::TILE_PX),
+        catalog.animation("skeleton_captain"),
+    ) {
+        sprite.color = super::tiles::KNIGHT_CAPTAIN_TINT;
+        commands.spawn((
+            PassingKnight,
+            sprite,
+            SpriteAnimation::new(frames, fps),
+            Transform::from_translation(pos),
+        ));
+    }
+}

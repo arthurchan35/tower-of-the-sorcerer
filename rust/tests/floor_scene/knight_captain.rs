@@ -12,6 +12,7 @@ use tower_of_the_sorcerer::{
 fn approach_and_retreat_each_wait_for_fresh_input_and_reconcile_only_the_captain() {
     use Direction::{Down, Up};
     use TurnIntent::{Confirm, Move};
+    use tower_of_the_sorcerer::render::{animation::PassingKnight, tiles::tile_to_world};
     let mut app = game();
     let hero = singleton::<With<Player>>(app.world_mut());
     let label = singleton::<With<DialogueLabel>>(app.world_mut());
@@ -41,7 +42,36 @@ fn approach_and_retreat_each_wait_for_fresh_input_and_reconcile_only_the_captain
         app.update();
         app.update();
     };
+    let actor = |app: &mut App| singleton::<With<PassingKnight>>(app.world_mut());
+    let wait = |app: &mut App, id: Entity, from: TilePos, to: TilePos| {
+        let start = tile_to_world(from).with_z(2.);
+        let end = tile_to_world(to).with_z(2.);
+        let mut middle = false;
+        for _ in 0..180 {
+            assert_eq!(actor(app), id, "only one Captain, same entity throughout");
+            let p = app.world().get::<Transform>(id).unwrap().translation;
+            let span = end - start;
+            let f = (p - start).dot(span) / span.length_squared();
+            assert!((-0.001..=1.001).contains(&f));
+            assert!(p.distance(start.lerp(end, f)) < 0.001);
+            middle |= (0.2..0.8).contains(&f);
+            if p == end && middle {
+                return;
+            }
+            app.world_mut().write_message(Confirm);
+            app.world_mut().write_message(Move(Down));
+            app.update();
+        }
+        panic!("Captain never traversed {from:?} -> {to:?}");
+    };
     send(&mut app, &[Move(Up), Confirm, Move(Down)]);
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::KnightMotion
+    );
+    let id = actor(&mut app);
+    wait(&mut app, id, [10, 10].into(), lookout);
+    send(&mut app, &[Confirm, Move(Down)]); // terminal frame does not skip the taunt
     assert_eq!(
         **app.world().resource::<State<AppState>>(),
         AppState::Dialogue(KnightCharge)
@@ -55,7 +85,7 @@ fn approach_and_retreat_each_wait_for_fresh_input_and_reconcile_only_the_captain
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
     let intro = tile_entities(app.world_mut());
     assert!(!intro.contains_key(&trigger));
-    assert!(intro.contains_key(&lookout));
+    assert!(!intro.contains_key(&lookout));
     assert!(
         intro
             .iter()
@@ -76,6 +106,10 @@ fn approach_and_retreat_each_wait_for_fresh_input_and_reconcile_only_the_captain
             .contains("Finish the current scene")
     );
     send(&mut app, &[Confirm, Confirm, Move(Up)]);
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
+    wait(&mut app, id, lookout, trigger);
+    assert_eq!(app.world().get::<PlayerStats>(hero), Some(&initial));
+    send(&mut app, &[Confirm, Move(Down)]);
     assert_eq!(
         **app.world().resource::<State<AppState>>(),
         AppState::Dialogue(KnightRetreat)
@@ -89,7 +123,7 @@ fn approach_and_retreat_each_wait_for_fresh_input_and_reconcile_only_the_captain
     };
     assert_eq!(app.world().get::<PlayerStats>(hero), Some(&after));
     let retreat = tile_entities(app.world_mut());
-    assert!(retreat.contains_key(&trigger));
+    assert!(!retreat.contains_key(&trigger));
     assert!(!retreat.contains_key(&lookout));
     send(&mut app, &[Move(Up), TurnIntent::Decline]);
     assert_eq!(
@@ -97,6 +131,11 @@ fn approach_and_retreat_each_wait_for_fresh_input_and_reconcile_only_the_captain
         AppState::Dialogue(KnightRetreat)
     );
     send(&mut app, &[Confirm, Move(Down)]);
+    wait(&mut app, id, [5, 2].into(), lookout);
+    app.update();
+    wait(&mut app, id, lookout, [10, 10].into());
+    send(&mut app, &[Confirm, Move(Down)]);
+    assert!(app.world().get_entity(id).is_err());
     assert_eq!(
         **app.world().resource::<State<AppState>>(),
         AppState::Playing

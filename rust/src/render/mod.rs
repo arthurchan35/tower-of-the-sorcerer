@@ -56,6 +56,13 @@ impl Plugin for RenderPlugin {
                             .or_eager(resource_changed::<CurrentFloor>)
                             .or_eager(resource_changed::<State<AppState>>),
                     ),
+                animation::present_knight
+                    .after(tiles::sync_floor_tiles)
+                    .run_if(
+                        resource_changed::<crate::game::Tower>
+                            .or_eager(resource_changed::<CurrentFloor>)
+                            .or_eager(resource_changed::<State<AppState>>),
+                    ),
                 animation::present_retreat.after(tiles::sync_floor_tiles),
                 animation::present_charge
                     .after(tiles::sync_floor_tiles)

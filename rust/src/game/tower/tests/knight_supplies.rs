@@ -49,6 +49,24 @@ pub(super) fn supplies() -> Run {
     r
 }
 
+// Let the same bounded clock that GameTurn uses reach its next input boundary.
+pub(super) fn wait_for_knight(r: &mut Run) {
+    for _ in 0..4 {
+        if !r.tower.knight_captain.active() || r.tower.knight_captain.modal().is_some() {
+            return;
+        }
+        crate::game::knight_captain::tick(&mut r.tower, &mut r.stats, std::time::Duration::MAX);
+    }
+    assert!(!r.tower.knight_captain.active() || r.tower.knight_captain.modal().is_some());
+}
+pub(super) fn finish_knight(r: &mut Run) {
+    wait_for_knight(r);
+    r.confirm(KnightCharge).unwrap();
+    wait_for_knight(r);
+    r.confirm(KnightRetreat).unwrap();
+    wait_for_knight(r);
+}
+
 #[test]
 fn normal_supplies_pay_real_fights_and_the_captain_charges_once_without_moving_the_hero() {
     let mut r = supplies();
@@ -61,15 +79,21 @@ fn normal_supplies_pay_real_fights_and_the_captain_charges_once_without_moving_t
     let before = r.stats;
     let pristine = save(&r);
     assert!(r.confirm(KnightCharge).is_none());
-    assert!(
-        matches!(r.step(Up), ActionResult::Scene{beat:KnightCharge,changes} if changes == [TRIGGER,LOOKOUT])
-    );
+    assert!(matches!(r.step(Up), ActionResult::KnightApproach));
+    assert!(matches!(r.step(Down), ActionResult::Bumped));
+    assert!(r.confirm(KnightCharge).is_none());
+    assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+    wait_for_knight(&mut r);
     assert_eq!((r.hero, r.stats), (TRIGGER, before));
-    assert!(matches!(r.tower.floor(32).get(LOOKOUT.at),Some(Tile::Enemy(e)) if e.id == 25));
+    assert!(r.tower.floor(32).get(LOOKOUT.at).is_none());
     assert!(r.confirm(KnightRetreat).is_none());
     assert!(matches!(r.step(Up), ActionResult::Dialogue(KnightCharge)));
     assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
-    assert_eq!(r.confirm(KnightCharge), Some(vec![LOOKOUT, TRIGGER]));
+    assert_eq!(r.confirm(KnightCharge), Some(vec![]));
+    assert_eq!(r.stats, before, "no payout before contact");
+    assert!(r.confirm(KnightRetreat).is_none());
+    assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+    wait_for_knight(&mut r);
     assert_eq!(r.hero, TRIGGER);
     ledger(&r, 1794, 821, 3, 1);
     assert!(r.confirm(KnightCharge).is_none(), "no duplicate payout");
@@ -78,7 +102,9 @@ fn normal_supplies_pay_real_fights_and_the_captain_charges_once_without_moving_t
         r.step(Down),
         ActionResult::Dialogue(KnightRetreat)
     ));
-    assert_eq!(r.confirm(KnightRetreat), Some(vec![TRIGGER]));
+    assert_eq!(r.confirm(KnightRetreat), Some(vec![]));
+    assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+    wait_for_knight(&mut r);
     assert!(r.confirm(KnightRetreat).is_none());
     let done = save(&r);
     let mut expected = pristine;
@@ -233,8 +259,7 @@ fn revisions_and_reachability_reject_forged_wings_side_victories_and_scripted_ca
         "a transient Captain cannot be restored"
     );
     r.step(Up);
-    r.confirm(KnightCharge).unwrap();
-    r.confirm(KnightRetreat).unwrap();
+    finish_knight(&mut r);
     let done = save(&r);
     for site in [loc(32, 2, 1), loc(32, 1, 2)] {
         let mut forged = done.clone();
@@ -266,11 +291,9 @@ fn phasing_and_invulnerability_do_not_waive_admission_or_the_side_seal() {
     r.stats.health = 46;
     assert!(matches!(
         r.step_with(Up, cheats),
-        ActionResult::Scene {
-            beat: KnightCharge,
-            ..
-        }
+        ActionResult::KnightApproach
     ));
+    wait_for_knight(&mut r);
     assert_eq!(r.confirm(SwordsmanHint), None);
     assert!(
         story::confirm(
@@ -282,12 +305,14 @@ fn phasing_and_invulnerability_do_not_waive_admission_or_the_side_seal() {
         )
         .is_some()
     );
+    wait_for_knight(&mut r);
     assert_eq!((r.stats.health, r.stats.gold), (46, 721));
     assert!(matches!(
         r.step_with(Right, cheats),
         ActionResult::Dialogue(KnightRetreat)
     ));
     r.confirm(KnightRetreat).unwrap();
+    wait_for_knight(&mut r);
     r.follow("L2");
     assert!(matches!(r.step_with(Up, cheats), ActionResult::Bumped)); // blocked side wall
     r.hero = loc(32, 1, 1);
@@ -297,4 +322,45 @@ fn phasing_and_invulnerability_do_not_waive_admission_or_the_side_seal() {
             blocker: Blocker::MagicDoor
         }
     ));
+}
+
+#[test]
+fn exact_leg_clocks_hold_their_endpoints_without_spending_or_skipping_the_corner() {
+    use super::super::knight_captain::{pose, tick};
+    use std::time::Duration;
+    let mut r = supplies();
+    r.follow("R3 U2 L5 D5 U");
+    let old = r.stats;
+    let stage = |r: &Run| pose(&r.tower, 32, None).unwrap();
+    let time = |r: &mut Run, ms: u64| tick(&mut r.tower, &mut r.stats, Duration::from_millis(ms));
+    assert_eq!(stage(&r), ([10, 10].into(), LOOKOUT.at, 0.));
+    assert!(time(&mut r, 1249).is_none());
+    assert!(stage(&r).2 < 1.);
+    assert!(time(&mut r, 1).is_none());
+    assert_eq!(stage(&r).2, 1.);
+    assert_eq!(time(&mut r, 0).unwrap().next, Some(KnightCharge));
+    assert_eq!(r.stats, old);
+    r.confirm(KnightCharge).unwrap();
+    assert!(time(&mut r, 2024).is_none());
+    assert!(stage(&r).2 < 1.);
+    assert!(time(&mut r, 1).is_none());
+    assert_eq!(r.stats, old);
+    assert_eq!(time(&mut r, 0).unwrap().next, Some(KnightRetreat));
+    assert_eq!((r.stats.health, r.stats.gold), (1794, 821));
+    r.confirm(KnightRetreat).unwrap();
+    assert_eq!(stage(&r), ([5, 2].into(), LOOKOUT.at, 0.));
+    assert!(time(&mut r, 1599).is_none());
+    assert!(stage(&r).2 < 1.);
+    assert!(time(&mut r, 1).is_none());
+    assert_eq!(stage(&r).2, 1.);
+    assert!(time(&mut r, u64::MAX).is_none());
+    assert_eq!(stage(&r), (LOOKOUT.at, [10, 10].into(), 0.));
+    assert!(time(&mut r, 624).is_none());
+    assert!(stage(&r).2 < 1.);
+    assert!(time(&mut r, 1).is_none());
+    assert_eq!(stage(&r).2, 1.);
+    assert_eq!(time(&mut r, 0).unwrap().next, None);
+    assert!(pose(&r.tower, 32, None).is_none());
+    assert!(time(&mut r, 0).is_none());
+    assert_eq!((r.stats.health, r.stats.gold), (1794, 821));
 }

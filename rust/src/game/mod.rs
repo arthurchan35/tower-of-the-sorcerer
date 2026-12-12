@@ -28,7 +28,7 @@ mod notepad;
 pub use handbook::Cue as HandbookCue;
 pub use notepad::Elder as NotepadElder;
 mod holy_water;
-mod knight_captain;
+pub(crate) mod knight_captain;
 mod knight_vault;
 mod late_thief;
 pub(crate) mod letter_thief;
@@ -153,6 +153,7 @@ fn advance_turn(
             feedback.state.get(),
             AppState::GauntletCharge
                 | AppState::FarewellMotion
+                | AppState::KnightMotion
                 | AppState::ThiefTravel
                 | AppState::VampireFormation
         )
@@ -166,6 +167,19 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
+    if feedback.state.get() == &AppState::KnightMotion {
+        intents.clear();
+        // Begin measuring on the first applied motion frame, not in the old dialogue.
+        if !feedback.state.is_changed()
+            && let Some(event) = knight_captain::tick(&mut tower, &mut stats, feedback.time.delta())
+        {
+            feedback.status.0 = event.status;
+            feedback
+                .next_state
+                .set(event.next.map_or(AppState::Playing, AppState::Dialogue));
+        }
+        return;
+    }
     if feedback.state.get() == &AppState::FarewellMotion {
         // Even input sampled on the arrival frame must not confirm the next cue.
         intents.clear();
@@ -305,6 +319,8 @@ fn advance_turn(
                     .is_some_and(|phase| phase.dialogue().is_none())
                 {
                     AppState::FarewellMotion
+                } else if tower.knight_captain.active() && tower.knight_captain.modal().is_none() {
+                    AppState::KnightMotion
                 } else if tower.gauntlet.is_some_and(|phase| phase.modal().is_none()) {
                     feedback.charge_clock.0 = 0.0;
                     AppState::GauntletCharge
@@ -447,6 +463,11 @@ fn advance_turn(
         let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
         feedback.status.0 = describe(&result);
         match result {
+            ActionResult::KnightApproach => {
+                feedback.changed.write(TileChanged(knight_captain::TRIGGER));
+                feedback.next_state.set(AppState::KnightMotion);
+                break;
+            }
             ActionResult::VampireFormation => {
                 feedback.next_state.set(AppState::VampireFormation);
                 break;
@@ -649,6 +670,7 @@ fn describe(result: &ActionResult) -> String {
             "You cannot pierce every foe's armor. You can turn back.".into()
         }
         ActionResult::CaptainProtected => "The captain holds back behind his guard.".into(),
+        ActionResult::KnightApproach => "The Knight Captain approaches.".into(),
         ActionResult::VampireFormation => "The bats gather.".into(),
         ActionResult::ThiefTravel => "Footsteps echo from the southwest.".into(),
         ActionResult::AwaitingThief => "The thief is waiting in the south passage.".into(),

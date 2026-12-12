@@ -18,19 +18,19 @@ pub struct StatusLabel;
 #[derive(Component)]
 pub struct DialogueLabel;
 
-// Keep the F20 dialogue between the two gate rows, including on short windows.
-fn dialogue_layout(victory: bool) -> (Node, TextFont) {
+// Leave the F20 gates or the F32 Captain visible, including on short windows.
+fn dialogue_layout(middle: bool) -> (Node, TextFont) {
     let node = Node {
         position_type: PositionType::Absolute,
         left: Val::Percent(8.0),
         right: Val::Percent(8.0),
-        top: if victory {
+        top: if middle {
             Val::Percent(50.0)
         } else {
             Val::Auto
         },
-        bottom: if victory { Val::Auto } else { Val::Px(55.0) },
-        padding: UiRect::all(if victory {
+        bottom: if middle { Val::Auto } else { Val::Px(55.0) },
+        padding: UiRect::all(if middle {
             Val::VMin(1.0)
         } else {
             Val::Px(16.0)
@@ -40,7 +40,7 @@ fn dialogue_layout(victory: bool) -> (Node, TextFont) {
     (
         node,
         TextFont {
-            font_size: FontSize::Px(if victory { 16.0 } else { 19.0 }),
+            font_size: FontSize::Px(if middle { 16.0 } else { 19.0 }),
             ..default()
         },
     )
@@ -182,8 +182,13 @@ pub fn sync_dialogue(
     let Ok((mut text, mut visibility, mut node, mut font)) = label.single_mut() else {
         return;
     };
-    if victory(display) || victory(state.get()) {
-        (*node, *font) = dialogue_layout(victory(display));
+    let middle = victory(display)
+        || matches!(
+            display,
+            AppState::Dialogue(crate::game::story::StoryBeat::KnightRetreat)
+        );
+    if middle || victory(state.get()) || *state.get() == AppState::KnightMotion {
+        (*node, *font) = dialogue_layout(middle);
     }
     if super::notepad::is_advice(display) {
         // This line shares the Notepad's responsive reader, even before acquisition.

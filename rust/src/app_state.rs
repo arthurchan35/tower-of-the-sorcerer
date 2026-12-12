@@ -10,6 +10,7 @@ pub enum AppState {
     Notepad,
     GauntletCharge,
     FarewellMotion,
+    KnightMotion,
     ThiefTravel,
     VampireFormation,
     GameOver,

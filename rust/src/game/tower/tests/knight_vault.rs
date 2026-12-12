@@ -5,7 +5,6 @@ use super::knight_supplies::supplies;
 use super::upper_corridors::{append, load, save};
 use super::*;
 use crate::game::knight_vault::{GUARDS, SEALS, SWORD, TRIGGER};
-use crate::game::story::StoryBeat::{KnightCharge, KnightRetreat};
 use crate::game::{CombatOutcome, Weapon};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
@@ -16,8 +15,7 @@ pub(super) fn floor32() -> Value {
     SLOT.get_or_init(|| {
         let mut r = supplies();
         r.follow("R3 U2 L5 D5 U");
-        r.confirm(KnightCharge).unwrap();
-        r.confirm(KnightRetreat).unwrap();
+        super::knight_supplies::finish_knight(&mut r);
         r.follow("U9 R4");
         assert_eq!(r.hero, loc(32, 9, 10));
         assert_eq!(
