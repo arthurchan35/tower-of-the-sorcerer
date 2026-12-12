@@ -267,6 +267,22 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
         assert_eq!(wall, [2 * high[0] - approach[0], 2 * high[1] - approach[1]]);
         assert_eq!(floor.get(wall.into()), Some(&Tile::Wall));
     }
+    let elder = crate::game::notepad::Elder::HiddenFloor;
+    assert_eq!(floor.get([8, 5].into()), Some(&elder.tile()));
+    assert!(floor.get([8, 4].into()).is_none());
+    for at in [[7, 5], [9, 5], [8, 6]] {
+        assert_eq!(floor.get(at.into()), Some(&Tile::Wall));
+    }
+    let actor = rows
+        .iter()
+        .position(|p| p.kind == ResourceKind::Actor && p.id == 40)
+        .unwrap();
+    let mut wrong = rows.clone();
+    wrong[actor].id = 41; // Not the healing seller.
+    assert!(build(&wrong).is_err());
+    wrong[actor] = rows[actor];
+    wrong[actor].point.y += 0.25;
+    assert!(build(&wrong).is_err());
     // Missing even one rear wall would silently change the High Wizard's rule.
     let wall = rows
         .iter()

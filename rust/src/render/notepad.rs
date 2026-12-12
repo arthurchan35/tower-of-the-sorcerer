@@ -208,6 +208,33 @@ mod tests {
     use crate::game::NotepadElder;
 
     #[test]
+    fn the_hidden_floor_clue_stays_whole_at_any_discovery_position() {
+        let hidden = StoryBeat::NotepadClue(NotepadElder::HiddenFloor).dialogue();
+        let previous = [
+            StoryBeat::EarlyYellowKeyTip.dialogue(),
+            StoryBeat::NotepadClue(NotepadElder::GuardDoors).dialogue(),
+            StoryBeat::EarlyBlueKeyTip.dialogue(),
+            StoryBeat::NotepadClue(NotepadElder::MerchantAdvice).dialogue(),
+            StoryBeat::NotepadClue(NotepadElder::HiddenRedKeys).dialogue(),
+            StoryBeat::NotepadClue(NotepadElder::SlowDown).dialogue(),
+        ];
+        for position in 0..=previous.len() {
+            let mut notes = previous.to_vec();
+            notes.insert(position, hidden);
+            let small = Layout::fit(&notes, Vec2::new(180., 120.), 7.8);
+            let wider = Layout::fit(&notes, Vec2::new(480., 360.), 20.);
+            let mut page = Page::default();
+            for _ in 0..position / small.rows {
+                page.show(&notes, small, Some(BookInput::Next));
+            }
+            let original = page.show(&notes, small, None);
+            assert!(original.contains(hidden) && original.contains(TURN));
+            assert!(page.show(&notes, wider, None).contains(notes[page.anchor]));
+            assert_eq!(page.show(&notes, small, None), original);
+        }
+    }
+
+    #[test]
     fn fifth_note_remains_a_complete_discovery_order_page_at_the_minimum_viewport() {
         let west = StoryBeat::NotepadClue(NotepadElder::HiddenRedKeys).dialogue();
         let notes = [

@@ -182,6 +182,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             Tile::Story(StoryBeat::Gauntlet(gauntlet::Cue::Ghosts)),
         ),
         (47, 4, 9) => (Actor, 44, Tile::Story(StoryBeat::EarthquakeOffer)),
+        (45, 8, 5) => (Actor, 40, crate::game::notepad::Elder::HiddenFloor.tile()),
         (45, 8, 8) => (Actor, 41, Tile::Story(StoryBeat::HealingOffer)),
         (39, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (39, 10, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
