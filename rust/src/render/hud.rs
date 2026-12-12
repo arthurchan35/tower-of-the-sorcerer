@@ -51,7 +51,7 @@ fn dialogue_layout(middle: bool) -> (Node, TextFont) {
 const TRADE_TITLE: &str = "MYSTERIOUS MERCHANT";
 const COMPACT_TRADE: &str = "MYSTERIOUS MERCHANT\nRandom loss: 1 stat\nRandom gain: 1 stat\nNo gold fee.\nEnter: Trade\nEsc: Leave";
 
-fn compact_trade_layout() -> (Node, TextFont) {
+fn compact_dialogue_layout() -> (Node, TextFont) {
     (
         Node {
             position_type: PositionType::Absolute,
@@ -227,23 +227,43 @@ pub(super) fn sync_status(
     );
 }
 
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum CardLayout {
+    #[default]
+    Standard,
+    LowHandbook,
+    Compact,
+}
+
 #[derive(SystemParam)]
-pub(super) struct TradeUi<'w, 's> {
+pub(super) struct DialogueViewport<'w, 's> {
     window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     scale: Option<Res<'w, UiScale>>,
+    applied: Local<'s, CardLayout>,
+}
+
+impl DialogueViewport<'_, '_> {
+    fn layout(&self, handbook: bool, trade: bool) -> CardLayout {
+        let viewport = self.window.single().map_or(Vec2::splat(800.), Window::size)
+            / self.scale.as_ref().map_or(1., |s| s.0.max(0.01));
+        if (handbook || trade) && (viewport.x < 420. || viewport.y < 300.) {
+            CardLayout::Compact
+        } else if handbook && viewport.y <= 400. {
+            CardLayout::LowHandbook
+        } else {
+            CardLayout::Standard
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub(super) struct TradeUi<'w, 's> {
     status: Res<'w, StatusMessage>,
     receipts: MessageReader<'w, 's, MerchantTradeReceipt>,
     shows_receipt: Local<'s, bool>,
-    was_compact: Local<'s, bool>,
 }
 
 impl TradeUi<'_, '_> {
-    fn small_window(&self) -> bool {
-        let viewport = self.window.single().map_or(Vec2::splat(800.), Window::size)
-            / self.scale.as_ref().map_or(1., |s| s.0.max(0.01));
-        viewport.x < 420. || viewport.y < 300.
-    }
-
     fn read_receipt(&mut self, state: AppState) -> bool {
         let fresh = self.receipts.read().last().is_some();
         if fresh {
@@ -262,11 +282,13 @@ pub(super) fn sync_dialogue(
     next: Res<NextState<AppState>>,
     mut label: Query<(&mut Text, &mut Visibility, &mut Node, &mut TextFont), With<DialogueLabel>>,
     mut hud: Query<&mut Visibility, (With<HudRoot>, Without<DialogueLabel>)>,
+    mut viewport: DialogueViewport,
     mut trade_ui: TradeUi,
 ) {
     let fresh_receipt = trade_ui.read_receipt(*state.get());
     let trade = |s: &AppState| *s == AppState::Dialogue(StoryBeat::MysteriousTrade);
 
+    let handbook = |s: &AppState| matches!(s, AppState::Dialogue(StoryBeat::Handbook(_)));
     let victory = |s: &AppState| {
         matches!(
             s,
@@ -277,7 +299,11 @@ pub(super) fn sync_dialogue(
     // top of new prizes for one frame while Bevy applies NextState.
     let (display, display_changed) = match &*next {
         NextState::Pending(s) if victory(s) || victory(state.get()) => (s, true),
-        NextState::Pending(s @ AppState::Playing) if trade(state.get()) => (s, true),
+        NextState::Pending(s @ AppState::Playing)
+            if trade(state.get()) || handbook(state.get()) =>
+        {
+            (s, true)
+        }
         // Hide the old reply on the very update that starts the guard spell or
         // releases the prisoner. The next spoken cue appears on its applied frame.
         NextState::Pending(
@@ -294,29 +320,34 @@ pub(super) fn sync_dialogue(
         }
         _ => (state.get(), state.is_changed()),
     };
-    let compact = (trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt))
-        && trade_ui.small_window();
-    if !display_changed && compact == *trade_ui.was_compact && !fresh_receipt {
+    let layout = viewport.layout(
+        handbook(display),
+        trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt),
+    );
+    if !display_changed && layout == *viewport.applied && !fresh_receipt {
         return;
     }
     let Ok((mut text, mut visibility, mut node, mut font)) = label.single_mut() else {
         return;
     };
-    if compact != *trade_ui.was_compact {
-        if let Ok(mut visible) = hud.single_mut() {
-            // Keep the board's layout footprint; only hide the wrapped text
-            // while the small trade card owns this part of the screen.
-            *visible = if compact {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            };
-        }
-        *trade_ui.was_compact = compact;
+    let compact = layout == CardLayout::Compact;
+    if compact != (*viewport.applied == CardLayout::Compact)
+        && let Ok(mut visible) = hud.single_mut()
+    {
+        // Keep the board's layout footprint; only hide the wrapped text
+        // while the compact card owns this part of the screen.
+        *visible = if compact {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
     }
+    *viewport.applied = layout;
     if compact {
-        (*node, *font) = compact_trade_layout();
-        **text = if trade(display) {
+        (*node, *font) = compact_dialogue_layout();
+        **text = if let AppState::Dialogue(beat @ StoryBeat::Handbook(_)) = display {
+            format!("{}\n[Enter] Continue\n[Esc] Leave", beat.dialogue())
+        } else if trade(display) {
             COMPACT_TRADE.into()
         } else {
             // Start the gain on its own line so its number and stat stay together.
@@ -352,6 +383,9 @@ pub(super) fn sync_dialogue(
             // Leave both the merchant and his southern speaking berth visible
             // on the compact board. Other scenes keep their normal placement.
             node.bottom = Val::Px(8.);
+        } else if layout == CardLayout::LowHandbook {
+            // Keep the elder and the adjacent hero above the instructions at 480×360.
+            node.bottom = Val::Px(4.);
         }
     }
     if super::notepad::is_advice(display) {
@@ -424,8 +458,7 @@ mod tests {
         app.update();
     }
 
-    #[test]
-    fn f28_offer_and_receipt_reflow_without_new_input_and_only_hide_the_hud_at_small_sizes() {
+    fn dialogue_app() -> App {
         let mut app = App::new();
         app.add_plugins(StatesPlugin)
             .init_state::<AppState>()
@@ -434,6 +467,69 @@ mod tests {
             .add_systems(Startup, spawn_hud)
             .add_systems(Update, sync_dialogue);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app
+    }
+
+    #[test]
+    fn handbook_gift_keeps_all_three_lines_and_both_choices_on_resize() {
+        use crate::game::HandbookCue::{Farewell, Gift, Instructions};
+
+        let mut app = dialogue_app();
+        let min = (180, 120);
+        resize(&mut app, min);
+        for (cue, body) in [
+            (Gift, "This Monster Handbook is for you."),
+            (
+                Instructions,
+                "It shows the enemies on your current floor. Press K to read it.",
+            ),
+            (Farewell, "Good luck!"),
+        ] {
+            set_scene(&mut app, AppState::Dialogue(StoryBeat::Handbook(cue)));
+            for (view, compact, bottom) in [
+                (min, true, 4.),
+                ((480, 360), false, 4.),
+                ((480, 400), false, 4.),
+                ((480, 401), false, 55.),
+                ((800, 800), false, 55.),
+                (min, true, 4.),
+            ] {
+                resize(&mut app, view);
+                let world = app.world_mut();
+                assert_eq!(
+                    world
+                        .query_filtered::<&Node, With<DialogueLabel>>()
+                        .single(world)
+                        .unwrap()
+                        .bottom,
+                    Val::Px(bottom)
+                );
+                let (text, card, hud, size) = labels(&mut app);
+                let gap = if compact { "\n" } else { "    " };
+                assert_eq!(
+                    text,
+                    format!("OLD MAN\n{body}\n[Enter] Continue{gap}[Esc] Leave")
+                );
+                assert_eq!(card, Visibility::Visible);
+                assert_eq!(
+                    hud,
+                    if compact {
+                        Visibility::Hidden
+                    } else {
+                        Visibility::Inherited
+                    }
+                );
+                assert!(matches!(size, FontSize::Px(px) if px == if compact { 12. } else { 19. }));
+            }
+        }
+        set_scene(&mut app, AppState::Playing);
+        let (_, card, hud, _) = labels(&mut app);
+        assert_eq!((card, hud), (Visibility::Hidden, Visibility::Inherited));
+    }
+
+    #[test]
+    fn f28_offer_and_receipt_reflow_without_new_input_and_only_hide_the_hud_at_small_sizes() {
+        let mut app = dialogue_app();
         let offer = AppState::Dialogue(StoryBeat::MysteriousTrade);
         let min = (180, 120);
         resize(&mut app, min);

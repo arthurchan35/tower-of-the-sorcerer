@@ -21,7 +21,7 @@ fn approach() -> Run {
 }
 
 #[test]
-fn the_thief_finishes_three_distinct_cues_without_moving_or_charging_the_hero() {
+fn the_old_man_finishes_three_distinct_cues_without_moving_or_charging_the_hero() {
     for (path, contact) in [("", Up), ("L U", Right)] {
         let mut r = approach();
         r.follow(path);
