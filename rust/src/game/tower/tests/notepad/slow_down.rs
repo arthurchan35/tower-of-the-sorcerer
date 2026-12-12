@@ -164,7 +164,9 @@ fn an_ordinary_pad_pickup_after_dismissal_never_backfills_the_missed_advice() {
                 bad["journal"] = ids;
                 assert!(load(bad).is_err());
             }
-            let mut old = gone;
+            let mut old = gone.clone();
+            old["content"] = json!("tower-f01-f50-v19");
+            assert_eq!(save(&load(old.clone()).unwrap()), gone);
             old["content"] = json!("tower-f01-f50-v18");
             assert!(load(old).is_err());
         }

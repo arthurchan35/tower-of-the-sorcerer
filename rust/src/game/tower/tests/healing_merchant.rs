@@ -13,7 +13,7 @@ use crate::game::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn approach() -> Run {
+pub(super) fn approach() -> Run {
     static OLD: OnceLock<Value> = OnceLock::new();
     load(
         OLD.get_or_init(|| {

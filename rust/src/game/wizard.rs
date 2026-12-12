@@ -373,7 +373,6 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             return None;
         }
         (Enemy, _) => Blocker::DormantEnemy(id),
-        (Actor, 40) => Blocker::OldMan,
         _ => return None,
     })
 }
@@ -467,7 +466,8 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             cost(9, 4) + cost(5, 6) + cost(5, 8)
         }
         (ANTECHAMBER, _, _) if super::flyer::west_room(at) => cost(5, 6) + cost(5, 8),
-        (ANTECHAMBER, 5, 5) | (ANTECHAMBER, 4..=9, 4) | (ANTECHAMBER, 9, 3) => {
+        // The retired elder's alcove (8,5) exits only through that same central aisle.
+        (ANTECHAMBER, 5 | 8, 5) | (ANTECHAMBER, 4..=9, 4) | (ANTECHAMBER, 9, 3) => {
             cost(5, 6) + cost(5, 8)
         }
         // Every released exit from the lower F45 pocket crosses (5,8).
