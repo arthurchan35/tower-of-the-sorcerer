@@ -107,7 +107,8 @@ const F42_EAST: &str = "tower-f01-f50-v16";
 const F33_SIDE_VAULT: &str = "tower-f01-f50-v17";
 const F46_GOLDEN_JAR: &str = "tower-f01-f50-v18";
 const F33_ELDER: &str = "tower-f01-f50-v19";
-pub(super) const CONTENT: &str = "tower-f01-f50-v20";
+const F45_ELDER: &str = "tower-f01-f50-v20";
+pub(super) const CONTENT: &str = "tower-f01-f50-v21";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -501,7 +502,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let f45_elder_era = self.content == CONTENT;
+        let f46_elder_era = self.content == CONTENT;
+        let f45_elder_era = f46_elder_era || self.content == F45_ELDER;
         let f33_elder_era = f45_elder_era || self.content == F33_ELDER;
         let golden_era = f33_elder_era || self.content == F46_GOLDEN_JAR;
         let side_era = golden_era || self.content == F33_SIDE_VAULT;
@@ -671,6 +673,12 @@ impl Checkpoint {
                 self.journal.is_none()
             },
             "Notepad receipt format does not match its revision"
+        );
+        use crate::game::wizard::{SYMMETRY_GATE, symmetry_room};
+        let symmetry_claimed = claims(symmetry_room);
+        ensure!(
+            f46_elder_era || !symmetry_claimed,
+            "F46 symmetry chamber before its revision"
         );
         ensure!(
             f45_elder_era
@@ -1920,6 +1928,13 @@ impl Checkpoint {
                 ),
             "unreachable F45 healing merchant"
         );
+        // The paid mouth must have a reachable berth from F45, not an F47 return
+        // or an already-retired speaker. ordinary_berths keeps the door itself blocked.
+        ensure!(
+            !symmetry_claimed
+                || (empty(SYMMETRY_GATE) && staged.ordinary_berths(SYMMETRY_GATE).next().is_some()),
+            "F46 symmetry chamber without its rooted Yellow door"
+        );
         for (site, _) in notepad::SITES {
             if empty(site) {
                 ensure!(
@@ -1948,6 +1963,10 @@ impl Checkpoint {
             legacy
         };
         for note in journal.entries() {
+            ensure!(
+                f46_elder_era || note != Note::F46Symmetry,
+                "F46 symmetry note before its revision"
+            );
             ensure!(
                 f33_elder_era || note != Note::F33SlowDown,
                 "F33 elder note before its revision"

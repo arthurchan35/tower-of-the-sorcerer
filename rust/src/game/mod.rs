@@ -931,7 +931,6 @@ fn describe(result: &ActionResult) -> String {
             Blocker::SorcererTrigger => "Nothing happens here yet.",
             Blocker::Princess => "You cannot reach the Princess from here.",
             Blocker::DormantBat => "The bats hold their formation.",
-            Blocker::SymmetryGuide => "The guide is beyond the sealed gate.",
             Blocker::DormantItem(4) => "The Universal Key is out of reach.",
             Blocker::DormantItem(_) => "That supply is out of reach.",
             Blocker::DormantEnemy(27) => "The High Wizard bars this passage.",

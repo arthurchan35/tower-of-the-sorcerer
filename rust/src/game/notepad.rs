@@ -23,6 +23,7 @@ pub(super) enum Note {
     F16HiddenRedKeys,
     F33SlowDown,
     F45HiddenFloor,
+    F46Symmetry,
 }
 
 impl Note {
@@ -35,11 +36,13 @@ impl Note {
             Self::F16HiddenRedKeys => Elder::HiddenRedKeys.site(),
             Self::F33SlowDown => Elder::SlowDown.site(),
             Self::F45HiddenFloor => Elder::HiddenFloor.site(),
+            Self::F46Symmetry => Elder::Symmetry.site(),
         }
     }
 
     pub(super) const fn line(self) -> &'static str {
         match self {
+            Self::F46Symmetry => "F46 ELDER\nFloor 41 is actually symmetrical from left to right.",
             Self::F45HiddenFloor => {
                 "F45 ELDER\nFloor 44 is hidden in another world. Only a secret artifact can take you there."
             }
@@ -114,19 +117,25 @@ pub enum Elder {
     HiddenRedKeys,
     SlowDown,
     HiddenFloor,
+    Symmetry,
 }
 
 impl Elder {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::GuardDoors,
         Self::MerchantAdvice,
         Self::HiddenRedKeys,
         Self::SlowDown,
         Self::HiddenFloor,
+        Self::Symmetry,
     ];
 
     pub(super) const fn site(self) -> Location {
         match self {
+            Self::Symmetry => Location {
+                floor: 46,
+                at: TilePos { col: 7, row: 2 },
+            },
             Self::HiddenFloor => Location {
                 floor: 45,
                 at: TilePos { col: 8, row: 5 },
@@ -155,6 +164,7 @@ impl Elder {
             Self::HiddenRedKeys => Note::F16HiddenRedKeys,
             Self::SlowDown => Note::F33SlowDown,
             Self::HiddenFloor => Note::F45HiddenFloor,
+            Self::Symmetry => Note::F46Symmetry,
             Self::GuardDoors => Note::F4GuardDoors,
             Self::MerchantAdvice => Note::F6ElderTrading,
         }
@@ -198,13 +208,14 @@ impl Elder {
     }
 }
 
-pub(super) const SITES: [(Location, Tile); 6] = [
+pub(super) const SITES: [(Location, Tile); 7] = [
     (ITEM, Tile::Item(ItemKind::Notepad)),
     (Elder::GuardDoors.site(), Elder::GuardDoors.tile()),
     (Elder::MerchantAdvice.site(), Elder::MerchantAdvice.tile()),
     (Elder::HiddenRedKeys.site(), Elder::HiddenRedKeys.tile()),
     (Elder::SlowDown.site(), Elder::SlowDown.tile()),
     (Elder::HiddenFloor.site(), Elder::HiddenFloor.tile()),
+    (Elder::Symmetry.site(), Elder::Symmetry.tile()),
 ];
 
 pub(super) fn can_touch(tower: &Tower, hero: Location, site: Location, rules: TurnRules) -> bool {

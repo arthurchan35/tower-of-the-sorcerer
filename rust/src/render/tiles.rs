@@ -319,7 +319,6 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
         Tile::Blocker(Blocker::DormantItem(30)) => "iron_sword",
-        Tile::Blocker(Blocker::SymmetryGuide) => "movement_guide",
         Tile::Blocker(Blocker::DormantItem(1 | 4)) => "yellow_key",
         Tile::Blocker(Blocker::DormantItem(2)) => "blue_key",
         Tile::Blocker(Blocker::DormantItem(5)) => "small_potion",
@@ -503,7 +502,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
             | StoryBeat::LetterPassage(_)
             | StoryBeat::FindLetters,
         ) => Color::srgb(0.46, 0.30, 0.53),
-        Tile::Blocker(Blocker::OldMan | Blocker::SymmetryGuide)
+        Tile::Blocker(Blocker::OldMan)
         | Tile::Story(
             StoryBeat::CaptiveGold
             | StoryBeat::Handbook(_)
