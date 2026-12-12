@@ -224,6 +224,11 @@
       ],
       "fps": 0.0
     },
+    "door_iron": {
+      "sheet": "Event01-Wall01.png",
+      "frames": [[3, 0]],
+      "fps": 0.0
+    },
     "door_blue": {
       "sheet": "Event01-Door01.png",
       "frames": [[1, 0]],

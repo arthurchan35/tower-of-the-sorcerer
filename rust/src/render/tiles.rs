@@ -328,11 +328,15 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::Blocker(Blocker::DormantItem(6)) => "large_potion",
         Tile::Blocker(Blocker::DormantItem(7)) => "red_gem",
         Tile::Blocker(Blocker::DormantItem(8)) => "blue_gem",
+        Tile::Blocker(Blocker::IronDoor) => "door_iron",
         Tile::Blocker(Blocker::MagicDoor | Blocker::DragonSeal) => "door_magic",
         Tile::Story(StoryBeat::Finale(_)) => "late_thief",
         Tile::Story(StoryBeat::Puppet(_)) => "princess_doll",
-        Tile::Story(
-            StoryBeat::Handbook(_)
+        Tile::Blocker(Blocker::Thief)
+        | Tile::Story(
+            StoryBeat::Tunnel
+            | StoryBeat::Farewell
+            | StoryBeat::Handbook(_)
             | StoryBeat::UpperPassage(_)
             | StoryBeat::LetterPassage(_)
             | StoryBeat::JailedAgain
