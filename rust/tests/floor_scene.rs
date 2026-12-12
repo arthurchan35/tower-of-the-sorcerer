@@ -114,6 +114,54 @@ fn floor_change_replaces_only_tiles_snaps_an_in_flight_walk_and_discards_queued_
     }
 }
 
+fn assert_prison_thief(world: &World, entity: Entity) {
+    use tower_of_the_sorcerer::render::TILE_PX;
+    let sprite = world.get::<Sprite>(entity).unwrap();
+    let anim = world.get::<SpriteAnimation>(entity).unwrap();
+    assert!(
+        sprite
+            .image
+            .path()
+            .unwrap()
+            .path()
+            .ends_with("F35-Encounters.png")
+    );
+    assert_eq!(sprite.custom_size, Some(Vec2::splat(TILE_PX)));
+    assert_eq!(anim.frame_indices, [2, 3]);
+    assert_eq!(anim.seconds_per_frame, 0.5);
+    assert!(
+        anim.frame_indices
+            .contains(&sprite.texture_atlas.as_ref().unwrap().index)
+    );
+}
+
+#[test]
+fn first_f2_visit_renders_six_static_barred_gates_and_the_waiting_thief() {
+    use tower_of_the_sorcerer::render::TILE_PX;
+    let mut app = game();
+    app.insert_resource(CurrentFloor(2));
+    app.update();
+    let tiles = tile_entities(app.world_mut());
+    for col in [4, 8] {
+        for row in [0, 3, 6] {
+            let gate = tiles[&TilePos::new(col, row)];
+            let sprite = app.world().get::<Sprite>(gate).unwrap();
+            assert!(
+                sprite
+                    .image
+                    .path()
+                    .unwrap()
+                    .path()
+                    .ends_with("Event01-Wall01.png")
+            );
+            assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 3);
+            assert_eq!(sprite.custom_size, Some(Vec2::splat(TILE_PX)));
+            assert!(app.world().get::<SpriteAnimation>(gate).is_none());
+        }
+    }
+    assert_prison_thief(app.world(), tiles[&TilePos::new(2, 4)]);
+}
+
 #[test]
 fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_tiles() {
     use Direction::{Left, Up};
@@ -172,6 +220,7 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
     assert!(app.world().get::<TileTransition>(hero).is_none());
 
     let prison = tile_entities(app.world_mut());
+    assert_prison_thief(app.world(), prison[&TilePos::new(2, 4)]);
     app.world_mut().write_message(TurnIntent::Move(Up));
     app.update();
     app.update();
@@ -190,6 +239,7 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
     let exit = TilePos::new(0, 2);
     assert!(prison.contains_key(&old) && prison.contains_key(&wall) && !prison.contains_key(&exit));
     assert!(!after.contains_key(&old) && !after.contains_key(&wall) && after.contains_key(&exit));
+    assert_prison_thief(app.world(), after[&exit]);
     for (at, id) in after {
         if at != exit {
             assert_eq!(prison.get(&at), Some(&id));
