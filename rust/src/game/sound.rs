@@ -1,7 +1,33 @@
 //! Feedback from a committed manual step, never from a preflight, render or restore.
-use bevy::prelude::Message;
+use bevy::prelude::{Message, Resource};
 
-use super::{ActionResult, CombatOutcome, TurnRules};
+use super::{ActionResult, CombatOutcome, Location, TurnRules};
+
+fn enabled(rules: TurnRules) -> bool {
+    !rules.invulnerable && !rules.no_clip
+}
+
+/// Same-update handoff, outside the sound queue that a scene cut discards.
+#[derive(Resource, Default)]
+pub(crate) struct StairArrival(Option<(Location, Location)>);
+
+impl StairArrival {
+    pub(super) fn clear(&mut self) {
+        self.0 = None;
+    }
+
+    pub(super) fn commit(&mut self, contact: Option<Location>, landed: Location, rules: TurnRules) {
+        self.0 = contact
+            .filter(|from| enabled(rules) && from.floor != landed.floor)
+            .map(|from| (from, landed));
+    }
+
+    pub(crate) fn take_for_cut(&mut self, cut: bool, floor: i32) -> bool {
+        self.0
+            .take()
+            .is_some_and(|(_, to)| cut && to.floor == floor)
+    }
+}
 
 #[derive(Message, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TurnSound {
@@ -12,7 +38,7 @@ pub(crate) enum TurnSound {
 
 impl TurnSound {
     pub(super) fn committed(result: &ActionResult, rules: TurnRules) -> Option<Self> {
-        if rules.invulnerable || rules.no_clip {
+        if !enabled(rules) {
             return None;
         }
         match result {
@@ -64,6 +90,13 @@ mod tests {
             (win, Some(TurnSound::Melee)),
             (fight(CombatOutcome::Impossible), None),
             (fight(CombatOutcome::PlayerDies { hp_needed: 1 }), None),
+            (
+                ChangedFloor {
+                    to: super::Location { floor: 50, at },
+                },
+                None,
+            ),
+            (AwaitingThief, None),
             (CombatRewardLimit, None),
             (KeyLimit, None),
             (GuardPulse { hp_lost: 5 }, None),
@@ -84,5 +117,70 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn stair_handoff_consumes_even_an_unapplied_cut_once() {
+    let site = |floor| Location {
+        floor,
+        at: super::TilePos::new(0, 0),
+    };
+    let mut arrival = StairArrival::default();
+    for (cut, floor, expected) in [
+        (true, 1, false),
+        (true, 3, false),
+        (false, 2, false),
+        (true, 2, true),
+    ] {
+        arrival.commit(Some(site(1)), site(2), TurnRules::STANDARD);
+        assert_eq!(arrival.take_for_cut(cut, floor), expected);
+        assert!(!arrival.take_for_cut(true, 2));
+    }
+    for contact in [None, Some(site(2))] {
+        arrival.commit(contact, site(2), TurnRules::STANDARD);
+        assert!(!arrival.take_for_cut(true, 2));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn unsafe_warded_stair_reports_no_arrival_until_the_real_landing_is_admitted() {
+    use super::{
+        CurrentFloor, Direction, GamePlugin, Player, PlayerStats, StatusMessage, TilePos, Tower,
+        vampire,
+    };
+    use crate::input::{InputPlugin, TurnIntent};
+    use bevy::{prelude::*, state::app::StatesPlugin};
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, StatesPlugin, GamePlugin, InputPlugin))
+        .init_resource::<ButtonInput<KeyCode>>();
+    app.update();
+    app.insert_resource(CurrentFloor(47));
+    app.world_mut().resource_mut::<Tower>().vampire = vampire::Phase::Complete;
+    let w = app.world_mut();
+    let hero = w
+        .query_filtered::<Entity, With<Player>>()
+        .single(w)
+        .unwrap();
+    w.entity_mut(hero).insert(TilePos::new(1, 10));
+    for (hp, floor, arrived) in [(300, 47, false), (301, 48, true)] {
+        app.world_mut().get_mut::<PlayerStats>(hero).unwrap().health = hp;
+        app.world_mut()
+            .write_message(TurnIntent::Move(Direction::Left));
+        app.update();
+        assert_eq!(
+            app.world().resource::<CurrentFloor>().0,
+            floor,
+            "{}",
+            app.world().resource::<StatusMessage>().0
+        );
+        assert_eq!(
+            app.world_mut()
+                .resource_mut::<StairArrival>()
+                .take_for_cut(true, floor),
+            arrived
+        );
     }
 }

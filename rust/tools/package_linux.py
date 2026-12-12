@@ -31,7 +31,7 @@ def sha256(path):
 
 
 def asset_inputs(assets):
-    # Ship only atlas-named art, the three authored cues and their notices.
+    # Ship only atlas-named art, the authored cues and their notices.
     if assets.is_symlink() or any((assets / d).is_symlink() for d in ("sprites", "audio")):
         raise ValueError("asset directory is a symbolic link")
     sheets = json.loads((assets / "data/sprite_atlas.json").read_bytes())["sheets"]
@@ -46,7 +46,7 @@ def asset_inputs(assets):
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"missing or non-regular sprite asset: {path}")
         files[f"assets/sprites/{name}"] = path
-    for name in ("unlock.wav", "pickup.wav", "melee.wav", "NOTICE"):
+    for name in ("unlock.wav", "pickup.wav", "melee.wav", "stairs.wav", "NOTICE"):
         path = assets / "audio" / name
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"missing or non-regular audio asset: {path}")

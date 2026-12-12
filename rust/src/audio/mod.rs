@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use bevy::{audio::Volume, prelude::*};
 
-use crate::game::{CurrentFloor, GameTurn, TurnSound};
+use crate::game::{CurrentFloor, GameTurn, StairArrival, TurnSound};
 
 pub struct TurnAudioPlugin;
 
@@ -19,6 +19,7 @@ struct Clips {
     unlock: Handle<AudioSource>,
     pickup: Handle<AudioSource>,
     melee: Handle<AudioSource>,
+    stairs: Handle<AudioSource>,
 }
 
 fn load_clips(mut commands: Commands, server: Res<AssetServer>) {
@@ -26,6 +27,7 @@ fn load_clips(mut commands: Commands, server: Res<AssetServer>) {
         unlock: server.load("audio/unlock.wav"),
         pickup: server.load("audio/pickup.wav"),
         melee: server.load("audio/melee.wav"),
+        stairs: server.load("audio/stairs.wav"),
     });
 }
 
@@ -40,7 +42,7 @@ const VOICE_TTL: Duration = Duration::from_millis(500);
 fn play_committed(
     mut commands: Commands,
     mut cues: MessageReader<TurnSound>,
-    floor: Res<CurrentFloor>,
+    (floor, mut stair): (Res<CurrentFloor>, ResMut<StairArrival>),
     time: Res<Time<Real>>,
     clips: Res<Clips>,
     assets: Res<Assets<AudioSource>>,
@@ -58,14 +60,14 @@ fn play_committed(
     }
     if cut {
         cues.clear();
-        return;
     }
-    for cue in cues.read() {
-        let clip = match cue {
-            TurnSound::Unlock => &clips.unlock,
-            TurnSound::Pickup => &clips.pickup,
-            TurnSound::Melee => &clips.melee,
-        };
+    let arrival = stair.take_for_cut(cut, floor.0).then_some(&clips.stairs);
+    let ordinary = cues.read().map(|cue| match cue {
+        TurnSound::Unlock => &clips.unlock,
+        TurnSound::Pickup => &clips.pickup,
+        TurnSound::Melee => &clips.melee,
+    });
+    for clip in arrival.into_iter().chain(ordinary) {
         if live < MAX_VOICES && assets.contains(clip.id()) {
             commands.spawn((
                 AudioPlayer::new(clip.clone()),

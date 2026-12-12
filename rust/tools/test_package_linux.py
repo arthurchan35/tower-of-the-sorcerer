@@ -19,11 +19,11 @@ class LocalPlaytest(unittest.TestCase):
         for name in ("Hero.png", "unused.png", "NOTICE"):
             (self.root / "sprites" / name).write_bytes(name.encode())
         (self.root / "audio").mkdir()
-        for name in ("unlock.wav", "pickup.wav", "melee.wav", "other.wav", "NOTICE"):
+        for name in ("unlock.wav", "pickup.wav", "melee.wav", "stairs.wav", "other.wav", "NOTICE"):
             (self.root / "audio" / name).write_bytes(name.encode())
         self.audio_notice = "".join(
             f"{sha256(self.root / 'audio' / name)}  {name}\n"
-            for name in ("unlock.wav", "pickup.wav", "melee.wav"))
+            for name in ("unlock.wav", "pickup.wav", "melee.wav", "stairs.wav"))
         (self.root / "audio/NOTICE").write_text(self.audio_notice)
         self.exe = self.root / "program"
         self.exe.write_bytes(b"test fixture")
@@ -46,6 +46,7 @@ class LocalPlaytest(unittest.TestCase):
             self.assertEqual(set(files), {GAME, "assets/sprites/Hero.png",
                                           "assets/sprites/NOTICE", "assets/audio/unlock.wav",
                                           "assets/audio/pickup.wav", "assets/audio/melee.wav",
+                                          "assets/audio/stairs.wav",
                                           "assets/audio/NOTICE", "BUILD.txt", "SHA256SUMS"})
             for name, member in files.items():
                 self.assertEqual((member.mode, member.uid, member.gid, member.mtime),
@@ -76,7 +77,7 @@ class LocalPlaytest(unittest.TestCase):
                 path.write_bytes(name.encode())
 
     def test_requires_regular_audio_files_and_notice(self):
-        for name in ("unlock.wav", "pickup.wav", "melee.wav", "NOTICE"):
+        for name in ("unlock.wav", "pickup.wav", "melee.wav", "stairs.wav", "NOTICE"):
             with self.subTest(file=name):
                 path = self.root / "audio" / name
                 path.unlink()
@@ -89,9 +90,14 @@ class LocalPlaytest(unittest.TestCase):
                 path.write_bytes(name.encode())
 
     def test_rejects_mismatched_audio_digest(self):
-        (self.root / "audio/unlock.wav").write_bytes(b"altered")
-        with self.assertRaisesRegex(ValueError, "digest.*unlock.wav"):
-            asset_inputs(self.root)
+        for name in ("unlock.wav", "pickup.wav", "melee.wav", "stairs.wav"):
+            with self.subTest(file=name):
+                path = self.root / "audio" / name
+                original = path.read_bytes()
+                path.write_bytes(b"altered")
+                with self.assertRaisesRegex(ValueError, f"digest.*{name}"):
+                    asset_inputs(self.root)
+                path.write_bytes(original)
 
     def test_rejects_symlinked_audio_directory(self):
         audio = self.root / "audio"
