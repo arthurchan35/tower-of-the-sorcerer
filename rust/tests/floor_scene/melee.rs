@@ -1,0 +1,226 @@
+use super::*;
+use tower_of_the_sorcerer::game::PlayerStats;
+
+fn staged() -> (App, Entity) {
+    let mut app = game_with_melee(true);
+    let hero = singleton::<With<Player>>(app.world_mut());
+    app.insert_resource(CurrentFloor(8));
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(9, 6),
+        PlayerStats {
+            health: 1172,
+            attack: 26,
+            defense: 20,
+            gold: 106,
+            ..default()
+        },
+    ));
+    app.update();
+    (app, hero)
+}
+fn press(app: &mut App, keys: &[KeyCode]) {
+    let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    input.reset_all();
+    for key in keys {
+        input.press(*key);
+    }
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+}
+fn footer(world: &mut World) -> Option<String> {
+    let mut q = world.query::<(&Text, &Visibility)>();
+    q.iter(world).find_map(|(t, v)| {
+        (*v != Visibility::Hidden && (t.contains("[Enter] Finish") || t.contains("Enter:skip")))
+            .then(|| t.to_string())
+    })
+}
+#[test]
+fn both_sides_take_the_same_cell_while_gate_stats_and_cleanup_follow_only_the_final_hit() {
+    let (mut app, hero) = staged();
+    let west = [8, 6].into();
+    let gate = [9, 7].into();
+    let prior = tile_entities(app.world_mut());
+    let stats = singleton::<With<StatsLabel>>(app.world_mut());
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Left));
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Right)); // same pending batch
+    app.update();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::from_secs(1),
+    ));
+    for index in 0..25 {
+        let w = app.world_mut();
+        let h = 1172 - 28 * ((index + 1) / 2);
+        let f = (50_i32 - 4 * (index / 2 + 1)).max(0);
+        let (label, damage) = if index % 2 == 0 {
+            ("Hero hits foe", if index == 24 { 2 } else { 4 })
+        } else {
+            ("Foe hits hero", 28)
+        };
+        assert_eq!(
+            footer(w),
+            Some(format!(
+                "{label}: -{damage}    [Enter] Finish\nHero HP {h}    Foe HP {f}"
+            ))
+        );
+        assert_eq!(w.get::<TilePos>(hero), Some(&west));
+        assert_eq!(
+            w.get::<Transform>(hero).unwrap().translation,
+            tile_to_world(west).with_z(1.0)
+        );
+        assert_eq!(
+            w.get::<Visibility>(hero) == Some(&Visibility::Hidden),
+            index % 2 != 0
+        );
+        assert_eq!(
+            w.get::<Visibility>(prior[&west]) == Some(&Visibility::Hidden),
+            index % 2 == 0
+        );
+        assert_eq!(w.get::<Visibility>(stats), Some(&Visibility::Hidden));
+        assert_eq!(tile_entities(w)[&gate], prior[&gate]);
+        assert_eq!(w.get::<PlayerStats>(hero).unwrap().health, 836);
+        assert_eq!(w.get::<PlayerStats>(hero).unwrap().gold, 118);
+        w.write_message(TurnIntent::Move(Direction::Up)); // no delayed movement, even on last hold
+        app.update();
+    }
+    assert!(footer(app.world_mut()).is_none());
+    assert!(!tile_entities(app.world_mut()).contains_key(&west));
+    assert!(app.world().get::<TileTransition>(hero).is_none());
+    press(&mut app, &[KeyCode::ArrowRight]);
+    press(&mut app, &[KeyCode::ArrowUp]); // gate still closed
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[9, 6].into()));
+    press(&mut app, &[KeyCode::ArrowRight]);
+    assert!(footer(app.world_mut()).is_some());
+    assert!(tile_entities(app.world_mut()).contains_key(&gate)); // second guard unlock is held
+    press(&mut app, &[KeyCode::Enter, KeyCode::ArrowLeft]);
+    assert!(footer(app.world_mut()).is_none());
+    assert!(!tile_entities(app.world_mut()).contains_key(&gate));
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[10, 6].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().gold, 130);
+}
+
+#[cfg(not(feature = "dev-tools"))]
+#[test]
+fn checkpoint_controls_work_in_the_request_frame_and_never_serialize_a_strike() {
+    use std::fs;
+    use tower_of_the_sorcerer::game::{StatusMessage, save_slot::SaveSlot};
+    let slot = manual::Slot::new("ordinary-melee-boundary");
+    let path = slot.0.clone();
+    let (mut app, hero) = staged();
+    app.insert_resource(SaveSlot::at(path.clone()));
+    press(&mut app, &[KeyCode::F5]);
+    let alive = fs::read(&path).unwrap();
+    press(&mut app, &[KeyCode::ArrowLeft]);
+    press(
+        &mut app,
+        &[KeyCode::F5, KeyCode::F9, KeyCode::Enter, KeyCode::ArrowDown],
+    );
+    assert_eq!(fs::read(&path).unwrap(), alive);
+    assert!(footer(app.world_mut()).is_none());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[9, 6].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().gold, 106);
+    assert_ne!(
+        app.world().get::<Visibility>(hero),
+        Some(&Visibility::Hidden)
+    );
+    let west = tile_entities(app.world_mut())[&[8, 6].into()];
+    assert_ne!(
+        app.world().get::<Visibility>(west),
+        Some(&Visibility::Hidden)
+    );
+    press(&mut app, &[KeyCode::ArrowLeft]);
+    for bad in [false, true] {
+        if bad {
+            fs::write(&path, b"bad!").unwrap()
+        } else {
+            fs::remove_file(&path).unwrap()
+        }
+        press(&mut app, &[KeyCode::F9, KeyCode::F5, KeyCode::Enter]);
+        assert!(footer(app.world_mut()).is_some());
+        let text = &app.world().resource::<StatusMessage>().0;
+        if bad {
+            assert!(text.starts_with("Load failed:"));
+            assert_eq!(fs::read(&path).unwrap(), b"bad!")
+        } else {
+            assert_eq!(text, "No saved game.");
+            assert!(!path.exists())
+        }
+    }
+    press(&mut app, &[KeyCode::F5, KeyCode::ArrowRight]);
+    assert!(footer(app.world_mut()).is_none());
+    let won: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(won["hero"]["at"], serde_json::json!([8, 6]));
+    assert_eq!(won["stats"]["health"], 836);
+    assert_eq!(won["stats"]["gold"], 118);
+    assert!(!tile_entities(app.world_mut()).contains_key(&[8, 6].into()));
+}
+
+#[cfg(feature = "dev-tools")]
+#[test]
+fn finish_and_save_still_cannot_write_a_developer_build_checkpoint() {
+    use std::fs;
+    use tower_of_the_sorcerer::game::save_slot::SaveSlot;
+    let (mut app, hero) = staged();
+    let slot = manual::Slot::new("developer-melee-f5");
+    fs::write(&slot.0, manual::V1).unwrap();
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    press(&mut app, &[KeyCode::ArrowLeft]);
+    assert!(footer(app.world_mut()).is_some());
+    press(&mut app, &[KeyCode::F5]);
+    assert!(footer(app.world_mut()).is_none());
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 836);
+    assert_eq!(fs::read(&slot.0).unwrap(), manual::V1);
+}
+
+#[test]
+fn live_resize_reflows_the_same_strike_without_advancing_it_or_replacing_the_board() {
+    use bevy::window::PrimaryWindow;
+    let (mut app, hero) = staged();
+    let window = app
+        .world_mut()
+        .spawn((
+            PrimaryWindow,
+            Window {
+                resolution: (800, 800).into(),
+                ..default()
+            },
+        ))
+        .id();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::ZERO,
+    ));
+    press(&mut app, &[KeyCode::ArrowLeft]);
+    let cells = tile_entities(app.world_mut());
+    for (width, height, content) in [
+        (
+            800,
+            800,
+            "Hero hits foe: -4    [Enter] Finish\nHero HP 1172    Foe HP 46",
+        ),
+        (180, 120, "Hero hits -4 Enter:skip\nHP Hero:1172 Foe:46"),
+        (
+            480,
+            360,
+            "Hero hits foe: -4    [Enter] Finish\nHero HP 1172    Foe HP 46",
+        ),
+        (
+            800,
+            800,
+            "Hero hits foe: -4    [Enter] Finish\nHero HP 1172    Foe HP 46",
+        ),
+    ] {
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .resolution
+            .set_physical_resolution(width, height);
+        app.update();
+        assert_eq!(footer(app.world_mut()).as_deref(), Some(content));
+        assert_eq!(tile_entities(app.world_mut()), cells);
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&[8, 6].into()));
+        assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 836);
+    }
+}

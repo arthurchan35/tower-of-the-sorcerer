@@ -46,6 +46,62 @@ pub(super) fn coin_rewards_fit<'a>(
 /// `max(0, atk - def)` per round until one HP reaches 0. The hero takes one
 /// fewer counter-attack than the number of hits required to kill the enemy.
 pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules) -> CombatOutcome {
+    resolve_with_strikes(player, target, rules).0
+}
+
+/// Compact transcript of the physical blows for a winnable fight. The same
+/// penetrations and hit count also decide the aggregate result for all callers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StrikePlan {
+    hero_hp: i32,
+    foe_hp: i32,
+    hit: i32,
+    counter: i32,
+    hero_hits: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Strike {
+    pub hero_attacks: bool,
+    pub damage: i32,
+    pub hero_hp: i32,
+    pub foe_hp: i32,
+}
+
+impl StrikePlan {
+    pub(crate) fn len(self) -> u32 {
+        self.hero_hits * 2 - 1
+    }
+
+    /// Zero-based beat, after applying this one strike. Clamp the killing
+    /// blow to remaining HP and never generate a counter to a dead target.
+    pub(crate) fn strike(self, index: u32) -> Option<Strike> {
+        if index >= self.len() {
+            return None;
+        }
+        let hero_attacks = index.is_multiple_of(2);
+        let round = i64::from(index / 2);
+        let foe_before = i64::from(self.foe_hp) - round * i64::from(self.hit);
+        Some(Strike {
+            hero_attacks,
+            damage: if hero_attacks {
+                foe_before.min(i64::from(self.hit)) as i32
+            } else {
+                self.counter
+            },
+            hero_hp: (i64::from(self.hero_hp)
+                - (round + i64::from(!hero_attacks)) * i64::from(self.counter))
+                as i32,
+            foe_hp: (foe_before - i64::from(self.hit)).max(0) as i32,
+        })
+    }
+}
+
+pub(super) fn resolve_with_strikes(
+    player: &PlayerStats,
+    target: &EnemyTile,
+    rules: TurnRules,
+) -> (CombatOutcome, Option<StrikePlan>) {
     let enemy = &target.stats;
     let mut player_dmg = player.attack.saturating_sub(enemy.defense).max(0);
     // Both artifacts multiply penetrating damage, not the equipped attack stat.
@@ -55,7 +111,7 @@ pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules
         player_dmg = player_dmg.saturating_mul(2);
     }
     if player_dmg == 0 {
-        return CombatOutcome::Impossible;
+        return (CombatOutcome::Impossible, None);
     }
     let enemy_dmg = if rules.invulnerable {
         0
@@ -66,14 +122,26 @@ pub fn resolve_combat(player: &PlayerStats, target: &EnemyTile, rules: TurnRules
     let hp_lost = enemy_dmg.saturating_mul(hits_to_kill - 1);
 
     if player.health - hp_lost <= 0 {
-        CombatOutcome::PlayerDies {
-            hp_needed: hp_lost - player.health + 1,
-        }
+        (
+            CombatOutcome::PlayerDies {
+                hp_needed: hp_lost - player.health + 1,
+            },
+            None,
+        )
     } else {
-        CombatOutcome::PlayerWins {
-            gold_gained: gold_reward(player, target),
-            hp_lost,
-        }
+        (
+            CombatOutcome::PlayerWins {
+                gold_gained: gold_reward(player, target),
+                hp_lost,
+            },
+            Some(StrikePlan {
+                hero_hp: player.health,
+                foe_hp: enemy.health,
+                hit: player_dmg,
+                counter: enemy_dmg,
+                hero_hits: hits_to_kill as u32,
+            }),
+        )
     }
 }
 
@@ -277,5 +345,145 @@ mod artifact_tests {
                 ));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod strike_tests {
+    use super::*;
+    use crate::data::EnemyStats;
+
+    fn foe(id: u32, health: i32, attack: i32, defense: i32) -> EnemyTile {
+        EnemyTile {
+            id,
+            stats: EnemyStats {
+                health,
+                attack,
+                defense,
+                gold: 5,
+            },
+        }
+    }
+
+    #[test]
+    fn hit_order_hp_and_last_hit_come_from_the_winning_solution() {
+        let p = PlayerStats {
+            health: 1172,
+            attack: 26,
+            defense: 20,
+            has_lucky_coin: true,
+            ..PlayerStats::default()
+        };
+        let guard = foe(7, 50, 48, 22);
+        let (outcome, plan) = resolve_with_strikes(&p, &guard, TurnRules::STANDARD);
+        assert!(matches!(
+            outcome,
+            CombatOutcome::PlayerWins {
+                gold_gained: 10,
+                hp_lost: 336
+            }
+        ));
+        let plan = plan.unwrap();
+        let (mut h, mut e) = (1172i32, 50i32);
+        for i in 0..25 {
+            let (hero_attacks, damage) = if i % 2 == 0 {
+                let n = e.min(4);
+                e -= n;
+                (true, n)
+            } else {
+                h -= 28;
+                (false, 28)
+            };
+            assert_eq!(
+                plan.strike(i),
+                Some(Strike {
+                    hero_attacks,
+                    damage,
+                    hero_hp: h,
+                    foe_hp: e
+                })
+            );
+        }
+        assert_eq!((h, e, plan.strike(25)), (836, 0, None));
+        let p = PlayerStats { defense: 48, ..p };
+        let plan = resolve_with_strikes(&p, &guard, TurnRules::STANDARD)
+            .1
+            .unwrap();
+        assert_eq!(
+            plan.strike(1),
+            Some(Strike {
+                hero_attacks: false,
+                damage: 0,
+                hero_hp: 1172,
+                foe_hp: 46
+            })
+        );
+        let p = PlayerStats { attack: 100, ..p };
+        let plan = resolve_with_strikes(&p, &guard, TurnRules::STANDARD)
+            .1
+            .unwrap();
+        assert_eq!(
+            (plan.len(), plan.strike(0).unwrap().damage, plan.strike(1)),
+            (1, 50, None)
+        );
+    }
+
+    #[test]
+    fn transcript_uses_post_penetration_artifacts_and_is_bounded_without_allocation() {
+        let p = PlayerStats {
+            health: 977,
+            attack: 70,
+            defense: 61,
+            has_cross: true,
+            ..PlayerStats::default()
+        };
+        let cross = resolve_with_strikes(&p, &foe(12, 260, 85, 5), TurnRules::STANDARD)
+            .1
+            .unwrap();
+        assert_eq!(
+            (0..cross.len())
+                .map(|i| cross.strike(i).unwrap().damage)
+                .collect::<Vec<_>>(),
+            [130, 24, 130]
+        );
+        let p = PlayerStats {
+            attack: 501,
+            defense: 432,
+            has_dragon_dagger: true,
+            ..p
+        };
+        let dagger = resolve_with_strikes(&p, &foe(23, 1500, 600, 250), TurnRules::STANDARD)
+            .1
+            .unwrap();
+        assert_eq!(
+            (0..dagger.len())
+                .map(|i| dagger.strike(i).unwrap().damage)
+                .collect::<Vec<_>>(),
+            [502, 168, 502, 168, 496]
+        );
+        let p = PlayerStats { attack: 1, ..p };
+        let long = resolve_with_strikes(&p, &foe(1, i32::MAX, 0, 0), TurnRules::STANDARD)
+            .1
+            .unwrap();
+        assert_eq!(long.len(), 4_294_967_293);
+        assert_eq!(
+            long.strike(long.len() - 1).unwrap(),
+            Strike {
+                hero_attacks: true,
+                damage: 1,
+                hero_hp: 977,
+                foe_hp: 0
+            }
+        );
+        assert!(
+            resolve_with_strikes(&p, &foe(1, i32::MAX, 999, 0), TurnRules::STANDARD)
+                .1
+                .is_none()
+        );
+        assert!(
+            resolve_with_strikes(&p, &foe(1, 1, 0, 1), TurnRules::STANDARD)
+                .1
+                .is_none()
+        );
     }
 }

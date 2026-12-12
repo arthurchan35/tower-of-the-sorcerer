@@ -3,6 +3,8 @@ pub mod animation;
 mod board_view;
 mod dragon_gate;
 mod handbook;
+mod melee;
+pub use melee::MeleePresentationPlugin;
 pub mod hud;
 mod notepad;
 pub mod sprite_catalog;
@@ -86,8 +88,11 @@ impl Plugin for RenderPlugin {
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::GauntletCharge)),
                 (
-                    animation::snap_player.run_if(resource_changed::<CurrentFloor>),
-                    animation::start_player_walk.run_if(not(resource_changed::<CurrentFloor>)),
+                    animation::snap_player
+                        .run_if(resource_changed::<CurrentFloor>.or_eager(melee::first_beat)),
+                    animation::start_player_walk
+                        .run_if(not(resource_changed::<CurrentFloor>))
+                        .run_if(not(crate::game::melee::active)),
                 )
                     .before(animation::tick_player_walk),
                 animation::tick_player_walk,

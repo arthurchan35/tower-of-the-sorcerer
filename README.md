@@ -18,7 +18,7 @@ For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package
 | Control | Action |
 | --- | --- |
 | Arrows / WASD | Move one tile or bump an enemy, door, item or NPC. |
-| Enter / Esc | Advance dialogue or accept an offer / decline an offer. |
+| Enter / Esc | Advance dialogue or accept / decline an offer. During an ordinary fight, Enter finishes the animation. |
 | K | Open the Monster Handbook after the F3 thief gives it to you. Up / Down turn pages; K or Esc closes it. Forecasts cover one melee fight, not spells or formations. |
 | P | Spend the Pickaxe once: F37 northwest for the Bomb, F37 northeast for a red key, or the F48 landing for the Jade Sword. Elsewhere you keep it. |
 | Page Up / Page Down | With the Pharaoh’s Scepter, revisit F1–F3 beside a stair. After the F41 wall rises, Page Up beside its north stair returns to the visited F42; Page Down beside its south stair returns to F40. |
@@ -29,7 +29,7 @@ For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package
 | B | Use the carried Bomb beside the pinned High Wizard on F47. It grants no gold; elsewhere you keep it. |
 | F | Use the reusable Freeze Charm on F13 or F26 to clear the lava directly above, below, left and right of you. |
 | H | Drink the carried Holy Water once to restore HP equal to current attack + defense. |
-| F5 / F9 | Save / load one slot between turns or on the completion screen. No autosave. |
+| F5 / F9 | Save / load one slot between turns or after completing the campaign. During an ordinary fight, F5 saves its final result; F9 immediately restores a valid slot. No autosave. |
 | N | Open the F5 Notepad; N or Esc closes it. On the completion screen, N starts a new game without changing the saved slot. |
 
 For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerability) and **F7** (no-clip). Both start off. This build can load a normal save but cannot write one; see the [control limits](docs/PLAYTHROUGH.md#developer-control-limits).

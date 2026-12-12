@@ -78,6 +78,41 @@ fn blank_game_accepts_only_real_turns_and_same_floor_f9_discards_audio() {
 }
 
 #[test]
+fn presenting_each_strike_keeps_the_one_existing_committed_sound() {
+    use crate::game::{Player, PlayerStats, TilePos, melee::Playback};
+    let mut app = app();
+    app.init_resource::<Playback>()
+        .insert_resource(CurrentFloor(17));
+    let hero = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(hero).insert((
+        TilePos::new(1, 3),
+        PlayerStats {
+            attack: 38,
+            defense: 52,
+            ..default()
+        },
+    ));
+    app.update();
+    assert_eq!(step(&mut app, Direction::Left), [TurnSound::Melee]);
+    assert_eq!(voices(&mut app), 1);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
+    for _ in 0..8 {
+        app.update();
+        assert!(
+            app.world_mut()
+                .resource_mut::<Messages<TurnSound>>()
+                .drain()
+                .next()
+                .is_none()
+        );
+        assert_eq!(voices(&mut app), 0); // The original cue expired, not restarted.
+    }
+}
+#[test]
 fn no_device_or_unready_asset_never_grows_a_queue() {
     let mut app = app();
     let absent = app.world().resource::<Clips>().pickup.clone();
