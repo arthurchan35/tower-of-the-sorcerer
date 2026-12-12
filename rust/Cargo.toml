@@ -8,8 +8,8 @@ dev-tools = []
 
 [dependencies]
 anyhow = "1.0.105"
-# The game uses sprites and a text HUD; it does not need a 3D or audio pipeline.
-bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui"] }
+# The game uses sprites and a text HUD; only the 2D renderer and WAV sound effects are needed.
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "bevy_audio", "wav"] }
 fastrand = "2.5.0"
 getrandom = "0.4.4"
 serde = { version = "1.0.230", features = ["derive"] }

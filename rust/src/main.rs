@@ -1,6 +1,8 @@
 use bevy::prelude::*;
 
-use tower_of_the_sorcerer::{game::GamePlugin, input::InputPlugin, render::RenderPlugin};
+use tower_of_the_sorcerer::{
+    audio::TurnAudioPlugin, game::GamePlugin, input::InputPlugin, render::RenderPlugin,
+};
 
 fn main() {
     let mut app = App::new();
@@ -16,7 +18,7 @@ fn main() {
                 ..default()
             }),
     )
-    .add_plugins((GamePlugin, InputPlugin, RenderPlugin));
+    .add_plugins((GamePlugin, InputPlugin, RenderPlugin, TurnAudioPlugin));
     #[cfg(feature = "dev-tools")]
     app.add_plugins(tower_of_the_sorcerer::dev_tools::DevToolsPlugin);
     app.run();

@@ -6,14 +6,14 @@ The Rust port currently connects floors **0–50** (F0 and F44 need one-use Flye
 
 ## Run the game
 
-Install [rustup](https://rustup.rs/); on Linux, also install the [native dependencies for this Bevy release](https://github.com/bevyengine/bevy/blob/v0.20.1/docs/linux_dependencies.md). From the repository root:
+Install [rustup](https://rustup.rs/); on Linux, also install the [native dependencies for this Bevy release](https://github.com/bevyengine/bevy/blob/v0.20.1/docs/linux_dependencies.md). Audio on Linux uses ALSA (Debian/Ubuntu builds need `pkg-config` and `libasound2-dev`). From the repository root:
 
 ```sh
 cd rust
 cargo run --locked
 ```
 
-For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package_linux.py /tmp/tower-playtest.tar.gz` from a clean repository root (Python 3.11+ and binutils). Verify the companion `.sha256` in the output directory, extract the archive, then run `tower-of-the-sorcerer/tower_of_the_sorcerer`. Keep its `assets/` alongside the executable. This package uses the host’s native libraries and graphics stack; it is not a portable installer. See the included sprite notice before considering redistribution.
+For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package_linux.py /tmp/tower-playtest.tar.gz` from a clean repository root (Python 3.11+ and binutils). Verify the companion `.sha256` in the output directory, extract the archive, then run `tower-of-the-sorcerer/tower_of_the_sorcerer`. Keep its `assets/` alongside the executable. This package uses the host’s native libraries and graphics stack; it is not a portable installer. See the included sprite and audio notices before considering redistribution.
 
 | Control | Action |
 | --- | --- |
@@ -36,5 +36,5 @@ For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerabil
 
 ## Project references
 
-- [Reference remake](https://gitee.com/SuYiHanr/mo-ta) and [sprite credits](rust/assets/sprites/NOTICE).
+- [Reference remake](https://gitee.com/SuYiHanr/mo-ta), [sprite credits](rust/assets/sprites/NOTICE), and [original turn sounds](rust/assets/audio/NOTICE).
 - Contributing: [project workflow](AGENTS.md), [Rust development and checks](rust/AGENTS.md), and [PR review](docs/REVIEW.md).

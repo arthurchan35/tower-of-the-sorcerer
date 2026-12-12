@@ -41,6 +41,8 @@ mod puppet;
 pub use puppet::Cue as PuppetCue;
 pub mod save_slot;
 mod scepter;
+mod sound;
+pub(crate) use sound::TurnSound;
 mod shield_trap;
 pub mod stats;
 pub mod story;
@@ -103,6 +105,7 @@ impl Plugin for GamePlugin {
             .init_resource::<ChargeClock>()
             .add_message::<TileChanged>()
             .add_message::<DragonGateOpened>()
+            .add_message::<TurnSound>()
             .init_resource::<save_slot::SaveSlot>()
             .configure_sets(
                 Update,
@@ -140,6 +143,7 @@ struct TurnFeedback<'w> {
     status: ResMut<'w, StatusMessage>,
     changed: MessageWriter<'w, TileChanged>,
     dragon_gate: MessageWriter<'w, DragonGateOpened>,
+    sounds: MessageWriter<'w, TurnSound>,
     state: Res<'w, State<AppState>>,
     time: Res<'w, Time>,
     real_time: Res<'w, Time<Real>>,
@@ -491,6 +495,9 @@ fn advance_turn(
             _ => continue,
         };
         let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
+        if let Some(sound) = TurnSound::committed(&result, rules) {
+            feedback.sounds.write(sound);
+        }
         feedback.status.0 = describe(&result);
         match result {
             ActionResult::KnightApproach => {

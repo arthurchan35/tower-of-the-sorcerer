@@ -4,7 +4,7 @@ import tarfile
 import tempfile
 import unittest
 
-from package_linux import GAME, ROOT, package, sha256, sprite_inputs
+from package_linux import GAME, ROOT, package, sha256, asset_inputs
 
 
 class LocalPlaytest(unittest.TestCase):
@@ -18,12 +18,19 @@ class LocalPlaytest(unittest.TestCase):
         self.atlas.write_text(json.dumps({"sheets": {"Hero.png": {}}}))
         for name in ("Hero.png", "unused.png", "NOTICE"):
             (self.root / "sprites" / name).write_bytes(name.encode())
+        (self.root / "audio").mkdir()
+        for name in ("unlock.wav", "pickup.wav", "melee.wav", "other.wav", "NOTICE"):
+            (self.root / "audio" / name).write_bytes(name.encode())
+        self.audio_notice = "".join(
+            f"{sha256(self.root / 'audio' / name)}  {name}\n"
+            for name in ("unlock.wav", "pickup.wav", "melee.wav"))
+        (self.root / "audio/NOTICE").write_text(self.audio_notice)
         self.exe = self.root / "program"
         self.exe.write_bytes(b"test fixture")
 
     def pack(self, name):
         dest = self.root / name
-        package(dest, self.exe, sprite_inputs(self.root), "test build\n", 42)
+        package(dest, self.exe, asset_inputs(self.root), "test build\n", 42)
         return dest
 
     def test_exact_payload_and_repeatable_archive(self):
@@ -37,7 +44,9 @@ class LocalPlaytest(unittest.TestCase):
         with tarfile.open(first) as tar:
             files = {m.name.removeprefix(ROOT + "/"): m for m in tar if m.isfile()}
             self.assertEqual(set(files), {GAME, "assets/sprites/Hero.png",
-                                          "assets/sprites/NOTICE", "BUILD.txt", "SHA256SUMS"})
+                                          "assets/sprites/NOTICE", "assets/audio/unlock.wav",
+                                          "assets/audio/pickup.wav", "assets/audio/melee.wav",
+                                          "assets/audio/NOTICE", "BUILD.txt", "SHA256SUMS"})
             for name, member in files.items():
                 self.assertEqual((member.mode, member.uid, member.gid, member.mtime),
                                  (0o755 if name == GAME else 0o644, 0, 0, 42))
@@ -63,13 +72,38 @@ class LocalPlaytest(unittest.TestCase):
                 path = self.root / "sprites" / name
                 path.unlink()
                 with self.assertRaisesRegex(ValueError, name):
-                    sprite_inputs(self.root)
+                    asset_inputs(self.root)
                 path.write_bytes(name.encode())
+
+    def test_requires_regular_audio_files_and_notice(self):
+        for name in ("unlock.wav", "pickup.wav", "melee.wav", "NOTICE"):
+            with self.subTest(file=name):
+                path = self.root / "audio" / name
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, name):
+                    asset_inputs(self.root)
+                path.symlink_to(self.exe)
+                with self.assertRaisesRegex(ValueError, name):
+                    asset_inputs(self.root)
+                path.unlink()
+                path.write_bytes(name.encode())
+
+    def test_rejects_mismatched_audio_digest(self):
+        (self.root / "audio/unlock.wav").write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "digest.*unlock.wav"):
+            asset_inputs(self.root)
+
+    def test_rejects_symlinked_audio_directory(self):
+        audio = self.root / "audio"
+        audio.rename(self.root / "elsewhere")
+        audio.symlink_to(self.root / "elsewhere", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symbolic link"):
+            asset_inputs(self.root)
 
     def test_rejects_non_filename_atlas_keys(self):
         self.atlas.write_text('{"sheets":{"../Hero.png":{}}}')
         with self.assertRaisesRegex(ValueError, "invalid sprite filename"):
-            sprite_inputs(self.root)
+            asset_inputs(self.root)
 
 
 if __name__ == "__main__":

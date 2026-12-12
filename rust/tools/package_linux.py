@@ -30,7 +30,10 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def sprite_inputs(assets):
+def asset_inputs(assets):
+    # Ship only atlas-named art, the three authored cues and their notices.
+    if assets.is_symlink() or any((assets / d).is_symlink() for d in ("sprites", "audio")):
+        raise ValueError("asset directory is a symbolic link")
     sheets = json.loads((assets / "data/sprite_atlas.json").read_bytes())["sheets"]
     if not isinstance(sheets, dict) or not sheets:
         raise ValueError("sprite atlas has no named sheets")
@@ -43,6 +46,15 @@ def sprite_inputs(assets):
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"missing or non-regular sprite asset: {path}")
         files[f"assets/sprites/{name}"] = path
+    for name in ("unlock.wav", "pickup.wav", "melee.wav", "NOTICE"):
+        path = assets / "audio" / name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"missing or non-regular audio asset: {path}")
+        files[f"assets/audio/{name}"] = path
+    attestations = set(files["assets/audio/NOTICE"].read_text(encoding="utf-8").splitlines())
+    for name, path in files.items():
+        if name.endswith(".wav") and f"{sha256(path)}  {path.name}" not in attestations:
+            raise ValueError(f"audio asset digest differs from NOTICE: {path.name}")
     return files
 
 
@@ -92,13 +104,13 @@ def archive(stage, out, epoch):
                         tar.addfile(info, data)
 
 
-def package(out, exe, sprites, build_info, epoch):
+def package(out, exe, assets, build_info, epoch):
     checksum = out.with_name(out.name + ".sha256")
     with tempfile.TemporaryDirectory(prefix=".tower-playtest-", dir=out.parent) as temp:
         work = Path(temp)
         stage = work / "payload"
-        (stage / "assets/sprites").mkdir(parents=True)
-        for name, src in {GAME: exe, **sprites}.items():
+        for name, src in {GAME: exe, **assets}.items():
+            (stage / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, stage / name)
         (stage / "BUILD.txt").write_text(build_info, encoding="utf-8")
         entries = sorted(p for p in stage.rglob("*") if p.is_file())
@@ -134,7 +146,7 @@ def main():
         if os.path.lexists(destination):
             raise FileExistsError(f"refusing to replace {destination}")
 
-    sprites = sprite_inputs(RUST / "assets")
+    assets = asset_inputs(RUST / "assets")
     if command("git", "status", "--porcelain", "--untracked-files=all"):
         raise ValueError("use a clean checkout and place output outside it (or in rust/target)")
     rev = command("git", "rev-parse", "HEAD")
@@ -144,8 +156,8 @@ def main():
             or command("git", "status", "--porcelain", "--untracked-files=all")):
         raise ValueError("checkout changed during the build; rerun from a clean revision")
     build_info = (f"source={rev}\ncompiler={rustc}\ntarget={TARGET}\nprofile=release\n"
-                  "features=none\npurpose=local playtest; see assets/sprites/NOTICE\n")
-    print(package(out, exe, sprites, build_info, epoch), end="")
+                  "features=none\npurpose=local playtest; see assets/sprites/NOTICE and assets/audio/NOTICE\n")
+    print(package(out, exe, assets, build_info, epoch), end="")
 
 
 if __name__ == "__main__":
