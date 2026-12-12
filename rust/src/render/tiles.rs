@@ -357,6 +357,8 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             StoryBeat::CaptiveBoon
             | StoryBeat::RedKeyOffer
             | StoryBeat::RedKeyTip
+            | StoryBeat::BlueKeyOffer
+            | StoryBeat::BlueKeyTip
             | StoryBeat::KeyBundleOffer
             | StoryBeat::KeyBundleTip
             | StoryBeat::EarlyBlueKeyOffer
@@ -628,6 +630,22 @@ mod tests {
         assert_eq!(
             tile_atlas_key(&Tile::Blocker(Blocker::DormantEnemy(14))),
             None
+        );
+    }
+
+    #[test]
+    fn blue_key_merchant_keeps_the_same_seller_sprite_for_the_cross_tip() {
+        for beat in [
+            StoryBeat::BlueKeyOffer,
+            StoryBeat::BlueKeyTip,
+            StoryBeat::KeyBundleOffer,
+            StoryBeat::KeyBundleTip,
+        ] {
+            assert_eq!(tile_atlas_key(&Tile::Story(beat)), Some("key_merchant"));
+        }
+        assert_eq!(
+            tile_atlas_key(&Tile::Blocker(Blocker::ConcealedMerchant)),
+            Some("wall")
         );
     }
 
