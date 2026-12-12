@@ -14,6 +14,7 @@ mod blue_merchant;
 mod guard_doors;
 mod hidden_floor;
 mod slow_down;
+mod symmetry;
 mod west_elder;
 mod yellow_merchant;
 

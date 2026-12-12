@@ -182,6 +182,8 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             Tile::Story(StoryBeat::Gauntlet(gauntlet::Cue::Ghosts)),
         ),
         (47, 4, 9) => (Actor, 44, Tile::Story(StoryBeat::EarthquakeOffer)),
+        (46, 7, 2) => (Actor, 42, crate::game::notepad::Elder::Symmetry.tile()),
+        (46, 8, 0) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (45, 8, 5) => (Actor, 40, crate::game::notepad::Elder::HiddenFloor.tile()),
         (45, 8, 8) => (Actor, 41, Tile::Story(StoryBeat::HealingOffer)),
         (39, 10, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),

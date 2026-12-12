@@ -178,7 +178,7 @@ fn the_vacated_dead_end_reserves_the_same_two_wards_on_arrival_and_on_restore() 
     );
 }
 
-fn from_f45_to_pad_and_back(r: &mut Run) {
+pub(super) fn from_f45_to_pad_and_back(r: &mut Run) {
     r.follow("L U9 R2 D3 R3 D6 U9 D9 R5 U4 R U2 L U4 R"); // 45 to 38
     r.follow("L9 D L D9 R10 U9 L3 D L6 D9 R2 U2 R3 D2 L3 U L U8 L R9"); // 38 to 32
     r.follow("L U L4 D10 L U9 D9 U9 L4 D L D9 R9 L8 U"); // 32 to 26

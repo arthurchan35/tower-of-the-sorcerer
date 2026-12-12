@@ -208,8 +208,9 @@ mod tests {
     use crate::game::NotepadElder;
 
     #[test]
-    fn the_hidden_floor_clue_stays_whole_at_any_discovery_position() {
+    fn each_late_clue_stays_whole_at_any_discovery_position() {
         let hidden = StoryBeat::NotepadClue(NotepadElder::HiddenFloor).dialogue();
+        let symmetry = StoryBeat::NotepadClue(NotepadElder::Symmetry).dialogue();
         let previous = [
             StoryBeat::EarlyYellowKeyTip.dialogue(),
             StoryBeat::NotepadClue(NotepadElder::GuardDoors).dialogue(),
@@ -218,19 +219,22 @@ mod tests {
             StoryBeat::NotepadClue(NotepadElder::HiddenRedKeys).dialogue(),
             StoryBeat::NotepadClue(NotepadElder::SlowDown).dialogue(),
         ];
-        for position in 0..=previous.len() {
-            let mut notes = previous.to_vec();
-            notes.insert(position, hidden);
-            let small = Layout::fit(&notes, Vec2::new(180., 120.), 7.8);
-            let wider = Layout::fit(&notes, Vec2::new(480., 360.), 20.);
-            let mut page = Page::default();
-            for _ in 0..position / small.rows {
-                page.show(&notes, small, Some(BookInput::Next));
+        for (last, prior) in [(hidden, symmetry), (symmetry, hidden)] {
+            for position in 0..=previous.len() + 1 {
+                let mut notes = previous.to_vec();
+                notes.push(prior);
+                notes.insert(position, last);
+                let small = Layout::fit(&notes, Vec2::new(180., 120.), 7.8);
+                let wider = Layout::fit(&notes, Vec2::new(480., 360.), 20.);
+                let mut page = Page::default();
+                for _ in 0..position / small.rows {
+                    page.show(&notes, small, Some(BookInput::Next));
+                }
+                let original = page.show(&notes, small, None);
+                assert!(original.contains(last) && original.contains(TURN));
+                assert!(page.show(&notes, wider, None).contains(notes[page.anchor]));
+                assert_eq!(page.show(&notes, small, None), original);
             }
-            let original = page.show(&notes, small, None);
-            assert!(original.contains(hidden) && original.contains(TURN));
-            assert!(page.show(&notes, wider, None).contains(notes[page.anchor]));
-            assert_eq!(page.show(&notes, small, None), original);
         }
     }
 

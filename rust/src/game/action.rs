@@ -507,6 +507,11 @@ pub(super) fn step_with_melee(
             {
                 return ActionResult::Bumped;
             }
+            if site == super::wizard::SYMMETRY_GATE
+                && !super::notepad::can_touch(tower, *player, site, rules)
+            {
+                return ActionResult::Bumped;
+            }
             let flyer_door = super::down_flyer::door(site);
             if flyer_door && !super::down_flyer::may_touch(tower, *player, rules) {
                 return ActionResult::Bumped;
@@ -536,6 +541,7 @@ pub(super) fn step_with_melee(
                     super::flyer::YELLOW,
                     super::flyer::RED,
                     high::GATE,
+                    super::wizard::SYMMETRY_GATE,
                     super::wizard::NW_YELLOW,
                     super::wizard::NW_BLUE,
                     super::wizard::POTION_GATE,

@@ -336,6 +336,7 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
     let expected = (1..=9)
         .map(|y| [10, y].into())
         .chain([0, 1, 2, 4, 5, 7, 9, 10].map(|y| [9, y].into()))
+        .chain([[8, 0], [7, 0], [7, 1], [6, 0], [6, 1], [6, 2]].map(TilePos::from))
         .chain((3..=7).map(|x| [x, 9].into()))
         .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))
         .collect();
@@ -403,11 +404,6 @@ fn dev_collision_keeps_the_source_masonry_real_and_f6_does_not_disable_magic() {
     r.step_with(Down, dev);
     r.stats.yellow_keys = 1;
     let before = r.stats;
-    assert!(matches!(
-        r.step_with(Left, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Left, dev), ActionResult::Bumped));
     assert_eq!((r.hero, r.stats), (loc(46, 9, 0), before));
 }

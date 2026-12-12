@@ -24,6 +24,17 @@ pub(super) fn health_route(site: Location) -> bool {
 }
 
 pub(super) const EAST_AISLE: i32 = 46;
+pub(super) const SYMMETRY_GATE: Location = Location {
+    floor: EAST_AISLE,
+    at: TilePos { col: 8, row: 0 },
+};
+
+/// Only this Yellow mouth and the six tiles beyond it exit via (9,0).
+pub(super) fn symmetry_room(site: Location) -> bool {
+    site == SYMMETRY_GATE
+        || (site.floor == EAST_AISLE && matches!((site.at.col, site.at.row), (6 | 7, 0..=2)))
+}
+
 pub(super) const SOUTH_PASSAGE: i32 = 47;
 pub(super) const EAST_ENTRY: i32 = 48;
 pub(super) const RED_ENTRY: i32 = 49;
@@ -346,7 +357,9 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     }
     if floor == EAST_AISLE {
         return Some(match (kind, id) {
-            (Environment, 1) if !matches!((at.col, at.row), (10, 8 | 6 | 3)) => {
+            (Environment, 1)
+                if at != SYMMETRY_GATE.at && !matches!((at.col, at.row), (10, 8 | 6 | 3)) =>
+            {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
             (Environment, 2) if at != super::jar::GOLDEN_GATE.at => {
@@ -354,7 +367,6 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             }
             (Enemy, 26) if at == [9, 2].into() => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
-            (Actor, 42) => Blocker::SymmetryGuide,
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
         });
@@ -455,9 +467,11 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // Both northern corridors still exit through the same eastern
         // Apprentice twice; a distant empty west tile is not a safe exit.
         (SOUTH_PASSAGE, x, y) if (x >= 7 && y >= 7) || northwest(at) => cost(7, 6) + cost(8, 5),
-        // In F46 the corner at (9,0) must pass both (9,1) and (10,2).
+        // The F46 corner and its optional dead end must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
-        (EAST_AISLE, 9, 0) => cost(9, 1) + cost(10, 2),
+        (EAST_AISLE, _, _) if at == [9, 0].into() || symmetry_room(Location { floor: id, at }) => {
+            cost(9, 1) + cost(10, 2)
+        }
         (EAST_AISLE, 9 | 10, 1) => cost(10, 2),
         // The F45 shop route returns through (5,6) and (5,8). From the
         // east aisle it must also re-enter (9,4) beside the fifth High.
