@@ -44,6 +44,25 @@ impl Run {
             self.tower.tunnel.take(),
             Some(tunnel::Scene::Arrived)
         ));
+        changes.1
+    }
+
+    pub(super) fn finish_farewell(&mut self) -> Vec<Location> {
+        use crate::game::{
+            TunnelCue::{Escaped, Goodbye, Replacements, StolenGear},
+            tunnel,
+        };
+        for cue in [Escaped, StolenGear, Replacements, Goodbye] {
+            assert!(self.confirm(StoryBeat::TunnelLine(cue)).unwrap().is_empty());
+        }
+        let (beat, changes) = (0..90)
+            .find_map(|_| tunnel::tick(&mut self.tower, std::time::Duration::from_millis(10)))
+            .unwrap();
+        assert_eq!(beat, StoryBeat::Farewell);
+        assert!(matches!(
+            self.tower.tunnel.take(),
+            Some(tunnel::Scene::Arrived)
+        ));
         changes
     }
 
@@ -117,10 +136,10 @@ pub(super) fn after_escape() -> Run {
     run.step(Down);
     assert!(matches!(
         run.step(Down),
-        ActionResult::Dialogue(StoryBeat::Farewell)
+        ActionResult::Dialogue(StoryBeat::TunnelLine(crate::game::TunnelCue::Escaped))
     ));
     assert_eq!(run.hero, loc(2, 0, 3));
-    assert!(run.confirm(StoryBeat::Farewell).is_some());
+    assert_eq!(run.finish_farewell(), [loc(2, 0, 2)]);
     assert!(run.confirm(StoryBeat::Farewell).is_none());
     assert!(run.tower.floor(2).get(TilePos::new(0, 2)).is_none());
     assert_eq!(
@@ -392,11 +411,14 @@ fn tunnel_keeps_closed_journal_until_the_last_leg_and_never_replays() {
         assert!(matches!(r.step(Down), ActionResult::Bumped));
         assert!(r.confirm(StoryBeat::TunnelLine(Passage)).is_none());
         let view = tunnel::pose(&r.tower, 2).unwrap();
-        assert_eq!((view.wall, view.actor), (wall.at, actor.at));
+        assert_eq!((view.wall, view.actor), (Some(wall.at), actor.at));
         assert_eq!((view.frame, view.from, view.to), (frame, from, to));
         assert!((view.progress - p).abs() < 0.0001);
     }
-    assert_eq!(advance(&mut r, 1_133_333_333).unwrap(), [actor, wall, exit]);
+    assert_eq!(
+        advance(&mut r, 1_133_333_333).unwrap().1,
+        [actor, wall, exit]
+    );
     assert!(tunnel::tick(&mut r.tower, Duration::from_secs(1)).is_none());
     assert!(tunnel::pose(&r.tower, 2).is_none());
     assert!(
@@ -426,4 +448,96 @@ fn tunnel_keeps_closed_journal_until_the_last_leg_and_never_replays() {
     );
     assert_eq!(cold_open.floor(2).get(wall.at), None);
     assert_eq!(cold_open.floor(2).get(actor.at), None);
+}
+
+#[test]
+fn farewell_keeps_the_actor_and_stair_until_the_terminal_fade_callback() {
+    use crate::game::{TunnelCue::*, tower::checkpoint::Checkpoint, tunnel};
+    use std::time::Duration;
+    let mut r = Run::new();
+    r.follow("U L R U2 R5 U7 L10 D9 R3 U2");
+    r.finish_ambush();
+    r.step(Up);
+    r.finish_tunnel();
+    r.follow("U L2 D");
+    let [old, wall, actor] = r.tower.prison.tunnel_sites();
+    let stair = loc(2, 0, 0);
+    let hero = r.hero;
+    let stats = r.stats;
+    assert_eq!(hero, loc(2, 0, 3));
+    let stable = Checkpoint::capture(&r.tower, hero, stats).unwrap();
+    for stale in [StoryBeat::Farewell, StoryBeat::TunnelLine(Goodbye)] {
+        assert!(r.confirm(stale).is_none());
+    }
+    assert!(matches!(
+        r.step(Down),
+        ActionResult::Dialogue(StoryBeat::TunnelLine(Escaped))
+    ));
+    for cue in [Escaped, StolenGear, Replacements, Goodbye] {
+        assert!(Checkpoint::capture(&r.tower, hero, stats).is_err());
+        assert!(r.confirm(StoryBeat::TunnelLine(Passage)).is_none());
+        assert!(matches!(r.step(Up), ActionResult::Dialogue(StoryBeat::TunnelLine(c)) if c == cue));
+        assert!(r.confirm(StoryBeat::TunnelLine(cue)).unwrap().is_empty());
+    }
+    let mut elapsed = 0;
+    for (ms, progress, alpha) in [
+        (0, 0., 1.),
+        (200, 0.5, 1.),
+        (400, 1., 1.),
+        (525, 1., 0.84375),
+        (650, 1., 0.5),
+        (775, 1., 0.15625),
+        (899, 1., 0.),
+    ] {
+        while elapsed < ms {
+            let delta = (ms - elapsed).min(50);
+            assert!(tunnel::tick(&mut r.tower, Duration::from_millis(delta)).is_none());
+            elapsed += delta;
+        }
+        let pose = tunnel::pose(&r.tower, 2).unwrap();
+        assert_eq!(
+            (pose.wall, pose.actor, pose.from, pose.to),
+            (None, actor.at, actor.at, stair.at)
+        );
+        assert!((pose.progress - progress).abs() < 0.0001 && (pose.alpha - alpha).abs() < 0.0001);
+        assert!(tunnel::pose(&r.tower, 3).is_none());
+        assert_eq!(
+            r.tower.floor(2).get(actor.at),
+            Some(&Tile::Story(StoryBeat::Farewell))
+        );
+        assert!(r.tower.floor(2).get(old.at).is_none() && r.tower.floor(2).get(wall.at).is_none());
+        assert!(matches!(
+            r.tower.floor(2).get(stair.at),
+            Some(Tile::Stairs(_))
+        ));
+        assert!(!r.tower.prison.escaped(&r.tower));
+        assert!(matches!(r.step(Down), ActionResult::Bumped));
+        assert_eq!((r.hero, r.stats), (hero, stats));
+        assert!(Checkpoint::capture(&r.tower, hero, stats).is_err());
+    }
+    assert_eq!(
+        tunnel::tick(&mut r.tower, Duration::from_millis(1)),
+        Some((StoryBeat::Farewell, vec![actor]))
+    );
+    assert!(r.tower.prison.escaped(&r.tower));
+    assert!(tunnel::pose(&r.tower, 2).is_none());
+    assert!(tunnel::tick(&mut r.tower, Duration::from_secs(1)).is_none());
+    assert!(Checkpoint::capture(&r.tower, hero, stats).is_err());
+    assert!(matches!(
+        r.tower.tunnel.take(),
+        Some(tunnel::Scene::Arrived)
+    ));
+    let (live, _, _) = stable.stage().unwrap();
+    assert_eq!(
+        live.floor(2).get(actor.at),
+        Some(&Tile::Story(StoryBeat::Farewell))
+    );
+    let (gone, _, _) = Checkpoint::capture(&r.tower, hero, stats)
+        .unwrap()
+        .stage()
+        .unwrap();
+    assert!(gone.floor(2).get(actor.at).is_none() && gone.tunnel.is_none());
+    assert!(r.confirm(StoryBeat::TunnelLine(Goodbye)).is_none());
+    r.walk(Down, 3);
+    assert_eq!(r.hero, loc(3, 1, 0));
 }

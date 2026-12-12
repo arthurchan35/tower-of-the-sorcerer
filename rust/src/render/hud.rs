@@ -243,10 +243,10 @@ pub(super) struct DialogueViewport<'w, 's> {
 }
 
 impl DialogueViewport<'_, '_> {
-    fn layout(&self, handbook: bool, trade: bool) -> CardLayout {
+    fn layout(&self, handbook: bool, small_card: bool) -> CardLayout {
         let viewport = self.window.single().map_or(Vec2::splat(800.), Window::size)
             / self.scale.as_ref().map_or(1., |s| s.0.max(0.01));
-        if (handbook || trade) && (viewport.x < 420. || viewport.y < 300.) {
+        if (handbook || small_card) && (viewport.x < 420. || viewport.y < 300.) {
             CardLayout::Compact
         } else if handbook && viewport.y <= 400. {
             CardLayout::LowHandbook
@@ -320,9 +320,11 @@ pub(super) fn sync_dialogue(
         }
         _ => (state.get(), state.is_changed()),
     };
+    let farewell =
+        matches!(display, AppState::Dialogue(StoryBeat::TunnelLine(cue)) if cue.is_farewell());
     let layout = viewport.layout(
         handbook(display),
-        trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt),
+        farewell || trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt),
     );
     if !display_changed && layout == *viewport.applied && !fresh_receipt {
         return;
@@ -347,6 +349,8 @@ pub(super) fn sync_dialogue(
         (*node, *font) = compact_dialogue_layout();
         **text = if let AppState::Dialogue(beat @ StoryBeat::Handbook(_)) = display {
             format!("{}\n[Enter] Continue\n[Esc] Leave", beat.dialogue())
+        } else if let AppState::Dialogue(beat @ StoryBeat::TunnelLine(_)) = display {
+            format!("{}\n[Enter] Continue", beat.dialogue())
         } else if trade(display) {
             COMPACT_TRADE.into()
         } else {
@@ -525,6 +529,35 @@ mod tests {
         set_scene(&mut app, AppState::Playing);
         let (_, card, hud, _) = labels(&mut app);
         assert_eq!((card, hud), (Visibility::Hidden, Visibility::Inherited));
+    }
+
+    #[test]
+    fn prison_farewell_reflows_each_live_line_without_offering_an_escape() {
+        use crate::game::TunnelCue::{Escaped, Goodbye, Replacements, StolenGear};
+        let mut app = dialogue_app();
+        for cue in [Escaped, StolenGear, Replacements, Goodbye] {
+            let beat = StoryBeat::TunnelLine(cue);
+            set_scene(&mut app, AppState::Dialogue(beat));
+            for (w, h) in [(480, 360), (180, 120), (480, 360), (800, 800)] {
+                resize(&mut app, (w, h));
+                let (text, panel, hud, _) = labels(&mut app);
+                assert_eq!(text, format!("{}\n[Enter] Continue", beat.dialogue()));
+                assert_eq!(panel, Visibility::Visible);
+                assert_eq!(
+                    hud,
+                    if w == 180 {
+                        Visibility::Hidden
+                    } else {
+                        Visibility::Inherited
+                    }
+                );
+            }
+        }
+        set_scene(&mut app, AppState::TunnelMotion);
+        assert_eq!(
+            (labels(&mut app).1, labels(&mut app).2),
+            (Visibility::Hidden, Visibility::Inherited)
+        );
     }
 
     #[test]

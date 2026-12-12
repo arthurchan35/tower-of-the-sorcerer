@@ -27,7 +27,8 @@ fn partial_prison_and_red_key_rosters_resume_without_replaying_or_relocking() {
     run.finish_tunnel();
     restore(&mut run);
     run.follow("U L2 D");
-    run.confirm(StoryBeat::Farewell).unwrap();
+    run.step(Down);
+    run.finish_farewell();
     restore(&mut run);
     assert!(run.confirm(StoryBeat::Farewell).is_none());
 

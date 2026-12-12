@@ -472,7 +472,9 @@ pub(super) fn step_with_melee(
             tower.ambush = Some(super::ambush::Phase::Devil(std::time::Duration::ZERO));
             ActionResult::AmbushMotion
         }
-        Some(Tile::Story(StoryBeat::Tunnel)) => super::tunnel::start(tower, *player, site),
+        Some(Tile::Story(StoryBeat::Tunnel | StoryBeat::Farewell)) => {
+            super::tunnel::start(tower, *player, site)
+        }
         Some(Tile::Story(beat)) => {
             if beat.enters_tile() {
                 player.at = to;

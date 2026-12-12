@@ -244,12 +244,12 @@ fn advance_turn(
     if feedback.state.get() == &AppState::TunnelMotion {
         intents.clear();
         if !feedback.state.is_changed()
-            && let Some(sites) = tunnel::tick(&mut tower, feedback.real_time.delta())
+            && let Some((landmark, sites)) = tunnel::tick(&mut tower, feedback.real_time.delta())
         {
             feedback
                 .changed
                 .write_batch(sites.into_iter().map(TileChanged));
-            feedback.status.0 = story::StoryBeat::Tunnel.aftermath().into();
+            feedback.status.0 = landmark.aftermath().into();
             feedback.next_state.set(AppState::Playing);
         }
         return;
@@ -431,7 +431,10 @@ fn advance_turn(
                     });
                 let state = if tower.ambush.is_some_and(|p| p.modal().is_none()) {
                     AppState::AmbushMotion
-                } else if matches!(tower.tunnel, Some(tunnel::Scene::Opening(_))) {
+                } else if matches!(
+                    tower.tunnel,
+                    Some(tunnel::Scene::Opening(_) | tunnel::Scene::Leaving(_))
+                ) {
                     AppState::TunnelMotion
                 } else if tower.finale.revealing() {
                     AppState::FinaleReveal
