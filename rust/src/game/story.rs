@@ -602,11 +602,7 @@ pub(super) fn confirm(
         return None;
     }
     // Only the live stage may be confirmed, even by a stale or repeated input.
-    if tower
-        .knight_captain
-        .modal()
-        .is_some_and(|active| active != beat)
-    {
+    if tower.knight_captain.active() && tower.knight_captain.modal() != Some(beat) {
         return None;
     }
     if tower
@@ -673,7 +669,7 @@ pub(super) fn confirm(
         StoryBeat::EarthquakeHint => EARTHQUAKE_GUIDE,
         StoryBeat::ClockHint => CLOCK_GUIDE,
         StoryBeat::KnightCharge | StoryBeat::KnightRetreat => {
-            return super::knight_captain::confirm(tower, stats, *hero, beat, rules);
+            return super::knight_captain::confirm(tower, *hero, beat, rules);
         }
         StoryBeat::ReadinessHint => READINESS_GUIDE,
         StoryBeat::CaptiveGold => super::captives::GOLD,

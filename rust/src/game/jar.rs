@@ -109,7 +109,7 @@ impl Jar {
                 tower.prison.escaped(tower) && tower.floor(site.floor).get(CLAY_DOOR).is_none()
             }
             StoryBeat::WaterJarOffer => {
-                tower.knight_captain.modal().is_none()
+                !tower.knight_captain.active()
                     && tower
                         .floor(site.floor)
                         .get(super::knight_captain::TRIGGER.at)

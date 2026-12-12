@@ -369,9 +369,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
 impl Checkpoint {
     pub(crate) fn capture(tower: &Tower, hero: Location, stats: PlayerStats) -> Result<Self> {
         ensure!(
-            tower.knight_captain.modal().is_none()
-                && tower.gauntlet.is_none()
-                && tower.farewell.is_none(),
+            !tower.knight_captain.active() && tower.gauntlet.is_none() && tower.farewell.is_none(),
             "finish the Knight Captain dialogue first"
         );
         ensure!(

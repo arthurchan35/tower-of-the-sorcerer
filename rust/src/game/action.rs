@@ -95,6 +95,7 @@ pub enum ActionResult {
     GauntletRefused {
         hp_needed: Option<i64>,
     },
+    KnightApproach,
     KnightRefused {
         hp_needed: Option<i32>,
     },
@@ -201,8 +202,11 @@ pub fn step_player(
         }
         _ => {}
     }
-    if let Some(beat) = tower.knight_captain.modal() {
-        return ActionResult::Dialogue(beat);
+    if tower.knight_captain.active() {
+        return tower
+            .knight_captain
+            .modal()
+            .map_or(ActionResult::Bumped, ActionResult::Dialogue);
     }
     if let Some(phase) = tower.farewell {
         return phase

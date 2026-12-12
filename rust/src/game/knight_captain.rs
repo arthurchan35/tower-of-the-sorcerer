@@ -1,36 +1,41 @@
-//! F32 is a challenge in passing, not the F40 boss. Only the consumed trigger
-//! persists. The Captain's appearance and retreat are indivisible modal turns.
-use crate::data::EnemyStats;
+//! F32 is a challenge in passing, not the F40 boss. Only the cleared trigger
+//! persists; the Captain's legs and two lines never occupy collision cells.
+use std::time::Duration;
 
 use super::story::{Confirmation, StoryBeat};
 use super::{
-    ActionResult, CombatOutcome, EnemyTile, Location, PlayerStats, Tile, TilePos, Tower, TurnRules,
+    ActionResult, CombatOutcome, EnemyTile, Location, PlayerStats, TilePos, Tower, TurnRules,
     resolve_combat,
 };
+use crate::data::EnemyStats;
 
-const fn site(x: i32, y: i32) -> Location {
+const fn site(col: i32, row: i32) -> Location {
     Location {
         floor: 32,
-        at: TilePos { col: x, row: y },
+        at: TilePos { col, row },
     }
 }
 pub(super) const LANDING: Location = site(5, 0);
 pub(super) const TRIGGER: Location = site(5, 1);
-// On the first dialogue the Captain has already walked here from the up stair.
 pub(super) const LOOKOUT: Location = site(5, 10);
+const STAIR: Location = site(10, 10);
+const FLEE: Location = site(5, 2);
 pub(super) const ID: u32 = 25;
+
+#[derive(Clone, Copy)]
+enum Phase {
+    Approach(Duration),
+    Taunt,
+    Charge(Duration, TurnRules),
+    Retreat,
+    DepartNorth(Duration),
+    DepartEast(Duration),
+}
 
 pub(super) struct Encounter {
     pub(super) enemy: EnemyTile,
     phase: Option<Phase>,
 }
-
-#[derive(Clone, Copy)]
-enum Phase {
-    Taunt,
-    Retreat,
-}
-
 impl Encounter {
     pub(super) fn new(stats: EnemyStats) -> Self {
         Self {
@@ -38,14 +43,45 @@ impl Encounter {
             phase: None,
         }
     }
+    pub(super) fn active(&self) -> bool {
+        self.phase.is_some()
+    }
     pub(super) fn modal(&self) -> Option<StoryBeat> {
-        self.phase.map(|p| match p {
-            Phase::Taunt => StoryBeat::KnightCharge,
-            Phase::Retreat => StoryBeat::KnightRetreat,
-        })
+        match self.phase? {
+            Phase::Taunt => Some(StoryBeat::KnightCharge),
+            Phase::Retreat => Some(StoryBeat::KnightRetreat),
+            _ => None,
+        }
     }
 }
+const APPROACH: Duration = Duration::from_millis(1250);
+const CHARGE: Duration = Duration::from_millis(2025);
+const DEPART_NORTH: Duration = Duration::from_millis(1600);
+const DEPART_EAST: Duration = Duration::from_millis(625);
 
+/// Position of a single noninteractive figure. On the last displayed frame of a
+/// dialogue the old line and its standing pose must still agree.
+pub(crate) fn pose(
+    tower: &Tower,
+    floor: i32,
+    displayed: Option<StoryBeat>,
+) -> Option<(TilePos, TilePos, f32)> {
+    if floor != TRIGGER.floor {
+        return None;
+    }
+    let (from, to, t, duration) = match tower.knight_captain.phase? {
+        Phase::Approach(t) => (STAIR, LOOKOUT, t, APPROACH),
+        Phase::Charge(t, _) => (LOOKOUT, TRIGGER, t, CHARGE),
+        Phase::DepartNorth(_) if displayed == Some(StoryBeat::KnightRetreat) => {
+            return Some((TRIGGER.at, TRIGGER.at, 0.));
+        }
+        Phase::DepartNorth(t) => (FLEE, LOOKOUT, t, DEPART_NORTH),
+        Phase::DepartEast(t) => (LOOKOUT, STAIR, t, DEPART_EAST),
+        Phase::Taunt => return Some((LOOKOUT.at, LOOKOUT.at, 0.)),
+        Phase::Retreat => return Some((TRIGGER.at, TRIGGER.at, 0.)),
+    };
+    Some((from.at, to.at, t.as_secs_f32() / duration.as_secs_f32()))
+}
 pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {
     // A forced attack must be survivable without any developer settings.
     match resolve_combat(stats, &tower.knight_captain.enemy, TurnRules::STANDARD) {
@@ -64,17 +100,11 @@ pub(super) fn enter(tower: &mut Tower, stats: &PlayerStats, hero: &mut Location)
     }
     *hero = TRIGGER;
     tower.clear(TRIGGER);
-    tower.set(LOOKOUT, Tile::Enemy(tower.knight_captain.enemy));
-    tower.knight_captain.phase = Some(Phase::Taunt);
-    ActionResult::Scene {
-        beat: StoryBeat::KnightCharge,
-        changes: vec![TRIGGER, LOOKOUT],
-    }
+    tower.knight_captain.phase = Some(Phase::Approach(Duration::ZERO));
+    ActionResult::KnightApproach
 }
-
 pub(super) fn confirm(
     tower: &mut Tower,
-    stats: &mut PlayerStats,
     hero: Location,
     beat: StoryBeat,
     rules: TurnRules,
@@ -82,38 +112,72 @@ pub(super) fn confirm(
     if hero != TRIGGER || tower.knight_captain.modal() != Some(beat) {
         return None;
     }
-    let enemy = tower.knight_captain.enemy;
-    match beat {
-        StoryBeat::KnightCharge => {
-            // He rushes the hero, not the other way around. Neither this fight
-            // nor his departure replaces the F33 stair or credits a side guard.
+    let (phase, status) = match beat {
+        StoryBeat::KnightCharge => (
+            Phase::Charge(Duration::ZERO, rules),
+            "The Knight Captain charges.",
+        ),
+        StoryBeat::KnightRetreat => (
+            Phase::DepartNorth(Duration::ZERO),
+            "The Knight Captain retreats.",
+        ),
+        _ => return None,
+    };
+    tower.knight_captain.phase = Some(phase);
+    Some(Confirmation {
+        changes: vec![],
+        status: status.into(),
+        next: None,
+    })
+}
+/// The turn simulation, not the sprite, owns the clock. Each leg presents its
+/// endpoint for an update; a long frame cannot skip a corner or the duel.
+pub(super) fn tick(
+    tower: &mut Tower,
+    stats: &mut PlayerStats,
+    dt: Duration,
+) -> Option<Confirmation> {
+    let encounter = &mut tower.knight_captain;
+    let phase = encounter.phase.as_mut()?;
+    let (t, duration) = match phase {
+        Phase::Approach(t) => (t, APPROACH),
+        Phase::Charge(t, _) => (t, CHARGE),
+        Phase::DepartNorth(t) => (t, DEPART_NORTH),
+        Phase::DepartEast(t) => (t, DEPART_EAST),
+        _ => return None,
+    };
+    if *t < duration {
+        *t = t.saturating_add(dt).min(duration);
+        return None;
+    }
+    let (next, status) = match *phase {
+        Phase::Approach(_) => (Some(Phase::Taunt), "Press Enter to continue.".into()),
+        Phase::Charge(_, rules) => {
             let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
-            } = resolve_combat(stats, &enemy, rules)
+            } = resolve_combat(stats, &encounter.enemy, rules)
             else {
                 return None;
             };
             stats.health -= hp_lost;
             stats.gold += gold_gained;
-            tower.clear(LOOKOUT);
-            tower.set(TRIGGER, Tile::Enemy(enemy));
-            tower.knight_captain.phase = Some(Phase::Retreat);
-            Some(Confirmation {
-                changes: vec![LOOKOUT, TRIGGER],
-                status: format!("Knight Captain: -{hp_lost} HP, +{gold_gained} gold."),
-                next: Some(StoryBeat::KnightRetreat),
-            })
+            (
+                Some(Phase::Retreat),
+                format!("Knight Captain: -{hp_lost} HP, +{gold_gained} gold."),
+            )
         }
-        StoryBeat::KnightRetreat => {
-            tower.clear(TRIGGER);
-            tower.knight_captain.phase = None;
-            Some(Confirmation {
-                changes: vec![TRIGGER],
-                status: beat.aftermath().into(),
-                next: None,
-            })
+        Phase::DepartNorth(_) => {
+            *phase = Phase::DepartEast(Duration::ZERO);
+            return None;
         }
-        _ => None,
-    }
+        Phase::DepartEast(_) => (None, StoryBeat::KnightRetreat.aftermath().into()),
+        _ => return None,
+    };
+    encounter.phase = next;
+    Some(Confirmation {
+        changes: vec![],
+        status,
+        next: encounter.modal(),
+    })
 }

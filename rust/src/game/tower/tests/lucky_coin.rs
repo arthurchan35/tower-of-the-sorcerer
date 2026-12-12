@@ -217,8 +217,10 @@ fn forced_contacts_reserve_the_whole_wallet_before_the_trigger_or_red_key() {
     assert!(matches!(k.step(Up), ActionResult::CombatRewardLimit));
     assert_eq!(k.hero, knight_captain::LANDING);
     k.stats.gold -= 1;
-    assert!(matches!(k.step(Up), ActionResult::Scene { .. }));
+    assert!(matches!(k.step(Up), ActionResult::KnightApproach));
+    super::knight_supplies::wait_for_knight(&mut k);
     k.confirm(StoryBeat::KnightCharge).unwrap();
+    super::knight_supplies::wait_for_knight(&mut k);
     assert_eq!(k.stats.gold, MAX_SAVED_STAT);
 
     let mut g = super::final_gauntlet::ready();
