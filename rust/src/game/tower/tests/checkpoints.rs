@@ -19,8 +19,9 @@ pub(super) fn restore(run: &mut Run) {
 #[test]
 fn partial_prison_and_red_key_rosters_resume_without_replaying_or_relocking() {
     let mut run = Run::new();
-    run.hero = loc(3, 4, 2);
-    run.confirm(StoryBeat::Ambush).unwrap();
+    run.hero = loc(3, 4, 1);
+    run.step(Up);
+    run.finish_ambush();
     restore(&mut run);
     run.confirm(StoryBeat::Tunnel).unwrap();
     restore(&mut run);

@@ -54,6 +54,7 @@ struct Link {
 pub struct Tower {
     pub start: Location,
     pub(super) prison: PrisonBreak,
+    pub(super) ambush: Option<super::ambush::Phase>,
     pub(super) letter_thief: Option<super::letter_thief::Scene>,
     pub(super) upper_thief: Option<super::upper_thief::Scene>,
     pub(super) handbook_cue: Option<super::HandbookCue>, // live conversation only
@@ -347,6 +348,7 @@ impl Tower {
             earthquake_masonry,
             pickaxe_breach: None,
             prison,
+            ambush: None,
             passage,
             guard_gates,
             captain,

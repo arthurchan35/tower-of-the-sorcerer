@@ -2,6 +2,33 @@ use super::*;
 use crate::game::story::{self, StoryBeat};
 
 impl Run {
+    /// Run the same in-memory sequence as ordinary play, never a synthetic capture.
+    pub(super) fn finish_ambush(&mut self) {
+        use crate::game::{
+            AmbushCue::{Challenge, Hey, Reply, Wake, Welcome},
+            ambush,
+        };
+        let advance = |run: &mut Self, count| {
+            for _ in 0..count {
+                ambush::tick(
+                    &mut run.tower,
+                    &mut run.hero,
+                    &mut run.stats,
+                    std::time::Duration::from_millis(10),
+                );
+            }
+        };
+        assert!(self.confirm(StoryBeat::Ambush).is_none());
+        advance(self, 100);
+        for cue in [Welcome, Challenge, Reply] {
+            self.confirm(StoryBeat::AmbushLine(cue)).unwrap();
+        }
+        advance(self, 167);
+        for cue in [Hey, Wake] {
+            self.confirm(StoryBeat::AmbushLine(cue)).unwrap();
+        }
+    }
+
     pub(super) fn confirm(&mut self, beat: StoryBeat) -> Option<Vec<Location>> {
         story::confirm(
             &mut self.tower,
@@ -34,14 +61,11 @@ pub(super) fn after_escape() -> Run {
     assert_eq!(run.stats.blue_keys, 0);
     run.walk(Right, 3);
     run.step(Up);
-    assert!(matches!(
-        run.step(Up),
-        ActionResult::Dialogue(StoryBeat::Ambush)
-    ));
+    assert!(matches!(run.step(Up), ActionResult::AmbushMotion));
     assert_eq!(run.hero, loc(3, 4, 2));
     assert_eq!(run.stats.health, 1000, "capture is not committed yet");
 
-    assert!(run.confirm(StoryBeat::Ambush).is_some());
+    run.finish_ambush();
     assert_eq!(run.hero, loc(2, 2, 3));
     assert_eq!(
         (run.stats.health, run.stats.attack, run.stats.defense),
@@ -153,9 +177,9 @@ fn capture_only_replaces_battle_stats_and_requires_a_live_encounter() {
     };
     assert!(matches!(
         run.step_with(Up, rules),
-        ActionResult::Dialogue(StoryBeat::Ambush)
+        ActionResult::AmbushMotion
     ));
-    assert!(run.confirm(StoryBeat::Ambush).is_some());
+    run.finish_ambush();
     assert_eq!(
         run.stats,
         PlayerStats {
@@ -198,4 +222,88 @@ fn an_extra_event_marker_cannot_open_an_unfinishable_dialogue() {
     .err()
     .expect("stray ambush accepted");
     assert!(format!("{err:#}").contains("unhandled Environment 10"));
+}
+
+#[test]
+fn only_the_timed_cut_changes_the_run_and_early_or_duplicate_commands_do_not_advance_it() {
+    use crate::game::{
+        AmbushCue::{Challenge, Hey, Reply, Wake, Welcome},
+        ambush,
+        tower::checkpoint::Checkpoint,
+    };
+    use std::time::Duration;
+    let mut r = Run::new();
+    r.hero = loc(3, 4, 1);
+    let before = r.stats;
+    assert!(matches!(r.step(Up), ActionResult::AmbushMotion));
+    let plate = r.hero;
+    let tick = |r: &mut Run, ms| {
+        ambush::tick(
+            &mut r.tower,
+            &mut r.hero,
+            &mut r.stats,
+            Duration::from_millis(ms),
+        )
+    };
+    let phase = |r: &Run| ambush::pose(&r.tower, 3).unwrap();
+    assert_eq!(phase(&r).devil, 0.);
+    assert!(phase(&r).guards.is_none());
+    assert!(ambush::pose(&r.tower, 2).is_none());
+    // A delayed frame can't skip the stationary fade or either burst.
+    assert!(tick(&mut r, 20_000).is_none());
+    assert!((phase(&r).devil - 0.083).abs() < 0.001);
+    for _ in 0..11 {
+        assert!(tick(&mut r, 83).is_none());
+    }
+    assert!(r.confirm(StoryBeat::AmbushLine(Welcome)).is_none());
+    assert!(matches!(r.step(Down), ActionResult::Bumped));
+    assert_eq!(
+        tick(&mut r, 4).unwrap().next,
+        Some(StoryBeat::AmbushLine(Welcome))
+    );
+    for cue in [Welcome, Challenge, Reply] {
+        assert_eq!(r.stats, before);
+        assert_eq!(r.hero, plate);
+        assert_eq!(phase(&r).devil, 1.);
+        assert!(phase(&r).guards.is_none() && phase(&r).spell.is_none());
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+        assert!(r.confirm(StoryBeat::Ambush).is_none());
+        assert!(r.confirm(StoryBeat::Tunnel).is_none());
+        assert!(r.confirm(StoryBeat::AmbushLine(Wake)).is_none());
+        assert!(
+            matches!(r.step(Right),ActionResult::Dialogue(StoryBeat::AmbushLine(current)) if current==cue)
+        );
+        r.confirm(StoryBeat::AmbushLine(cue)).unwrap();
+    }
+    for ms in 1..1667 {
+        assert!(tick(&mut r, 1).is_none());
+        let pose = phase(&r);
+        assert_eq!(pose.origin, plate.at);
+        assert_eq!(pose.devil, 1.);
+        assert!((pose.guards.unwrap() - (ms as f32 / 1000.).min(1.)).abs() < 0.00001);
+        assert_eq!(
+            pose.spell.is_some(),
+            (1000..=1166).contains(&ms) || (1334..1500).contains(&ms)
+        );
+    }
+    assert_eq!((r.hero, r.stats), (plate, before));
+    let landed = tick(&mut r, 1).unwrap();
+    assert_eq!(landed.changes, [plate, loc(2, 2, 4)]);
+    assert_eq!(landed.next, Some(StoryBeat::AmbushLine(Hey)));
+    let assigned = r.stats;
+    for cue in [Hey, Wake] {
+        assert!(ambush::pose(&r.tower, 2).is_none() && ambush::pose(&r.tower, 3).is_none());
+        assert!(r.tower.floor(3).get(plate.at).is_none());
+        assert_eq!(
+            r.tower.floor(2).get(TilePos::new(2, 4)),
+            Some(&Tile::Story(StoryBeat::Tunnel))
+        );
+        assert!(Checkpoint::capture(&r.tower, r.hero, r.stats).is_err());
+        assert!(r.confirm(StoryBeat::Tunnel).is_none());
+        assert!(r.confirm(StoryBeat::AmbushLine(Reply)).is_none());
+        assert!(tick(&mut r, 30_000).is_none());
+        assert!(r.confirm(StoryBeat::AmbushLine(cue)).unwrap().is_empty());
+    }
+    assert_eq!((r.hero, r.stats), (loc(2, 2, 3), assigned));
+    assert!(r.confirm(StoryBeat::AmbushLine(Wake)).is_none());
 }

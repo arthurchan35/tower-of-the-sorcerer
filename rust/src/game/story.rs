@@ -122,6 +122,7 @@ pub(super) const BUNDLE_YELLOWS: u32 = 4;
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StoryBeat {
     Ambush,
+    AmbushLine(super::AmbushCue),
     Handbook(super::HandbookCue),
     NotepadClue(super::NotepadElder),
     Tunnel,
@@ -266,9 +267,8 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::ArchmageHint => {
                 "OLD MAN\nThis tower belongs to the Archmage on floor 25. Find stronger equipment before you face him."
             }
-            Self::Ambush => {
-                "AMBUSH\nThe Demon King's guards close in. A spell drains your strength. You wake behind the bars of the second floor."
-            }
+            Self::Ambush => "AMBUSH", // Map landmark, never a dialogue.
+            Self::AmbushLine(cue) => cue.line(),
             Self::CaptiveGold => "OLD MAN\nYou freed us! Please take these 1000 gold coins.",
             Self::CaptiveBoon => {
                 "MERCHANT\nFor freeing me, I can increase your current attack and defense by 3%, free of charge. Accept now?"
@@ -371,6 +371,7 @@ There's writing hidden in the walls of floor 23. Find every stroke, then come ba
             Self::Puppet(super::PuppetCue::Recognition) => "The doll stays put.",
             Self::ArchmageWarning => "The Archmage waits. You can still turn back.",
             Self::ArchmageHint => "The old man leaves. The path back remains open.",
+            Self::AmbushLine(_) => "Press Enter to continue.",
             Self::Ambush => "Floor 2 prison. A thief is in the cell with you.",
             Self::Tunnel => "The thief slips through a gap in the west wall.",
             Self::Farewell => "The thief leaves. The passage is clear.",
@@ -469,6 +470,27 @@ impl PrisonBreak {
             at,
         }
     }
+    // The one capture transaction, independent of dialogue and presentation.
+    pub(super) fn capture(
+        self,
+        tower: &mut Tower,
+        hero: &mut Location,
+        stats: &mut PlayerStats,
+    ) -> Option<Vec<Location>> {
+        if *hero != self.ambush
+            || tower.floor(hero.floor).get(hero.at) != Some(&Tile::Story(StoryBeat::Ambush))
+        {
+            return None;
+        }
+        stats.health = self.weakened.health;
+        stats.attack = self.weakened.attack;
+        stats.weapon = None;
+        stats.defense = self.weakened.defense;
+        stats.shield = None;
+        *hero = self.cell;
+        Some(self.change_board(tower, StoryBeat::Ambush))
+    }
+
     // Both gameplay and checkpoint staging use the same authored board edits.
     fn change_board(self, tower: &mut Tower, beat: StoryBeat) -> Vec<Location> {
         let thief = self.in_prison(self.thief);
@@ -491,6 +513,7 @@ impl PrisonBreak {
                 vec![exit]
             }
             StoryBeat::Captain(_)
+            | StoryBeat::AmbushLine(_)
             | StoryBeat::NotepadClue(_)
             | StoryBeat::Handbook(_)
             | StoryBeat::Demon(_)
@@ -583,6 +606,12 @@ pub(super) fn confirm(
     beat: StoryBeat,
     rules: super::TurnRules,
 ) -> Option<Confirmation> {
+    if let StoryBeat::AmbushLine(cue) = beat {
+        return super::ambush::confirm(tower, cue);
+    }
+    if tower.ambush.is_some() {
+        return None;
+    }
     if (tower.finale.active() || tower.finale.complete())
         && tower.finale.modal().map(StoryBeat::Finale) != Some(beat)
     {
@@ -707,7 +736,7 @@ pub(super) fn confirm(
         StoryBeat::LetterPassage(cue) => return super::letter_thief::confirm(tower, *hero, cue),
         StoryBeat::FindLetters => return super::letter_thief::dismiss_hint(tower, *hero),
         StoryBeat::StoneManHint => STONE_MAN_GUIDE,
-        StoryBeat::Ambush => script.ambush,
+        StoryBeat::Ambush | StoryBeat::AmbushLine(_) => return None,
         StoryBeat::Tunnel => thief,
         StoryBeat::Farewell => exit,
     };
@@ -881,14 +910,6 @@ pub(super) fn confirm(
         }
         tower.clear(site);
         return Some(done(vec![site]));
-    }
-    if beat == StoryBeat::Ambush {
-        stats.health = script.weakened.health;
-        stats.attack = script.weakened.attack;
-        stats.weapon = None;
-        stats.defense = script.weakened.defense;
-        stats.shield = None;
-        *hero = script.cell;
     }
     Some(done(script.change_board(tower, beat)))
 }

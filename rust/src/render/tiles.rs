@@ -470,6 +470,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::IronDoor) => Color::srgb(0.45, 0.52, 0.61),
         Tile::Story(
             StoryBeat::Ambush
+            | StoryBeat::AmbushLine(_)
             | StoryBeat::VampireIntro
             | StoryBeat::Demon(_)
             | StoryBeat::Execution(_)
