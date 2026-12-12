@@ -12,6 +12,7 @@ mod demon;
 mod down_flyer;
 mod dragon;
 mod lucky_coin;
+pub(crate) mod melee;
 pub use demon::Cue as DemonCue;
 mod earthquake;
 mod east_wing;
@@ -152,6 +153,8 @@ struct TurnFeedback<'w> {
     time: Res<'w, Time>,
     real_time: Res<'w, Time<Real>>,
     charge_clock: ResMut<'w, ChargeClock>,
+    melee: Option<ResMut<'w, melee::Playback>>,
+    keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     next_state: ResMut<'w, NextState<AppState>>,
 }
 
@@ -163,6 +166,27 @@ fn advance_turn(
     #[cfg(feature = "dev-tools")] mut tools: Option<ResMut<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
+    if let Some(playback) = feedback.melee.as_mut()
+        && playback.0.is_some()
+    {
+        let skip = intents.read().any(|i| matches!(i, TurnIntent::Confirm));
+        intents.clear();
+        // Give a failed load its own visible frame, even at the last deadline.
+        if feedback
+            .keys
+            .as_ref()
+            .is_some_and(|k| k.just_pressed(KeyCode::F9))
+        {
+            return;
+        }
+        if let Some(done) =
+            melee::Playback::tick(playback.reborrow(), feedback.real_time.elapsed(), skip)
+        {
+            feedback.changed.write_batch(done.changes());
+            feedback.status.0 = done.summary;
+        }
+        return;
+    }
     if matches!(tower.tunnel, Some(tunnel::Scene::Arrived))
         && *feedback.state.get() == AppState::Playing
     {
@@ -553,11 +577,34 @@ fn advance_turn(
             (AppState::Playing, TurnIntent::Move(dir)) => dir,
             _ => continue,
         };
-        let result = step_player(&mut tower, &mut next_stats, &mut location, dir, rules);
+        let mut strikes = None;
+        let result = action::step_with_melee(
+            &mut tower,
+            &mut next_stats,
+            &mut location,
+            dir,
+            rules,
+            |plan| strikes = Some(plan),
+        );
         if let Some(sound) = TurnSound::committed(&result, rules) {
             feedback.sounds.write(sound);
         }
-        feedback.status.0 = describe(&result);
+        let summary = describe(&result);
+        if let (Some(playback), Some(plan), ActionResult::Fought { opened_gate, .. }) =
+            (feedback.melee.as_mut(), strikes, &result)
+        {
+            // The actor, seal and final HUD stay on their pre-win projection
+            // until the last beat. Only the game state and the one sound commit here.
+            playback.0 = Some(melee::Battle::new(
+                location,
+                plan,
+                *opened_gate,
+                summary,
+                feedback.real_time.elapsed(),
+            ));
+            break;
+        }
+        feedback.status.0 = summary;
         match result {
             ActionResult::AmbushMotion => {
                 feedback.next_state.set(AppState::AmbushMotion);

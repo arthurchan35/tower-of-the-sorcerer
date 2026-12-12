@@ -47,6 +47,7 @@ pub(super) struct Controls<'w> {
     intents: ResMut<'w, Messages<TurnIntent>>,
     tiles: ResMut<'w, Messages<TileChanged>>,
     status: ResMut<'w, StatusMessage>,
+    melee: Option<ResMut<'w, super::melee::Playback>>,
     #[cfg(feature = "dev-tools")]
     tools: Option<ResMut<'w, crate::dev_tools::DevTools>>,
 }
@@ -91,6 +92,12 @@ pub(super) fn checkpoint_input(
             .path()
             .and_then(file::read)
             .and_then(|game| game.stage());
+        if staged.is_err()
+            && let Some(playback) = control.melee.as_mut()
+            && let Some(b) = playback.0.as_mut()
+        {
+            b.slot_error = true;
+        }
         match staged {
             Ok((next_tower, hero, next_stats)) => {
                 let next_state = if next_tower.finale.complete() {
@@ -100,6 +107,13 @@ pub(super) fn checkpoint_input(
                 };
                 if *control.state.get() != next_state {
                     control.next.set(next_state);
+                }
+                // A staged load supersedes the entire transient projection,
+                // including its withheld tile updates, even on the same floor.
+                if let Some(playback) = control.melee.as_mut()
+                    && playback.0.is_some()
+                {
+                    playback.0 = None;
                 }
                 *tower = next_tower;
                 // Unconditionally mark the floor changed: a same-floor load is a
@@ -123,6 +137,13 @@ pub(super) fn checkpoint_input(
             Err(e) => control.status.0 = format!("Load failed: {e}."),
         }
     } else {
+        // F5 finishes presentation synchronously; only the canonical committed
+        // world can be written. No deferred key and no partial-hit save.
+        if let Some(playback) = control.melee.as_mut()
+            && let Some(done) = playback.0.take()
+        {
+            control.tiles.write_batch(done.changes());
+        }
         #[cfg(not(feature = "dev-tools"))]
         {
             let hero = super::Location {

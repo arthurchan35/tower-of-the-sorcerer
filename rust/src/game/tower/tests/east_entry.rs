@@ -252,13 +252,28 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
     r.stats.health = 1125; // 825 melee + 300 for the surviving earlier casters.
     let before = save(&r);
     assert!(matches!(
-        r.step(Left),
+        crate::game::action::step_with_melee(
+            &mut r.tower,
+            &mut r.stats,
+            &mut r.hero,
+            Left,
+            TurnRules::STANDARD,
+            |_| panic!("refusal must not animate")
+        ),
         ActionResult::WizardRefused { hp_needed: 1 }
     ));
     assert_eq!(save(&r), before);
     r.stats.health = 1126;
+    let mut trace = None;
     assert!(matches!(
-        r.step(Left),
+        crate::game::action::step_with_melee(
+            &mut r.tower,
+            &mut r.stats,
+            &mut r.hero,
+            Left,
+            TurnRules::STANDARD,
+            |p| trace = Some(p)
+        ),
         ActionResult::Fought {
             outcome: CombatOutcome::PlayerWins {
                 hp_lost: 825,
@@ -271,6 +286,17 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
         (r.hero, r.stats.health, r.stats.gold),
         (loc(48, 9, 4), 301, 955)
     );
+    let trace = trace.expect("accepted pure melee");
+    assert_eq!(trace.len(), 11);
+    for (i, expected) in [38, 165, 38, 165, 38, 165, 38, 165, 38, 165, 30]
+        .into_iter()
+        .enumerate()
+    {
+        let hit = trace.strike(i as u32).unwrap();
+        assert_eq!((hit.hero_attacks, hit.damage), (i % 2 == 0, expected));
+    }
+    assert_eq!(trace.strike(10).unwrap().hero_hp, 301);
+    assert_eq!(trace.strike(10).unwrap().damage, 30); // Not the 300 HP retreat reserve.
     r.follow("L2");
     assert!(matches!(
         r.step(Down),

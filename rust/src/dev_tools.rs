@@ -24,6 +24,7 @@ impl Plugin for DevToolsPlugin {
                     .after(crate::game::handbook::ReadingControls)
                     .before(crate::game::save_slot::CheckpointInput)
                     .run_if(not(crate::game::handbook::modal))
+                    .run_if(not(crate::game::melee::active))
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(

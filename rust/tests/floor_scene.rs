@@ -32,6 +32,10 @@ fn singleton<F: bevy::ecs::query::QueryFilter>(world: &mut World) -> Entity {
 }
 
 fn game() -> App {
+    game_with_melee(false)
+}
+
+fn game_with_melee(present: bool) -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
         .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -41,6 +45,9 @@ fn game() -> App {
         .init_asset::<TextureAtlasLayout>()
         .init_resource::<ButtonInput<KeyCode>>()
         .add_plugins((GamePlugin, InputPlugin, RenderPlugin));
+    if present {
+        app.add_plugins(tower_of_the_sorcerer::render::MeleePresentationPlugin);
+    }
     app.update();
     app
 }
@@ -974,3 +981,6 @@ mod vampire_formation;
 
 #[path = "floor_scene/dragon_gate.rs"]
 mod dragon_gate;
+
+#[path = "floor_scene/melee.rs"]
+mod melee;

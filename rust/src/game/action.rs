@@ -1,5 +1,5 @@
 use super::captain::{CaptainBeat, CaptainContact};
-use super::combat::{CombatOutcome, resolve_combat};
+use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
@@ -174,6 +174,19 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
+    step_with_melee(tower, stats, player, dir, rules, |_| {})
+}
+
+/// Only a fully admitted, ordinary physical win emits a transcript. A
+/// preflight, special encounter, or substituted arrival effect never does.
+pub(super) fn step_with_melee(
+    tower: &mut Tower,
+    stats: &mut PlayerStats,
+    player: &mut Location,
+    dir: Direction,
+    rules: TurnRules,
+    on_melee: impl FnOnce(StrikePlan),
+) -> ActionResult {
     if let Some(scene) = tower.tunnel {
         return scene
             .modal()
@@ -307,6 +320,7 @@ pub fn step_player(
     {
         return ActionResult::Bumped;
     }
+    let mut ordinary_win = None;
     let previous = *player;
     let result = match tile {
         None => {
@@ -752,7 +766,7 @@ pub fn step_player(
             } else {
                 rules
             };
-            let mut outcome = resolve_combat(stats, &enemy, combat_rules);
+            let (mut outcome, strikes) = resolve_with_strikes(stats, &enemy, combat_rules);
             let (opened_gate, dialogue) = if let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
@@ -814,6 +828,24 @@ pub fn step_player(
                     gold_gained,
                     hp_lost,
                 };
+                if pulse == 0
+                    && !rules.invulnerable
+                    && !rules.no_clip
+                    && !flyer_high
+                    && !tower.captain.scripted_fighter(target, enemy.id)
+                    && !matches!(
+                        target,
+                        octopus::CENTER
+                            | super::dragon::CENTER
+                            | archmage::BOSS
+                            | vampire::BOSS
+                            | super::finale::ACTOR
+                    )
+                    && !super::demon::owns(target)
+                    && !super::flyer::GUARDS.contains(&target)
+                {
+                    ordinary_win = strikes;
+                }
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
                 player.at = to;
@@ -841,6 +873,11 @@ pub fn step_player(
             return ActionResult::WardedFlyer { at, hp_lost };
         }
         return ActionResult::GuardPulse { hp_lost };
+    }
+    if let Some(plan) = ordinary_win
+        && matches!(result, ActionResult::Fought { dialogue: None, .. })
+    {
+        on_melee(plan);
     }
     result
 }

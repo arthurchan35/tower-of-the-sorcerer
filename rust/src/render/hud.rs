@@ -109,20 +109,32 @@ pub fn spawn_hud(mut commands: Commands) {
         });
 }
 
-pub fn sync_stats(
+pub(super) fn sync_stats(
     current: Res<CurrentFloor>,
     tower: Res<Tower>,
     player: Query<Ref<PlayerStats>, With<Player>>,
-    mut stats_label: Query<&mut Text, With<StatsLabel>>,
+    mut stats_label: Query<(&mut Text, &mut Visibility), With<StatsLabel>>,
+    melee: Option<Res<crate::game::melee::Playback>>,
     mut gear_label: Query<&mut Text, (With<EquipmentLabel>, Without<StatsLabel>)>,
 ) {
     let Ok(p) = player.single() else { return };
-    if !current.is_changed() && !p.is_changed() && !tower.is_changed() {
+    if !current.is_changed()
+        && !p.is_changed()
+        && !tower.is_changed()
+        && !melee.as_ref().is_some_and(|m| m.is_changed())
+    {
         return;
     }
-    let Ok(mut text) = stats_label.single_mut() else {
+    let Ok((mut text, mut visible)) = stats_label.single_mut() else {
         return;
     };
+    // Keep the existing top-row footprint during combat; the footer owns
+    // both live HP values and the reward must not appear before the kill.
+    if crate::game::melee::active(melee) {
+        visible.set_if_neq(Visibility::Hidden);
+        return;
+    }
+    visible.set_if_neq(Visibility::Inherited);
     **text = format!(
         "Floor {}  HP {}  ATK {}  DEF {}  GOLD {}  KEYS Y{} B{} R{}",
         current.0, p.health, p.attack, p.defense, p.gold, p.yellow_keys, p.blue_keys, p.red_keys,
@@ -153,18 +165,27 @@ pub fn sync_stats(
     }
 }
 
-pub fn sync_status(
+pub(super) fn sync_status(
     status: Res<StatusMessage>,
     state: Res<State<AppState>>,
     next: Res<NextState<AppState>>,
     mut q: Query<(&mut Text, &mut Visibility), With<StatusLabel>>,
+    melee: Option<Res<crate::game::melee::Playback>>,
 ) {
-    if !status.is_changed() && !state.is_changed() && !next.is_changed() {
+    if !status.is_changed()
+        && !state.is_changed()
+        && !next.is_changed()
+        && !melee.as_ref().is_some_and(|m| m.is_changed())
+    {
         return;
     }
     let Ok((mut text, mut visibility)) = q.single_mut() else {
         return;
     };
+    if crate::game::melee::active(melee) {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    }
     if status.is_changed() {
         **text = status.0.clone();
     }

@@ -348,3 +348,5 @@ mod yellow_merchant;
 mod east_wing;
 
 mod vault_side;
+
+mod melee;

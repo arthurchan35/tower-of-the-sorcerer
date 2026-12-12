@@ -40,9 +40,16 @@ fn keyboard_input(
     state: Res<State<AppState>>,
     keys: Res<ButtonInput<KeyCode>>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    melee: Option<Res<crate::game::melee::Playback>>,
     mut writer: MessageWriter<TurnIntent>,
     mut book: MessageWriter<BookInput>,
 ) {
+    if crate::game::melee::active(melee) {
+        if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+            writer.write(TurnIntent::Confirm);
+        }
+        return;
+    }
     match state.get() {
         AppState::Dialogue(beat) => {
             if (beat.is_offer() || matches!(beat, StoryBeat::Handbook(_)))

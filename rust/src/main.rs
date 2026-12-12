@@ -1,7 +1,10 @@
 use bevy::prelude::*;
 
 use tower_of_the_sorcerer::{
-    audio::TurnAudioPlugin, game::GamePlugin, input::InputPlugin, render::RenderPlugin,
+    audio::TurnAudioPlugin,
+    game::GamePlugin,
+    input::InputPlugin,
+    render::{MeleePresentationPlugin, RenderPlugin},
 };
 
 fn main() {
@@ -18,7 +21,13 @@ fn main() {
                 ..default()
             }),
     )
-    .add_plugins((GamePlugin, InputPlugin, RenderPlugin, TurnAudioPlugin));
+    .add_plugins((
+        GamePlugin,
+        InputPlugin,
+        RenderPlugin,
+        MeleePresentationPlugin,
+        TurnAudioPlugin,
+    ));
     #[cfg(feature = "dev-tools")]
     app.add_plugins(tower_of_the_sorcerer::dev_tools::DevToolsPlugin);
     app.run();

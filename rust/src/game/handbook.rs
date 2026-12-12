@@ -191,14 +191,15 @@ fn apply(
     mut turns: ResMut<Messages<TurnIntent>>,
     state: (Res<State<AppState>>, ResMut<NextState<AppState>>),
     mut book: ResMut<Book>,
-    tower: Res<Tower>,
-    floor: Res<CurrentFloor>,
+    location: (Res<Tower>, Res<CurrentFloor>),
+    melee: Option<Res<super::melee::Playback>>,
     player: Query<&PlayerStats, With<Player>>,
 ) {
     let (state, mut next) = state;
+    let (tower, floor) = location;
     let command = input.read().next().copied();
     input.clear(); // a state boundary accepts at most one modal command
-    if tower.tunnel.is_some() {
+    if tower.tunnel.is_some() || super::melee::active(melee) {
         return;
     }
     match state.get() {
