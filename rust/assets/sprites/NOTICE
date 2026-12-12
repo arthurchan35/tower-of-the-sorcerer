@@ -1,4 +1,4 @@
-Except for F0-LuckyCoin.png, F15-Octopus.png, F26-Puppet.png, F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png, F37-Bomb.png, F39-Mirror.png, F44-UpFlyer.png, Jar-Shops.png and Lava-Terrain.png, the PNG files in this directory are pixel-art sprites originally distributed
+Except for Apprentice-Guard.png, F0-LuckyCoin.png, F15-Octopus.png, F26-Puppet.png, F31-KeyMerchant.png, F35-Encounters.png, F36-Corridors.png, F37-Bomb.png, F39-Mirror.png, F44-UpFlyer.png, Jar-Shops.png and Lava-Terrain.png, the PNG files in this directory are pixel-art sprites originally distributed
 under the Apache License 2.0 by the open-source 魔塔 (Magic Tower) remake at
 https://gitee.com/duan-zhao-yu/MoTa.
 
@@ -39,3 +39,6 @@ artwork was used.
 
 Lava-Terrain.png: original lava terrain drawn for this Rust port. Pixel grid:
 rust/tools/generate_lava_sprite.py. No external artwork was used.
+
+Apprentice-Guard.png: original two-frame copper guard drawn for this Rust port.
+Pixel grids: rust/tools/generate_apprentice_guard.py. No external artwork was used.

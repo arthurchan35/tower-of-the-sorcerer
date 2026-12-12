@@ -399,6 +399,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             ItemKind::Shield { .. } => "iron_shield",
             ItemKind::PharaohScepter => "pharaoh_scepter",
         },
+        Tile::Enemy(EnemyTile { id: 7, .. }) => "apprentice_guard",
         Tile::Enemy(EnemyTile { id, .. }) | Tile::Blocker(Blocker::DormantEnemy(id)) => match id {
             1 => "green_slime",
             2 => "red_slime",
@@ -559,6 +560,23 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
 mod tests {
     use super::*;
     use crate::data::load_sprite_atlas;
+
+    #[test]
+    fn guard_art_does_not_reveal_concealed_or_dormant_enemies() {
+        let tower = Tower::bundled().unwrap();
+        let Some(Tile::Enemy(guard)) = tower.displayed_tile(Location {
+            floor: 8,
+            at: TilePos::new(8, 6),
+        }) else {
+            panic!("expected the western Apprentice Guard");
+        };
+        assert_eq!(guard.id, 7);
+        assert_eq!(tile_atlas_key(&Tile::ConcealedEnemy(guard)), Some("wall"));
+        assert_ne!(
+            tile_atlas_key(&Tile::Blocker(Blocker::DormantEnemy(guard.id))),
+            Some("apprentice_guard")
+        );
+    }
 
     #[test]
     fn jar_counters_use_four_distinct_stills_on_the_authored_board() {
