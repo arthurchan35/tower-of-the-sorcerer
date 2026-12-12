@@ -11,6 +11,7 @@ pub enum AppState {
     GauntletCharge,
     FarewellMotion,
     KnightMotion,
+    FinaleReveal,
     ThiefTravel,
     VampireFormation,
     GameOver,

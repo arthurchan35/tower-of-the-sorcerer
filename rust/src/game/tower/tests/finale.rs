@@ -7,6 +7,36 @@ use crate::game::{
     combat::CombatOutcome, finale as ending, stats::MAX_SAVED_STAT, story::StoryBeat,
 };
 use serde_json::json;
+use std::time::Duration;
+
+mod reveal;
+
+// Follow the two thief lines and fifteen Devil lines, including their timed
+// handoff; the next physical action, never a confirmation, enters combat.
+fn finish_speech(r: &mut Run) {
+    let mut beat = bump(r);
+    for i in 0..17 {
+        let c = crate::game::story::confirm(
+            &mut r.tower,
+            &mut r.stats,
+            &mut r.hero,
+            beat,
+            TurnRules::STANDARD,
+        )
+        .unwrap();
+        let next = c.next.or_else(|| {
+            r.tower
+                .finale
+                .tick(Duration::from_secs(1))
+                .map(StoryBeat::Finale)
+        });
+        if i < 16 {
+            beat = next.unwrap();
+        } else {
+            assert_eq!(next, None);
+        }
+    }
+}
 
 fn bump(r: &mut Run) -> StoryBeat {
     match r.step(Up) {
@@ -93,7 +123,10 @@ fn source_morph_during_dialogue_then_separate_real_combat_once() {
             TurnRules::STANDARD,
         )
         .unwrap();
-        if i == 16 {
+        if i == 1 {
+            assert_eq!(c.next, None);
+            beat = StoryBeat::Finale(r.tower.finale.tick(Duration::from_secs(1)).unwrap());
+        } else if i == 16 {
             assert_eq!(c.next, None);
         } else {
             beat = c.next.unwrap();
@@ -257,19 +290,7 @@ fn completing_the_real_turn_is_a_terminal_input_state_not_a_save_or_a_title() {
     use std::fs;
     let mut r = capable();
     r.step(Up);
-    let mut beat = bump(&mut r);
-    while let Some(next) = crate::game::story::confirm(
-        &mut r.tower,
-        &mut r.stats,
-        &mut r.hero,
-        beat,
-        TurnRules::STANDARD,
-    )
-    .unwrap()
-    .next
-    {
-        beat = next;
-    }
+    finish_speech(&mut r);
     let ready = serde_json::to_vec(&save(&r)).unwrap();
     let path = std::env::temp_dir().join(format!(
         "tower-f50-result-{}-{:?}.json",
@@ -363,19 +384,7 @@ fn coin_finale_reserves_and_pays_the_same_thousand_gold() {
     assert_eq!(r.hero, ending::MOUTH);
     r.stats.gold -= 1;
     assert!(matches!(r.step(Up), ActionResult::ChangedFloor { .. }));
-    let mut beat = bump(&mut r);
-    while let Some(next) = crate::game::story::confirm(
-        &mut r.tower,
-        &mut r.stats,
-        &mut r.hero,
-        beat,
-        TurnRules::STANDARD,
-    )
-    .unwrap()
-    .next
-    {
-        beat = next;
-    }
+    finish_speech(&mut r);
     r.stats.gold += 1;
     assert!(matches!(r.step(Up), ActionResult::FinaleRewardLimit));
     r.stats.gold -= 1;

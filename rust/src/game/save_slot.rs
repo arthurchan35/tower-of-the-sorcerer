@@ -60,6 +60,11 @@ pub(super) fn checkpoint_input(
 ) {
     // A simultaneous direction or confirm cannot leak across the boundary.
     control.intents.clear();
+    if tower.finale.revealing() {
+        // Keep this silent one-second beat still. A wrapped refusal in the
+        // top HUD would resize the compact board in the middle of the fade.
+        return;
+    }
     if tower.knight_captain.active()
         || tower.vampire.is_transient()
         || tower.upper_thief.is_some()
@@ -68,7 +73,7 @@ pub(super) fn checkpoint_input(
         || tower.demon.modal().is_some()
         || tower.farewell.is_some()
         || tower.gauntlet.is_some()
-        || tower.finale.cue.is_some()
+        || tower.finale.active()
         || !matches!(
             control.state.get(),
             AppState::Playing | AppState::CampaignComplete

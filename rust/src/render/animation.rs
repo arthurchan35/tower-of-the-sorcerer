@@ -410,3 +410,35 @@ pub(super) fn present_knight(
         ));
     }
 }
+
+/// The old disguise is scenery: ID34 is the only tile and the hero stays put.
+#[derive(Component)]
+pub(super) struct FadingDisguise;
+
+pub(super) fn present_finale(
+    mut commands: Commands,
+    state: Res<State<crate::app_state::AppState>>,
+    tower: Res<crate::game::Tower>,
+    floor: Res<crate::game::CurrentFloor>,
+    catalog: Res<SpriteCatalog>,
+    mut disguise: Query<(Entity, &mut Sprite), With<FadingDisguise>>,
+) {
+    let pose = (*state.get() == crate::app_state::AppState::FinaleReveal)
+        .then(|| crate::game::finale::thief_overlay(&tower, floor.0))
+        .flatten();
+    match (pose, disguise.single_mut().ok()) {
+        (Some((_, alpha)), Some((_, mut sprite))) => sprite.color.set_alpha(alpha),
+        (Some((at, alpha)), None) => {
+            if let Some(mut sprite) = catalog.make_sprite("late_thief", super::TILE_PX) {
+                sprite.color.set_alpha(alpha);
+                commands.spawn((
+                    FadingDisguise,
+                    sprite,
+                    Transform::from_translation(tile_to_world(at).with_z(0.5)),
+                ));
+            }
+        }
+        (None, Some((id, _))) => commands.entity(id).despawn(),
+        (None, None) => {}
+    }
+}

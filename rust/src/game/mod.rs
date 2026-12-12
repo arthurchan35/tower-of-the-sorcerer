@@ -12,7 +12,7 @@ pub use demon::Cue as DemonCue;
 mod earthquake;
 mod east_wing;
 pub(crate) mod farewell;
-mod finale;
+pub(crate) mod finale;
 pub use farewell::{Cue as ExecutionCue, Figure};
 pub use finale::Cue as FinaleCue;
 mod flyer;
@@ -142,6 +142,7 @@ struct TurnFeedback<'w> {
     dragon_gate: MessageWriter<'w, DragonGateOpened>,
     state: Res<'w, State<AppState>>,
     time: Res<'w, Time>,
+    real_time: Res<'w, Time<Real>>,
     charge_clock: ResMut<'w, ChargeClock>,
     next_state: ResMut<'w, NextState<AppState>>,
 }
@@ -160,6 +161,7 @@ fn advance_turn(
             AppState::GauntletCharge
                 | AppState::FarewellMotion
                 | AppState::KnightMotion
+                | AppState::FinaleReveal
                 | AppState::ThiefTravel
                 | AppState::VampireFormation
         )
@@ -173,6 +175,26 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
+    // A key sampled before the first reaction panel has ever been drawn
+    // cannot advance it, even on the update that applies that dialogue.
+    if feedback.state.is_changed()
+        && *feedback.state.get() == AppState::Dialogue(story::StoryBeat::Finale(finale::REACTION))
+    {
+        intents.clear();
+        return;
+    }
+    if feedback.state.get() == &AppState::FinaleReveal {
+        intents.clear(); // Including presses on the frame that reveals the next prompt.
+        if feedback.state.is_changed() {
+            feedback.changed.write(TileChanged(finale::ACTOR));
+        } else if let Some(cue) = tower.finale.tick(feedback.real_time.delta()) {
+            feedback.status.0 = "Press Enter to continue.".into();
+            feedback
+                .next_state
+                .set(AppState::Dialogue(story::StoryBeat::Finale(cue)));
+        }
+        return;
+    }
     if feedback.state.get() == &AppState::KnightMotion {
         intents.clear();
         // Begin measuring on the first applied motion frame, not in the old dialogue.
@@ -311,7 +333,9 @@ fn advance_turn(
                         feedback.status.0 = confirmation.status;
                         confirmation.next
                     });
-                let state = if tower.finale.complete() && tower.finale.cue.is_none() {
+                let state = if tower.finale.revealing() {
+                    AppState::FinaleReveal
+                } else if tower.finale.complete() && !tower.finale.active() {
                     AppState::CampaignComplete
                 } else if matches!(
                     tower.captain.thief_scene(),

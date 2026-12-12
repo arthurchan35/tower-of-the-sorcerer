@@ -176,10 +176,10 @@ pub fn step_player(
     if let Some(cue) = tower.handbook_cue {
         return ActionResult::Dialogue(StoryBeat::Handbook(cue));
     }
-    if let Some(cue) = tower.finale.cue {
+    if let Some(cue) = tower.finale.modal() {
         return ActionResult::Dialogue(StoryBeat::Finale(cue));
     }
-    if tower.finale.complete() {
+    if tower.finale.revealing() || tower.finale.complete() {
         return ActionResult::Bumped;
     }
     if *player == archmage::WARNING

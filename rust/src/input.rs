@@ -83,6 +83,7 @@ fn keyboard_input(
         }
         AppState::GauntletCharge
         | AppState::KnightMotion
+        | AppState::FinaleReveal
         | AppState::FarewellMotion
         | AppState::ThiefTravel
         | AppState::VampireFormation

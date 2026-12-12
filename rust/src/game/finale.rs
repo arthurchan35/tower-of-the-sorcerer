@@ -1,5 +1,7 @@
 //! The F24 transfer is one-way. Prove the ordinary fight before admitting the
 //! hero, then project the two actors from a small stable encounter phase.
+use std::time::Duration;
+
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +40,7 @@ pub(super) enum Phase {
 pub struct Cue(u8);
 const THIEF: Cue = Cue(0);
 const MORPH: Cue = Cue(1);
+pub(super) const REACTION: Cue = Cue(2);
 const LAST: Cue = Cue(16);
 pub(super) const CREDITS: Cue = Cue(17);
 impl Cue {
@@ -83,21 +86,55 @@ pub(super) fn validate_layout(board: &Floor, marker: Option<TilePos>) -> Result<
     Ok(())
 }
 
+// Only Phase is saved. The second thief confirmation commits the boss tile
+// immediately; this one local scene owns both the fade and the speech delay.
+const HIDE: Duration = Duration::from_millis(500);
+const REACT: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Copy)]
+enum Scene {
+    Dialogue(Cue),
+    Reveal(Duration),
+}
+
 pub(super) struct Encounter {
     pub phase: Option<Phase>,
-    pub cue: Option<Cue>,
+    scene: Option<Scene>,
     pub boss: EnemyTile,
 }
 impl Encounter {
     pub fn new(stats: crate::data::EnemyStats) -> Self {
         Self {
             phase: None,
-            cue: None,
+            scene: None,
             boss: EnemyTile { id: ID, stats },
         }
     }
     pub fn complete(&self) -> bool {
         self.phase == Some(Phase::Complete)
+    }
+    pub fn active(&self) -> bool {
+        self.scene.is_some()
+    }
+    pub fn modal(&self) -> Option<Cue> {
+        match self.scene? {
+            Scene::Dialogue(cue) => Some(cue),
+            Scene::Reveal(_) => None,
+        }
+    }
+    pub fn revealing(&self) -> bool {
+        matches!(self.scene, Some(Scene::Reveal(_)))
+    }
+    pub fn tick(&mut self, delta: Duration) -> Option<Cue> {
+        let Some(Scene::Reveal(elapsed)) = &mut self.scene else {
+            return None;
+        };
+        *elapsed = elapsed.saturating_add(delta);
+        if *elapsed < REACT {
+            return None;
+        }
+        self.scene = Some(Scene::Dialogue(REACTION));
+        Some(REACTION)
     }
     fn refusal(&self, stats: &PlayerStats) -> Option<ActionResult> {
         match resolve_combat(stats, &self.boss, TurnRules::STANDARD) {
@@ -113,6 +150,19 @@ impl Encounter {
             _ => None,
         }
     }
+}
+
+/// Stationary outgoing Actor46 above the already-committed Devil. Its donor
+/// hide clip has zero-slope endpoints; no sprite survives the half-second.
+pub(crate) fn thief_overlay(t: &Tower, floor: i32) -> Option<(TilePos, f32)> {
+    let Scene::Reveal(elapsed) = t.finale.scene? else {
+        return None;
+    };
+    if floor != ACTOR.floor || elapsed >= HIDE {
+        return None;
+    }
+    let u = elapsed.as_secs_f32() / HIDE.as_secs_f32();
+    Some((ACTOR.at, 1.0 - u * u * (3.0 - 2.0 * u)))
 }
 
 pub(super) fn enter(t: &mut Tower, stats: &PlayerStats, hero: &mut Location) -> ActionResult {
@@ -142,39 +192,45 @@ pub(super) fn speak(t: &mut Tower, hero: Location) -> ActionResult {
     if !beside(hero) || t.finale.phase != Some(Phase::AwaitingThief) {
         return ActionResult::Bumped;
     }
-    t.finale.cue = Some(THIEF);
+    t.finale.scene = Some(Scene::Dialogue(THIEF));
     ActionResult::Dialogue(StoryBeat::Finale(THIEF))
 }
 pub(super) fn may_fight(t: &Tower, hero: Location) -> bool {
-    beside(hero) && t.finale.phase == Some(Phase::BossReady) && t.finale.cue.is_none()
+    beside(hero) && t.finale.phase == Some(Phase::BossReady) && !t.finale.active()
 }
 pub(super) fn victory(t: &mut Tower) -> StoryBeat {
     t.clear(ACTOR);
     t.finale.phase = Some(Phase::Complete);
-    t.finale.cue = Some(CREDITS);
+    t.finale.scene = Some(Scene::Dialogue(CREDITS));
     StoryBeat::Finale(CREDITS)
 }
 pub(super) fn confirm(t: &mut Tower, hero: Location, cue: Cue) -> Option<Confirmation> {
-    if t.finale.cue != Some(cue)
+    if t.finale.modal() != Some(cue)
         || (cue == CREDITS && hero != ACTOR)
         || (cue != CREDITS && !beside(hero))
     {
         return None;
     }
-    let mut changes = vec![];
     if cue == MORPH {
         t.finale.phase = Some(Phase::BossReady);
         t.set(ACTOR, Tile::Enemy(t.finale.boss));
-        changes.push(ACTOR);
+        t.finale.scene = Some(Scene::Reveal(Duration::ZERO));
+        return Some(Confirmation {
+            // Replace the visible tile on the first applied reveal frame,
+            // not while the previous thief dialogue is still on screen.
+            changes: vec![],
+            next: None,
+            status: "Press Enter to continue.".into(),
+        });
     }
     let next = if cue == LAST || cue == CREDITS {
         None
     } else {
         Some(Cue(cue.0 + 1))
     };
-    t.finale.cue = next;
+    t.finale.scene = next.map(Scene::Dialogue);
     Some(Confirmation {
-        changes,
+        changes: vec![],
         next: next.map(StoryBeat::Finale),
         status: if cue == LAST {
             "Face the true Demon King."
