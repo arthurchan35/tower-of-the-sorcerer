@@ -48,6 +48,13 @@ impl Plugin for RenderPlugin {
                 ),
                 animation::present_vampire_gates.after(tiles::sync_floor_tiles),
                 dragon_gate::present.after(tiles::sync_floor_tiles),
+                animation::present_finale
+                    .after(tiles::sync_floor_tiles)
+                    .run_if(
+                        resource_changed::<crate::game::Tower>
+                            .or_eager(resource_changed::<CurrentFloor>)
+                            .or_eager(resource_changed::<State<AppState>>),
+                    ),
                 animation::present_bats
                     .after(tiles::sync_floor_tiles)
                     .run_if(in_state(AppState::VampireFormation)),

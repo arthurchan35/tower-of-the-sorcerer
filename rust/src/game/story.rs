@@ -583,11 +583,8 @@ pub(super) fn confirm(
     beat: StoryBeat,
     rules: super::TurnRules,
 ) -> Option<Confirmation> {
-    if tower
-        .finale
-        .cue
-        .is_some_and(|cue| beat != StoryBeat::Finale(cue))
-        || (tower.finale.complete() && tower.finale.cue.is_none())
+    if (tower.finale.active() || tower.finale.complete())
+        && tower.finale.modal().map(StoryBeat::Finale) != Some(beat)
     {
         return None;
     }

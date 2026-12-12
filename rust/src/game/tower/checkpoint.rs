@@ -377,7 +377,7 @@ impl Checkpoint {
             tower.puppet_cue.is_none(),
             "finish the Princess dialogue first"
         );
-        ensure!(tower.finale.cue.is_none(), "finish the final scene first");
+        ensure!(!tower.finale.active(), "finish the final scene first");
         ensure!(
             tower.upper_thief.is_none() && tower.letter_thief.is_none(),
             "finish the thief passage scene first"

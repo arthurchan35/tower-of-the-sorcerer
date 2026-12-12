@@ -153,12 +153,27 @@ pub fn sync_stats(
     }
 }
 
-pub fn sync_status(status: Res<StatusMessage>, mut q: Query<&mut Text, With<StatusLabel>>) {
-    if !status.is_changed() {
+pub fn sync_status(
+    status: Res<StatusMessage>,
+    state: Res<State<AppState>>,
+    mut q: Query<(&mut Text, &mut Visibility), With<StatusLabel>>,
+) {
+    if !status.is_changed() && !state.is_changed() {
         return;
     }
-    let Ok(mut text) = q.single_mut() else { return };
-    **text = status.0.clone();
+    let Ok((mut text, mut visibility)) = q.single_mut() else {
+        return;
+    };
+    if status.is_changed() {
+        **text = status.0.clone();
+    }
+    // Don't show an Enter prompt during the timed reveal. Keeping its normal
+    // layout footprint prevents the fitted board from jumping as it disappears.
+    visibility.set_if_neq(if *state.get() == AppState::FinaleReveal {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    });
 }
 
 pub fn sync_dialogue(
