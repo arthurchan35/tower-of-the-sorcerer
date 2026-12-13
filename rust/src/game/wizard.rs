@@ -301,6 +301,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2 | 8, 6) | (1, 9) | (0, 5) | (1 | 2, 4)) => {
                 Blocker::DormantEnemy(id)
             }
+            (Item, 2) if at == super::down_flyer::WEST_KEY.at => return None,
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
             _ => return None,
         });
@@ -438,7 +439,7 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             let corner_blocked = at == [0, 6].into() && occupied(0, 5);
             i32::from(lower_blocked) * cost(2, 5) + i32::from(corner_blocked) * cost(1, 6)
         }
-        (super::magic_guard::FLOOR, 2, 10) | (super::magic_guard::FLOOR, 3, 9) => cost(2, 9),
+        (super::magic_guard::FLOOR, 2, 10) | (super::magic_guard::FLOOR, 3, 9..=10) => cost(2, 9),
         (super::magic_guard::FLOOR, 8, 4) | (super::magic_guard::FLOOR, 9, 5..=6) => cost(8, 5),
         (super::magic_guard::FLOOR, 8, 8 | 10) => cost(8, 9) + cost(9, 6) + cost(8, 5),
         (super::magic_guard::FLOOR, 10, 6..=9) | (super::magic_guard::FLOOR, 7..=9, 9) => {

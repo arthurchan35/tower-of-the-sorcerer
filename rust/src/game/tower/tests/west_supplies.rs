@@ -327,7 +327,7 @@ fn each_defeated_west_enemy_removes_only_the_retreat_cost_it_actually_opens() {
 }
 
 #[test]
-fn the_92_source_rows_open_only_the_center_supplies_and_two_high_approaches() {
+fn the_92_source_rows_open_only_the_authored_routes_and_west_blue_key() {
     let rows: Vec<_> = data::load_map(include_str!("../../../../assets/data/map.json"))
         .unwrap()
         .into_iter()
@@ -363,6 +363,14 @@ fn the_92_source_rows_open_only_the_center_supplies_and_two_high_approaches() {
             work.extend([Up, Down, Left, Right].map(|dir| pos.step(dir)));
         }
     }
+    assert_eq!(
+        floor.get([3, 10].into()),
+        Some(&Tile::Item(ItemKind::BlueKey))
+    );
+    assert_eq!(
+        floor.get([7, 10].into()),
+        Some(&Tile::Blocker(Blocker::DormantItem(2)))
+    );
     let expected = (1..=9)
         .map(|y| TilePos::new(5, y))
         .chain([[4, 7], [6, 7], [4, 5]].map(Into::into))
@@ -372,10 +380,20 @@ fn the_92_source_rows_open_only_the_center_supplies_and_two_high_approaches() {
         .chain((7..=10).map(|y| TilePos::new(2, y)))
         .chain((6..=9).map(|x| TilePos::new(x, 5)))
         .chain((7..=9).map(|y| TilePos::new(10, y)))
-        .chain([[1, 9], [3, 9], [8, 4], [8, 6], [9, 6], [10, 6]].map(Into::into))
+        .chain([[1, 9], [3, 9], [3, 10], [8, 4], [8, 6], [9, 6], [10, 6]].map(Into::into))
         .collect();
     assert_eq!(seen, expected);
-    for xy in [[4, 5], [3, 3], [2, 6], [1, 10], [4, 4], [2, 2], [3, 0]] {
+    for xy in [
+        [4, 5],
+        [3, 3],
+        [2, 6],
+        [1, 10],
+        [4, 4],
+        [2, 2],
+        [3, 0],
+        [3, 10],
+        [7, 10],
+    ] {
         let i = rows
             .iter()
             .position(|r| (r.point.x, r.point.y) == ((xy[0] - 5) as f32, (xy[1] - 5) as f32))
