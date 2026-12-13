@@ -69,14 +69,16 @@ fn three_fresh_confirms_then_one_westbound_thief_fades_at_the_existing_stair() {
     );
     for cue in [Cue::Greeting, Cue::Warning, Cue::Farewell] {
         let beat = StoryBeat::UpperPassage(cue);
-        let mut panels = app.world_mut().query::<(&Text, &Node)>();
+        let mut panels = app.world_mut().query::<(&Text, &Node, &Visibility)>();
+        let mut spoken_panels = panels
+            .iter(app.world())
+            .filter(|(text, _, v)| **v != Visibility::Hidden && shows_spoken(text, beat));
+        let (_, node, _) = spoken_panels.next().expect("one spoken footer");
+        assert_eq!(node.top, Val::Auto);
+        assert_eq!(node.bottom, bottom_gutter());
         assert!(
-            panels
-                .iter(app.world())
-                .any(|(text, node)| text.contains(beat.dialogue())
-                    && text.contains("[Enter] Continue")
-                    && node.top == Val::Auto
-                    && node.bottom == Val::Percent(8.0))
+            spoken_panels.next().is_none(),
+            "old Notepad page duplicated the spoken cue"
         );
         assert_eq!(
             **app.world().resource::<State<AppState>>(),

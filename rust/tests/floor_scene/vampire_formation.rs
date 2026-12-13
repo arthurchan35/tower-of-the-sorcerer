@@ -188,13 +188,10 @@ fn both_gate_sprites_open_once_without_releasing_a_turn_or_checkpoint() {
                 app.world().get::<Visibility>(label),
                 Some(&Visibility::Visible)
             );
-            assert_eq!(
-                **app.world().get::<Text>(label).unwrap(),
-                format!(
-                    "{}\n[Enter] Continue",
-                    StoryBeat::VampireVictory(cue).dialogue()
-                )
-            );
+            assert!(shows_spoken(
+                app.world().get::<Text>(label).unwrap(),
+                StoryBeat::VampireVictory(cue)
+            ));
         };
         let check = |app: &App, frame: Option<usize>| {
             let world = app.world();

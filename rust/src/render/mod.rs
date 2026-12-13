@@ -14,7 +14,7 @@ mod tunnel;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::game::{CurrentFloor, GameSetup, GameTurn, NotepadElder, story::StoryBeat};
+use crate::game::{CurrentFloor, GameSetup, GameTurn};
 
 /// Side length of one rendered tile in pixels. Source spritesheets are 32 px;
 /// 64 keeps the scaling at an integer multiple (2×) for crisp pixel art when
@@ -113,20 +113,10 @@ impl Plugin for RenderPlugin {
         .add_systems(Update, board_view::fit_camera)
         .add_systems(OnEnter(AppState::Notepad), notepad::open)
         .add_systems(
-            OnEnter(AppState::Dialogue(StoryBeat::EarlyYellowKeyTip)),
-            notepad::open,
-        )
-        .add_systems(
-            OnEnter(AppState::Dialogue(StoryBeat::EarlyBlueKeyTip)),
-            notepad::open,
-        )
-        .add_systems(
             Update,
             notepad::fit
                 .after(GameTurn)
-                .run_if(|state: Res<State<AppState>>| {
-                    *state.get() == AppState::Notepad || notepad::is_advice(state.get())
-                }),
+                .run_if(in_state(AppState::Notepad)),
         )
         .add_systems(OnEnter(AppState::Handbook), handbook::open)
         .add_systems(
@@ -136,16 +126,5 @@ impl Plugin for RenderPlugin {
                 .run_if(in_state(AppState::Handbook)),
         )
         .add_systems(OnEnter(AppState::GameOver), hud::announce_game_over);
-        // Elders and thieves use the same responsive dialogue panel.
-        for beat in crate::game::captain::ThiefCue::ALL
-            .map(|c| c.beat())
-            .into_iter()
-            .chain(crate::game::UpperThiefCue::ALL.map(|c| c.beat()))
-            .chain(crate::game::LetterThiefCue::ALL.map(|c| c.beat()))
-            .chain([StoryBeat::FindLetters])
-            .chain(NotepadElder::ALL.map(StoryBeat::NotepadClue))
-        {
-            app.add_systems(OnEnter(AppState::Dialogue(beat)), notepad::open);
-        }
     }
 }

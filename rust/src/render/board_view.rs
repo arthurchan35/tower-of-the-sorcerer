@@ -21,7 +21,37 @@ impl Default for Frame {
     }
 }
 
+// Budget real wrapped copy in the same coordinate space as the field and developer badge.
+// The first row shares the speaker and controls. The remaining rows belong to the body.
+#[derive(Clone, Copy)]
+pub(super) struct DialogueMetrics {
+    pub font: f32,
+    pub leading: f32,
+    rows: u8,
+}
+impl DialogueMetrics {
+    fn at(width: f32) -> Self {
+        let (font, leading, rows) = if width >= 700. {
+            (16., 18., 3)
+        } else if width >= 440. {
+            (13.5, 15., 4)
+        } else {
+            (12., 13., if width < 300. { 6 } else { 5 })
+        };
+        Self {
+            font,
+            leading,
+            rows,
+        }
+    }
+    fn reserve(self) -> f32 {
+        self.leading * f32::from(self.rows) + 6.
+    }
+}
 impl Frame {
+    pub(super) fn dialogue_metrics(self) -> DialogueMetrics {
+        DialogueMetrics::at(self.footer.width())
+    }
     pub(super) fn fit(logical: Vec2, scale: f32) -> Option<Self> {
         let size = logical / scale;
         if !size.is_finite() || !scale.is_finite() || scale <= 0. {
@@ -39,36 +69,40 @@ impl Frame {
         };
         let right = size.x - inset - rail_w - if compact { 0. } else { gap };
         let pane_w = ((right - inset - gap) * 0.5).floor();
+        let vertical = if large { inset } else { 3. };
         let pane_h = if tiny {
             24.
         } else if large {
             68.
         } else {
-            48.
-        };
-        let foot_h = if tiny {
-            31.
-        } else if large {
-            64.
-        } else {
-            44.
+            34.
         };
         let panes = [
-            Rect::new(inset, inset, inset + pane_w, inset + pane_h),
-            Rect::new(inset + pane_w + gap, inset, right, inset + pane_h),
+            Rect::new(inset, vertical, inset + pane_w, vertical + pane_h),
+            Rect::new(inset + pane_w + gap, vertical, right, vertical + pane_h),
         ];
         let badge = if cfg!(feature = "dev-tools") {
             if tiny { 10. } else { 16. }
         } else {
             0.
         };
+        // Keep this reservation fixed across scene changes; only the content switches.
+        let foot_h = if tiny {
+            31.
+        } else {
+            (DialogueMetrics::at(right - inset).reserve() + badge).max(if large {
+                64.
+            } else {
+                44.
+            })
+        };
         let footer = Rect::new(
             inset,
-            size.y - inset - foot_h,
+            size.y - vertical - foot_h,
             right,
-            size.y - inset - badge,
+            size.y - vertical - badge,
         );
-        let board_gap = if !tiny && !large { 4. } else { gap };
+        let board_gap = if large { gap } else { 2. };
         let play = Rect::new(
             inset,
             panes[0].max.y + board_gap,
@@ -195,7 +229,14 @@ mod tests {
                 match (w, h) {
                     (960, 880) => assert_eq!(f.board.width(), WORLD),
                     (800, 800) => assert_eq!(f.board.width(), 566.),
-                    (480, 360) => assert_eq!(f.board.width(), 244.),
+                    (480, 360) => assert_eq!(
+                        f.board.width(),
+                        if cfg!(feature = "dev-tools") {
+                            229.
+                        } else {
+                            245.
+                        }
+                    ),
                     (180, 120) => assert!(f.board.width() >= 55.),
                     _ => {}
                 }

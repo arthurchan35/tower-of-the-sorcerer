@@ -1,5 +1,6 @@
-use bevy::{ecs::system::SystemParam, prelude::*, ui::UiScale, window::PrimaryWindow};
+use bevy::{ecs::system::SystemParam, prelude::*, text::LineHeight};
 
+use super::board_view::Frame;
 use crate::app_state::AppState;
 use crate::game::{MerchantTradeReceipt, StatusMessage, story::StoryBeat};
 
@@ -18,29 +19,19 @@ pub struct StatusLabel;
 #[derive(Component)]
 pub struct DialogueLabel;
 
-// Leave the F20 gates or the F32 Captain visible, including on short windows.
-fn dialogue_layout(middle: bool) -> (Node, TextFont) {
-    let node = Node {
-        position_type: PositionType::Absolute,
-        left: Val::Percent(8.0),
-        right: Val::Percent(8.0),
-        top: if middle {
-            Val::Percent(50.0)
-        } else {
-            Val::Auto
-        },
-        bottom: if middle { Val::Auto } else { Val::Px(55.0) },
-        padding: UiRect::all(if middle {
-            Val::VMin(1.0)
-        } else {
-            Val::Px(16.0)
-        }),
-        ..default()
-    };
+// Transaction and post-game menus keep their own modal placement.
+fn modal_layout() -> (Node, TextFont) {
     (
-        node,
+        Node {
+            position_type: PositionType::Absolute,
+            left: percent(8.),
+            right: percent(8.),
+            bottom: px(55.),
+            padding: UiRect::all(px(16.)),
+            ..default()
+        },
         TextFont {
-            font_size: FontSize::Px(if middle { 16.0 } else { 19.0 }),
+            font_size: FontSize::Px(19.),
             ..default()
         },
     )
@@ -75,7 +66,8 @@ pub fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         DialogueLabel,
         Text::default(),
-        dialogue_layout(false),
+        modal_layout(),
+        LineHeight::default(),
         TextColor(Color::srgb(1.0, 0.95, 0.83)),
         BackgroundColor(Color::srgba(0.08, 0.07, 0.10, 0.97)),
         GlobalZIndex(10),
@@ -84,36 +76,72 @@ pub fn spawn_hud(mut commands: Commands) {
     field::spawn(&mut commands);
 }
 
-#[derive(Clone, Copy, Default, Eq, PartialEq)]
-enum CardLayout {
-    #[default]
-    Standard,
-    LowHandbook,
-    Compact,
-    CompactStory,
-}
-
-#[derive(SystemParam)]
-pub(super) struct DialogueViewport<'w, 's> {
-    window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
-    scale: Option<Res<'w, UiScale>>,
-    applied: Local<'s, CardLayout>,
-}
-
-impl DialogueViewport<'_, '_> {
-    fn layout(&self, handbook: bool, small_card: bool, story: bool) -> CardLayout {
-        let viewport = self.window.single().map_or(Vec2::splat(800.), Window::size)
-            / self.scale.as_ref().map_or(1., |s| s.0.max(0.01));
-        if (handbook || small_card) && (viewport.x < 420. || viewport.y < 300.) {
-            CardLayout::Compact
-        } else if story && (viewport.x < 300. || viewport.y < 200.) {
-            CardLayout::CompactStory
-        } else if handbook && viewport.y <= 400. {
-            CardLayout::LowHandbook
-        } else {
-            CardLayout::Standard
-        }
+// F20 reveals committed prizes immediately. Other speaking cues start on their applied
+// frame, and the guard/prison motion starts with no leftover reply.
+fn display_scene(state: AppState, next: &NextState<AppState>) -> AppState {
+    let NextState::Pending(after) = *next else {
+        return state;
+    };
+    let victory = |s| matches!(s, AppState::Dialogue(StoryBeat::VampireVictory(_)));
+    match (state, after) {
+        _ if victory(after) || victory(state) => after,
+        (
+            AppState::Dialogue(StoryBeat::Handbook(_) | StoryBeat::MysteriousTrade),
+            AppState::Playing,
+        )
+        | (
+            AppState::Dialogue(StoryBeat::AmbushLine(_) | StoryBeat::TunnelLine(_)),
+            AppState::Playing | AppState::AmbushMotion | AppState::TunnelMotion,
+        ) => after,
+        _ => state,
     }
+}
+fn spoken(scene: AppState) -> Option<StoryBeat> {
+    match scene {
+        AppState::Dialogue(beat) if beat != StoryBeat::MysteriousTrade => Some(beat),
+        _ => None,
+    }
+}
+fn prompt(beat: StoryBeat) -> &'static str {
+    match beat {
+        StoryBeat::CaptiveBoon => "[Enter] Accept    [Esc] Decline",
+        StoryBeat::Handbook(_) => "[Enter] Continue    [Esc] Leave",
+        _ if beat.is_offer() => "[Enter] Buy    [Esc] Decline",
+        _ => "[Enter] Continue",
+    }
+}
+fn story_card(beat: StoryBeat, f: &Frame) -> (String, Node, TextFont, LineHeight) {
+    let rect = f.footer;
+    let line = beat.dialogue();
+    let prompt = prompt(beat);
+    let tiny = f.tiny();
+    let metrics = f.dialogue_metrics();
+    let content = match (tiny, line.split_once('\n')) {
+        // Keep a key with its action when the minimum window cannot fit both choices.
+        (true, _) => format!("{line}\n{}", prompt.replace("    ", "\n")),
+        (false, Some((speaker, body))) => format!("{speaker}    {prompt}\n{body}"),
+        _ => format!("{line}\n{prompt}"),
+    };
+    let node = Node {
+        position_type: PositionType::Absolute,
+        left: px(rect.min.x),
+        bottom: px(f.size.y - rect.max.y),
+        width: px(rect.width()),
+        // On a minimum-height window only the active card borrows space above the
+        // footer. Its intrinsic height keeps every line, without changing the camera.
+        height: if tiny { Val::Auto } else { px(rect.height()) },
+        padding: UiRect::axes(px(if tiny { 3. } else { 6. }), px(3.)),
+        ..default()
+    };
+    (
+        content,
+        node,
+        TextFont {
+            font_size: FontSize::Px(if tiny { 10. } else { metrics.font }),
+            ..default()
+        },
+        LineHeight::Px(if tiny { 11. } else { metrics.leading }),
+    )
 }
 
 #[derive(SystemParam)]
@@ -126,6 +154,7 @@ pub(super) struct TradeUi<'w, 's> {
 impl TradeUi<'_, '_> {
     fn read_receipt(&mut self, state: AppState) -> bool {
         let fresh = self.receipts.read().last().is_some();
+        let before = *self.shows_receipt;
         if fresh {
             *self.shows_receipt = true;
         } else if self.status.is_changed() || state != AppState::Playing {
@@ -133,183 +162,89 @@ impl TradeUi<'_, '_> {
             // just as it replaces the normal size HUD receipt.
             *self.shows_receipt = false;
         }
-        fresh
+        fresh || before != *self.shows_receipt
     }
 }
+
+type CardParts<'a> = (
+    &'a mut Text,
+    &'a mut Visibility,
+    &'a mut Node,
+    &'a mut TextFont,
+    &'a mut LineHeight,
+);
 
 pub(super) fn sync_dialogue(
     state: Res<State<AppState>>,
     next: Res<NextState<AppState>>,
-    mut label: Query<(&mut Text, &mut Visibility, &mut Node, &mut TextFont), With<DialogueLabel>>,
+    frame: Res<Frame>,
+    mut label: Query<CardParts, With<DialogueLabel>>,
     mut hud: Query<&mut Visibility, (With<HudRoot>, Without<DialogueLabel>)>,
-    mut viewport: DialogueViewport,
     mut trade_ui: TradeUi,
 ) {
-    let fresh_receipt = trade_ui.read_receipt(*state.get());
-    let trade = |s: &AppState| *s == AppState::Dialogue(StoryBeat::MysteriousTrade);
-
-    let handbook = |s: &AppState| matches!(s, AppState::Dialogue(StoryBeat::Handbook(_)));
-    let victory = |s: &AppState| {
-        matches!(
-            s,
-            AppState::Dialogue(crate::game::story::StoryBeat::VampireVictory(_))
-        )
-    };
-    // GameTurn has already committed this beat. Do not render the old line on
-    // top of new prizes for one frame while Bevy applies NextState.
-    let (display, display_changed) = match &*next {
-        NextState::Pending(s) if victory(s) || victory(state.get()) => (s, true),
-        NextState::Pending(s @ AppState::Playing)
-            if trade(state.get()) || handbook(state.get()) =>
-        {
-            (s, true)
-        }
-        // Hide the old reply on the very update that starts the guard spell or
-        // releases the prisoner. The next spoken cue appears on its applied frame.
-        NextState::Pending(
-            s @ (AppState::AmbushMotion | AppState::TunnelMotion | AppState::Playing),
-        ) if matches!(
-            state.get(),
-            AppState::Dialogue(
-                crate::game::story::StoryBeat::AmbushLine(_)
-                    | crate::game::story::StoryBeat::TunnelLine(_)
-            )
-        ) =>
-        {
-            (s, true)
-        }
-        _ => (state.get(), state.is_changed()),
-    };
-    let farewell =
-        matches!(display, AppState::Dialogue(StoryBeat::TunnelLine(cue)) if cue.is_farewell());
-    let layout = viewport.layout(
-        handbook(display),
-        farewell || trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt),
-        matches!(
-            display,
-            AppState::CampaignComplete
-                | AppState::Dialogue(
-                    StoryBeat::Finale(_)
-                        | StoryBeat::AmbushLine(_)
-                        | StoryBeat::TunnelLine(_)
-                        | StoryBeat::VampireVictory(_)
-                        | StoryBeat::KnightCharge
-                        | StoryBeat::KnightRetreat
-                )
-        ),
-    );
-    if !display_changed && layout == *viewport.applied && !fresh_receipt {
+    let receipt_changed = trade_ui.read_receipt(*state.get());
+    if !receipt_changed && !state.is_changed() && !next.is_changed() && !frame.is_changed() {
         return;
     }
-    let Ok((mut text, mut visibility, mut node, mut font)) = label.single_mut() else {
+    let Ok((mut text, mut visible, mut node, mut font, mut line)) = label.single_mut() else {
         return;
     };
-    let compact = matches!(layout, CardLayout::Compact | CardLayout::CompactStory);
-    if compact
-        != matches!(
-            *viewport.applied,
-            CardLayout::Compact | CardLayout::CompactStory
-        )
-        && let Ok(mut visible) = hud.single_mut()
-    {
-        // Keep the board's layout footprint; only hide the wrapped text
-        // while the compact card owns this part of the screen.
-        *visible = if compact {
+    let scene = display_scene(*state.get(), &next);
+    let trade = scene == AppState::Dialogue(StoryBeat::MysteriousTrade);
+    let compact_trade = (trade || (scene == AppState::Playing && *trade_ui.shows_receipt))
+        && (frame.size.x < 420. || frame.size.y < 300.);
+    let compact_menu =
+        scene == AppState::CampaignComplete && (frame.size.x < 300. || frame.size.y < 200.);
+    if let Ok(mut ordinary) = hud.single_mut() {
+        ordinary.set_if_neq(if compact_trade || compact_menu {
             Visibility::Hidden
         } else {
             Visibility::Inherited
-        };
+        });
     }
-    *viewport.applied = layout;
-    if layout == CardLayout::Compact {
-        (*node, *font) = compact_dialogue_layout();
-        **text = if let AppState::Dialogue(beat @ StoryBeat::Handbook(_)) = display {
-            format!("{}\n[Enter] Continue\n[Esc] Leave", beat.dialogue())
-        } else if let AppState::Dialogue(beat @ StoryBeat::TunnelLine(_)) = display {
-            format!("{}\n[Enter] Continue", beat.dialogue())
-        } else if trade(display) {
-            COMPACT_TRADE.into()
+    if let Some(beat) = spoken(scene) {
+        (**text, *node, *font, *line) = story_card(beat, &frame);
+    } else if trade || compact_trade || scene == AppState::CampaignComplete {
+        *line = LineHeight::default();
+        (*node, *font) = if compact_trade || compact_menu {
+            compact_dialogue_layout()
         } else {
-            // Start the gain on its own line so its number and stat stay together.
-            let receipt = trade_ui.status.0.replacen(", ", "\n", 1);
-            format!("{TRADE_TITLE}\n{receipt}")
+            modal_layout()
         };
-        *visibility = Visibility::Visible;
+        **text = if compact_trade {
+            if trade {
+                COMPACT_TRADE.into()
+            } else {
+                let receipt = trade_ui.status.0.replacen(", ", "\n", 1);
+                format!("{TRADE_TITLE}\n{receipt}")
+            }
+        } else if trade {
+            node.bottom = px(8.);
+            format!(
+                "{}\n[Enter] Trade    [Esc] Leave",
+                StoryBeat::MysteriousTrade.dialogue()
+            )
+        } else {
+            #[cfg(not(feature = "dev-tools"))]
+            let save = "[F5] Save victory";
+            #[cfg(feature = "dev-tools")]
+            let save = "Saving disabled in dev build";
+            let gap = if compact_menu {
+                node.padding = UiRect::all(px(3.));
+                font.font_size = FontSize::Px(10.);
+                "\n"
+            } else {
+                "    "
+            };
+            format!(
+                "TOWER OF THE SORCERER\nCampaign complete\n{save}{gap}[F9] Load game{gap}[N] New game"
+            )
+        };
+    } else {
+        visible.set_if_neq(Visibility::Hidden);
         return;
     }
-
-    let middle = victory(display)
-        || matches!(
-            display,
-            AppState::Dialogue(crate::game::story::StoryBeat::KnightRetreat)
-        );
-    let prison_line = |s: &AppState| {
-        matches!(
-            s,
-            AppState::Dialogue(
-                crate::game::story::StoryBeat::AmbushLine(_)
-                    | crate::game::story::StoryBeat::TunnelLine(_)
-            )
-        )
-    };
-    if prison_line(display) {
-        // At 480×360 the stock bottom card sits directly on the King,
-        // the hero and the waking thief. All three stand in the southern half.
-        (*node, *font) = dialogue_layout(true);
-        node.top = Val::Percent(24.);
-    } else {
-        (*node, *font) = dialogue_layout(middle);
-        if trade(display) {
-            // Leave both the merchant and his southern speaking berth visible
-            // on the compact board. Other scenes keep their normal placement.
-            node.bottom = Val::Px(8.);
-        } else if layout == CardLayout::LowHandbook {
-            // Keep the elder and the adjacent hero above the instructions at 480×360.
-            node.bottom = Val::Px(4.);
-        }
-    }
-    // At 180×120 these stock story cards cropped dialogue or controls (the
-    // completion title could disappear entirely). Fit the same authored
-    // text in the compact shell, without adding pages, inputs or story beats.
-    if layout == CardLayout::CompactStory {
-        (*node, *font) = compact_dialogue_layout();
-        node.padding = UiRect::all(px(3.));
-        font.font_size = FontSize::Px(10.);
-    }
-    if super::notepad::is_advice(display) {
-        // This line shares the Notepad's responsive reader, even before acquisition.
-        *visibility = Visibility::Hidden;
-    } else if let AppState::Dialogue(beat) = display {
-        let prompt = if *beat == crate::game::story::StoryBeat::CaptiveBoon {
-            "[Enter] Accept    [Esc] Decline"
-        } else if matches!(beat, crate::game::story::StoryBeat::Handbook(_)) {
-            "[Enter] Continue    [Esc] Leave"
-        } else if *beat == crate::game::story::StoryBeat::MysteriousTrade {
-            "[Enter] Trade    [Esc] Leave"
-        } else if beat.is_offer() {
-            "[Enter] Buy    [Esc] Decline"
-        } else {
-            "[Enter] Continue"
-        };
-        **text = format!("{}\n{prompt}", beat.dialogue());
-        *visibility = Visibility::Visible;
-    } else if display == &AppState::CampaignComplete {
-        #[cfg(not(feature = "dev-tools"))]
-        let save = "[F5] Save victory";
-        #[cfg(feature = "dev-tools")]
-        let save = "Saving disabled in dev build";
-        let gap = if layout == CardLayout::CompactStory {
-            "\n"
-        } else {
-            "    "
-        };
-        **text = format!(
-            "TOWER OF THE SORCERER\nCampaign complete\n{save}{gap}[F9] Load game{gap}[N] New game"
-        );
-        *visibility = Visibility::Visible;
-    } else {
-        *visibility = Visibility::Hidden;
-    }
+    visible.set_if_neq(Visibility::Visible);
 }
 
 pub fn announce_game_over(mut status: ResMut<StatusMessage>) {
@@ -319,7 +254,10 @@ pub fn announce_game_over(mut status: ResMut<StatusMessage>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::{state::app::StatesPlugin, window::WindowResolution};
+    use bevy::{
+        state::app::StatesPlugin,
+        window::{PrimaryWindow, WindowResolution},
+    };
 
     fn set_scene(app: &mut App, scene: AppState) {
         app.world_mut()
@@ -355,12 +293,113 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(StatesPlugin)
             .init_state::<AppState>()
+            .init_resource::<Frame>()
+            .add_systems(PreUpdate, super::super::board_view::measure)
             .add_message::<MerchantTradeReceipt>()
             .init_resource::<StatusMessage>()
             .add_systems(Startup, spawn_hud)
             .add_systems(Update, sync_dialogue);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app
+    }
+
+    #[test]
+    fn long_dialogue_and_choices_fit_with_the_real_default_font() {
+        use bevy::{
+            asset::AssetId,
+            text::{
+                ComputedTextBlock, DEFAULT_FONT_DATA, FontCx, LayoutCx, TextBounds, TextElement,
+                TextPipeline, load_font_assets_into_font_collection,
+            },
+        };
+        let mut assets = Assets::<Font>::default();
+        assets
+            .insert(
+                AssetId::default(),
+                Font::from_bytes(DEFAULT_FONT_DATA.to_vec()),
+            )
+            .unwrap();
+        let mut world = World::new();
+        world.insert_resource(assets);
+        world.init_resource::<FontCx>();
+        world
+            .run_system_cached(load_font_assets_into_font_collection)
+            .unwrap();
+        let mut fonts = world.remove_resource::<FontCx>().unwrap();
+        let assets = world.resource::<Assets<Font>>();
+        let mut pipeline = TextPipeline::default();
+        let mut context = LayoutCx::default();
+        // Use Bevy's actual shaping/word breaking, without a height cap that could hide overflow.
+        for (w, h) in [
+            (960., 880.),
+            (800., 800.),
+            (480., 360.),
+            (448., 356.),
+            (180., 120.),
+        ] {
+            let frame = Frame::fit(Vec2::new(w, h), 1.).unwrap();
+            for beat in [
+                StoryBeat::ReadinessHint,
+                StoryBeat::CaptiveBoon,
+                StoryBeat::HolyWaterGift,
+                StoryBeat::Handbook(crate::game::HandbookCue::Instructions),
+                StoryBeat::EarthquakeTip,
+                StoryBeat::GoldenJarOffer,
+                StoryBeat::NotepadClue(crate::game::NotepadElder::Symmetry),
+            ] {
+                let (line, node, font, leading) = story_card(beat, &frame);
+                let Val::Px(pad) = node.padding.left else {
+                    unreachable!()
+                };
+                let bounds = TextBounds {
+                    width: Some(frame.footer.width() - 2. * pad),
+                    height: None,
+                };
+                let mut block = ComputedTextBlock::default();
+                pipeline
+                    .update_buffer(
+                        assets,
+                        [(
+                            Entity::PLACEHOLDER,
+                            0,
+                            TextElement::Text {
+                                text: &line,
+                                font: &font,
+                                color: Color::WHITE,
+                                line_height: leading,
+                                letter_spacing: default(),
+                            },
+                        )]
+                        .into_iter(),
+                        default(),
+                        default(),
+                        bounds,
+                        1.,
+                        &mut block,
+                        &mut fonts,
+                        &mut context,
+                        frame.size,
+                        default(),
+                    )
+                    .unwrap();
+                let shape = block.buffer();
+                let capacity = if frame.tiny() {
+                    frame.footer.max.y
+                } else {
+                    frame.footer.height()
+                };
+                assert!(
+                    shape.width() > 0. && shape.width() <= bounds.width.unwrap() + 0.5,
+                    "{beat:?} at {w}x{h}, width {}",
+                    shape.width()
+                );
+                assert!(
+                    shape.height() > 0. && shape.height() + 6. <= capacity,
+                    "{beat:?} at {w}x{h}, height {} in {capacity}",
+                    shape.height()
+                );
+            }
+        }
     }
 
     #[test]
@@ -379,40 +418,32 @@ mod tests {
             (Farewell, "Good luck!"),
         ] {
             set_scene(&mut app, AppState::Dialogue(StoryBeat::Handbook(cue)));
-            for (view, compact, bottom) in [
-                (min, true, 4.),
-                ((480, 360), false, 4.),
-                ((480, 400), false, 4.),
-                ((480, 401), false, 55.),
-                ((800, 800), false, 55.),
-                (min, true, 4.),
-            ] {
+            for view in [min, (480, 360), (480, 400), (800, 800), (960, 880), min] {
                 resize(&mut app, view);
+                let f = *app.world().resource::<Frame>();
                 let world = app.world_mut();
+                let n = world
+                    .query_filtered::<&Node, With<DialogueLabel>>()
+                    .single(world)
+                    .unwrap();
+                assert_eq!(n.bottom, px(f.size.y - f.footer.max.y));
+                assert_eq!(n.width, px(f.footer.width()));
                 assert_eq!(
-                    world
-                        .query_filtered::<&Node, With<DialogueLabel>>()
-                        .single(world)
-                        .unwrap()
-                        .bottom,
-                    Val::Px(bottom)
-                );
-                let (text, card, hud, size) = labels(&mut app);
-                let gap = if compact { "\n" } else { "    " };
-                assert_eq!(
-                    text,
-                    format!("OLD MAN\n{body}\n[Enter] Continue{gap}[Esc] Leave")
-                );
-                assert_eq!(card, Visibility::Visible);
-                assert_eq!(
-                    hud,
-                    if compact {
-                        Visibility::Hidden
+                    n.height,
+                    if f.tiny() {
+                        Val::Auto
                     } else {
-                        Visibility::Inherited
+                        px(f.footer.height())
                     }
                 );
-                assert!(matches!(size, FontSize::Px(px) if px == if compact { 12. } else { 19. }));
+                let (text, card, hud, _) = labels(&mut app);
+                if f.tiny() {
+                    assert!(text.ends_with("[Enter] Continue\n[Esc] Leave"));
+                }
+                for part in ["OLD MAN", body, "[Enter] Continue", "[Esc] Leave"] {
+                    assert!(text.contains(part));
+                }
+                assert_eq!((card, hud), (Visibility::Visible, Visibility::Inherited));
             }
         }
         set_scene(&mut app, AppState::Playing);
@@ -430,16 +461,14 @@ mod tests {
             for (w, h) in [(480, 360), (180, 120), (480, 360), (800, 800)] {
                 resize(&mut app, (w, h));
                 let (text, panel, hud, _) = labels(&mut app);
-                assert_eq!(text, format!("{}\n[Enter] Continue", beat.dialogue()));
-                assert_eq!(panel, Visibility::Visible);
-                assert_eq!(
-                    hud,
-                    if w == 180 {
-                        Visibility::Hidden
-                    } else {
-                        Visibility::Inherited
-                    }
+                let (speaker, body) = beat.dialogue().split_once('\n').unwrap();
+                assert!(
+                    text.contains(speaker)
+                        && text.contains(body)
+                        && text.contains("[Enter] Continue")
+                        && !text.contains("Esc")
                 );
+                assert_eq!((panel, hud), (Visibility::Visible, Visibility::Inherited));
             }
         }
         set_scene(&mut app, AppState::TunnelMotion);
@@ -516,6 +545,6 @@ mod tests {
             (card, ordinary),
             (Visibility::Visible, Visibility::Inherited)
         );
-        assert!(matches!(size, FontSize::Px(19.)));
+        assert!(matches!(size, FontSize::Px(10.)));
     }
 }

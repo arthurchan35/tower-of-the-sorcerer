@@ -13,6 +13,14 @@ use tower_of_the_sorcerer::{
     },
 };
 
+fn shows_spoken(text: &Text, beat: tower_of_the_sorcerer::game::story::StoryBeat) -> bool {
+    beat.dialogue().lines().all(|part| text.contains(part)) && text.contains("[Enter] Continue")
+}
+
+fn bottom_gutter() -> Val {
+    px(if cfg!(feature = "dev-tools") { 24. } else { 8. })
+}
+
 fn tile_entities(world: &mut World) -> HashMap<TilePos, Entity> {
     let mut by_pos = HashMap::new();
     for (id, &pos) in world
@@ -222,16 +230,13 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
             Some(&Visibility::Visible)
         );
         assert_eq!(
-            app.world().get::<Node>(label).unwrap().top,
-            Val::Percent(24.)
+            app.world().get::<Node>(label).unwrap().bottom,
+            bottom_gutter()
         );
-        assert!(
-            app.world()
-                .get::<Text>(label)
-                .unwrap()
-                .0
-                .contains(StoryBeat::AmbushLine(cue).dialogue())
-        );
+        assert!(shows_spoken(
+            app.world().get::<Text>(label).unwrap(),
+            StoryBeat::AmbushLine(cue)
+        ));
     };
     // 64 × 16ms includes the frame applying Welcome. Neither a pending
     // timer edge nor its first presentation accepts older input.
@@ -346,16 +351,10 @@ fn story_modal_discards_buffered_movement_and_only_refreshes_affected_prison_til
             app.world().resource::<State<AppState>>().get(),
             &AppState::Dialogue(beat)
         );
-        assert!(
-            app.world()
-                .get::<Text>(label)
-                .unwrap()
-                .0
-                .contains(beat.dialogue())
-        );
+        assert!(shows_spoken(app.world().get::<Text>(label).unwrap(), beat));
         assert_eq!(
-            app.world().get::<Node>(label).unwrap().top,
-            Val::Percent(24.)
+            app.world().get::<Node>(label).unwrap().bottom,
+            bottom_gutter()
         );
         frame(
             &mut app,
