@@ -144,9 +144,19 @@ fn unpaid_inputs_weak_and_exact_lethal_melee_leave_a_safe_free_retreat() {
     pay(&mut r);
     warning(&mut r);
     r.follow("U2");
+    let attempt = |r: &mut Run, rules| {
+        crate::game::action::step_with_melee(
+            &mut r.tower,
+            &mut r.stats,
+            &mut r.hero,
+            Up,
+            rules,
+            |_, _| panic!("rejected or assisted Archmage contact published strikes"),
+        )
+    };
     let unchanged = save(&r);
     assert!(matches!(
-        r.step_with(Up, powers),
+        attempt(&mut r, powers),
         ActionResult::Fought {
             outcome: CombatOutcome::Impossible,
             ..
@@ -156,7 +166,7 @@ fn unpaid_inputs_weak_and_exact_lethal_melee_leave_a_safe_free_retreat() {
     (r.stats.health, r.stats.attack, r.stats.defense) = (1920, 601, 432);
     let unchanged = save(&r);
     assert!(matches!(
-        r.step_with(Up, powers),
+        attempt(&mut r, powers),
         ActionResult::Fought {
             outcome: CombatOutcome::PlayerDies { hp_needed: 1 },
             ..
@@ -166,7 +176,10 @@ fn unpaid_inputs_weak_and_exact_lethal_melee_leave_a_safe_free_retreat() {
     r.stats.health += 1;
     let g = r.stats.gold;
     r.stats.gold = MAX_SAVED_STAT - 999;
-    assert!(matches!(r.step(Up), ActionResult::ArchmageRewardLimit));
+    assert!(matches!(
+        attempt(&mut r, TurnRules::STANDARD),
+        ActionResult::ArchmageRewardLimit
+    ));
     assert_eq!(r.hero, loc(25, 5, 4));
     r.stats.gold = g;
     r.stats.has_bomb = true;
@@ -174,7 +187,7 @@ fn unpaid_inputs_weak_and_exact_lethal_melee_leave_a_safe_free_retreat() {
     assert!(r.stats.has_bomb);
     r.stats.has_bomb = false;
     assert!(matches!(
-        r.step_with(Up, powers),
+        attempt(&mut r, powers),
         ActionResult::Fought {
             outcome: CombatOutcome::PlayerWins { hp_lost: 1920, .. },
             ..
@@ -281,4 +294,47 @@ fn an_early_f25_key_can_pay_f38_but_a_later_pickup_cannot() {
         save(&r)["archmage"]["phase"]["defeated"]["claimed"],
         json!(["before_f40", "before_f38", null, null])
     );
+}
+
+#[test]
+fn archmage_strikes_withhold_the_four_loose_keys_until_field_playback_ends() {
+    use crate::game::{TileChanged, TurnSound, tower::tests::boss_playback::Trial};
+    use bevy::prelude::{KeyCode, Messages};
+    let mut r = funded();
+    pay(&mut r);
+    warning(&mut r);
+    r.follow("U2");
+    let mut t = Trial::new(&save(&r));
+    let dirty = |t: &mut Trial| {
+        t.app
+            .world_mut()
+            .resource_mut::<Messages<TileChanged>>()
+            .drain()
+            .map(|tile| tile.0)
+            .collect::<Vec<_>>()
+    };
+    assert!(t.frame(0, &[KeyCode::ArrowUp]).is_empty());
+    assert_eq!(t.display(), Some((4405, 4500)));
+    assert!(dirty(&mut t).is_empty());
+    assert!(t.frame(239, &[]).is_empty());
+    for beat in 0..31 {
+        assert_eq!(
+            t.frame(if beat == 0 { 1 } else { 160 }, &[]),
+            [TurnSound::PresentedStrike]
+        );
+        let hero_hp = 4405 - 128 * ((beat + 1) / 2);
+        let foe_hp = (4500_i32 - 291 * (beat / 2 + 1)).max(0);
+        assert_eq!(t.display(), Some((hero_hp, foe_hp)));
+        assert!(dirty(&mut t).is_empty());
+    }
+    assert!(t.frame(299, &[]).is_empty());
+    assert!(dirty(&mut t).is_empty());
+    assert!(t.frame(1, &[]).is_empty());
+    assert_eq!(t.display(), None);
+    assert_eq!(
+        dirty(&mut t),
+        [BOSS].into_iter().chain(PRIZES).collect::<Vec<_>>()
+    );
+    assert!(t.frame(2000, &[]).is_empty());
+    assert!(dirty(&mut t).is_empty());
 }
