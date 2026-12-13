@@ -174,18 +174,18 @@ pub fn step_player(
     dir: Direction,
     rules: TurnRules,
 ) -> ActionResult {
-    step_with_melee(tower, stats, player, dir, rules, |_| {})
+    step_with_melee(tower, stats, player, dir, rules, |_, _| {})
 }
 
-/// Only a fully admitted, ordinary physical win emits a transcript. A
-/// preflight, special encounter, or substituted arrival effect never does.
+/// Only admitted, unmixed physical wins emit a transcript. The true Devil
+/// is the sole scripted exception, and only for its authored closing credit.
 pub(super) fn step_with_melee(
     tower: &mut Tower,
     stats: &mut PlayerStats,
     player: &mut Location,
     dir: Direction,
     rules: TurnRules,
-    on_melee: impl FnOnce(StrikePlan),
+    on_melee: impl FnOnce(StrikePlan, super::melee::Ending),
 ) -> ActionResult {
     if let Some(scene) = tower.tunnel {
         return scene
@@ -320,7 +320,7 @@ pub(super) fn step_with_melee(
     {
         return ActionResult::Bumped;
     }
-    let mut ordinary_win = None;
+    let mut physical_win = None;
     let previous = *player;
     let result = match tile {
         None => {
@@ -848,16 +848,12 @@ pub(super) fn step_with_melee(
                     && !tower.captain.scripted_fighter(target, enemy.id)
                     && !matches!(
                         target,
-                        octopus::CENTER
-                            | super::dragon::CENTER
-                            | archmage::BOSS
-                            | vampire::BOSS
-                            | super::finale::ACTOR
+                        octopus::CENTER | super::dragon::CENTER | archmage::BOSS | vampire::BOSS
                     )
                     && !super::demon::owns(target)
                     && !super::flyer::GUARDS.contains(&target)
                 {
-                    ordinary_win = strikes;
+                    physical_win = strikes;
                 }
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
@@ -887,10 +883,15 @@ pub(super) fn step_with_melee(
         }
         return ActionResult::GuardPulse { hp_lost };
     }
-    if let Some(plan) = ordinary_win
-        && matches!(result, ActionResult::Fought { dialogue: None, .. })
-    {
-        on_melee(plan);
+    if let (Some(plan), ActionResult::Fought { dialogue, .. }) = (physical_win, &result) {
+        use super::melee::Ending;
+        match (target, dialogue) {
+            (super::finale::ACTOR, Some(StoryBeat::Finale(super::finale::CREDITS))) => {
+                on_melee(plan, Ending::FinalCredits);
+            }
+            (site, None) if site != super::finale::ACTOR => on_melee(plan, Ending::Field),
+            _ => {}
+        }
     }
     result
 }

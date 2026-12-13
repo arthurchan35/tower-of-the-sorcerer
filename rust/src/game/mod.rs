@@ -196,7 +196,7 @@ fn advance_turn(
             }
             melee::Tick::Finished(done) => {
                 feedback.changed.write_batch(done.changes());
-                feedback.status.0 = done.summary;
+                done.finish(&mut feedback.status, &mut feedback.next_state);
             }
         }
         return;
@@ -230,17 +230,19 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
-    // A key sampled before the first reaction panel has ever been drawn
-    // cannot advance it, even on the update that applies that dialogue.
+    // A stale edge must not dismiss a reply or skip an unread closing credit.
+    let first_rendered_credit = feedback.melee.is_some()
+        && *feedback.state.get() == AppState::Dialogue(story::StoryBeat::Finale(finale::CREDITS));
     if feedback.state.is_changed()
-        && matches!(
-            feedback.state.get(),
-            AppState::Dialogue(
-                story::StoryBeat::Finale(finale::REACTION)
-                    | story::StoryBeat::AmbushLine(_)
-                    | story::StoryBeat::TunnelLine(_)
-            )
-        )
+        && (first_rendered_credit
+            || matches!(
+                feedback.state.get(),
+                AppState::Dialogue(
+                    story::StoryBeat::Finale(finale::REACTION)
+                        | story::StoryBeat::AmbushLine(_)
+                        | story::StoryBeat::TunnelLine(_)
+                )
+            ))
     {
         intents.clear();
         return;
@@ -613,10 +615,10 @@ fn advance_turn(
             &mut location,
             dir,
             rules,
-            |plan| strikes = Some(plan),
+            |plan, ending| strikes = Some((plan, ending)),
         );
         let summary = describe(&result);
-        if let (Some(playback), Some(plan), ActionResult::Fought { opened_gate, .. }) =
+        if let (Some(playback), Some((plan, ending)), ActionResult::Fought { opened_gate, .. }) =
             (feedback.melee.as_mut(), strikes, &result)
         {
             // The actor, seal and final HUD stay on their pre-win projection
@@ -624,6 +626,7 @@ fn advance_turn(
             playback.0 = Some(melee::Battle::new(
                 location,
                 plan,
+                ending,
                 *opened_gate,
                 summary,
                 feedback.real_time.elapsed(),

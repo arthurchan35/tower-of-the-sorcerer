@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use super::tiles::{TileSprite, sync_floor_tiles};
 use crate::game::{GameTurn, Player, TilePos, melee::Playback};
 
-/// Opt into paced ordinary fights when there is an actual presentation
+/// Opt into paced physical fights when there is an actual presentation
 /// consumer. Pure rules and a headless GamePlugin remain synchronous.
 pub struct MeleePresentationPlugin;
 

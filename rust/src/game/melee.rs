@@ -1,12 +1,15 @@
-//! Transient presentation of an already committed ordinary win. This is not
+//! Transient presentation of an already committed win. This is not
 //! a second turn, a timed combat simulation, or part of a saved Tower.
 use std::time::Duration;
 
+use crate::app_state::AppState;
 use bevy::prelude::*;
 
 use super::{
-    GateOpening, Location, TileChanged,
+    GateOpening, Location, StatusMessage, TileChanged, Tower,
     combat::{Strike, StrikePlan},
+    finale,
+    story::StoryBeat,
 };
 
 const READY: Duration = Duration::from_millis(240);
@@ -24,13 +27,21 @@ enum Beat {
     Strike(u32),
 }
 
+/// An ordinary win returns to the field. Only the true Devil has a pending credit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ending {
+    Field,
+    FinalCredits,
+}
+
 pub(crate) struct Battle {
+    ending: Ending,
     pub site: Location,
     plan: StrikePlan,
     beat: Beat,
     deadline: Duration,
     gate: Option<GateOpening>,
-    pub summary: String,
+    summary: String,
     pub slot_error: bool,
 }
 
@@ -38,11 +49,13 @@ impl Battle {
     pub(super) fn new(
         site: Location,
         plan: StrikePlan,
+        ending: Ending,
         gate: Option<GateOpening>,
         summary: String,
         now: Duration,
     ) -> Self {
         Self {
+            ending,
             site,
             plan,
             beat: Beat::Ready,
@@ -73,6 +86,21 @@ impl Battle {
         match self.beat {
             Beat::Ready => 0,
             Beat::Strike(index) => index + 1,
+        }
+    }
+
+    pub(super) fn holds_final_credits(&self, tower: &Tower, hero: Location) -> bool {
+        self.ending == Ending::FinalCredits
+            && self.site == finale::ACTOR
+            && hero == self.site
+            && tower.finale.complete()
+            && tower.finale.modal() == Some(finale::CREDITS)
+    }
+
+    pub(super) fn finish(self, status: &mut StatusMessage, next: &mut NextState<AppState>) {
+        status.0 = self.summary;
+        if self.ending == Ending::FinalCredits {
+            next.set(AppState::Dialogue(StoryBeat::Finale(finale::CREDITS)));
         }
     }
 

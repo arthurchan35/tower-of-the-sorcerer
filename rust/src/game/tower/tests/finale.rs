@@ -9,6 +9,7 @@ use crate::game::{
 use serde_json::json;
 use std::time::Duration;
 
+mod playback;
 mod reveal;
 
 // Follow the two thief lines and fifteen Devil lines, including their timed
