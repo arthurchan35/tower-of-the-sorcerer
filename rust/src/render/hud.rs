@@ -1,9 +1,7 @@
 use bevy::{ecs::system::SystemParam, prelude::*, ui::UiScale, window::PrimaryWindow};
 
 use crate::app_state::AppState;
-use crate::game::{
-    CurrentFloor, MerchantTradeReceipt, Player, PlayerStats, StatusMessage, Tower, story::StoryBeat,
-};
+use crate::game::{MerchantTradeReceipt, StatusMessage, story::StoryBeat};
 
 #[derive(Component)]
 pub(super) struct HudRoot;
@@ -68,163 +66,22 @@ fn compact_dialogue_layout() -> (Node, TextFont) {
     )
 }
 
+mod field;
+pub(crate) use field::InventoryView;
+pub use field::PaneHp;
+pub(super) use field::{apply_layout, portraits, show_drawer, sync_status, sync_values};
+
 pub fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         DialogueLabel,
-        Text::new(""),
+        Text::default(),
         dialogue_layout(false),
         TextColor(Color::srgb(1.0, 0.95, 0.83)),
         BackgroundColor(Color::srgba(0.08, 0.07, 0.10, 0.97)),
+        GlobalZIndex(10),
         Visibility::Hidden,
     ));
-    commands
-        .spawn((
-            HudRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(8.0),
-                left: Val::Px(8.0),
-                right: Val::Px(8.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
-                ..default()
-            },
-            Visibility::Inherited,
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.95, 0.95, 0.95)),
-                StatsLabel,
-            ));
-            // Equipment shares the second row with status, so longer loadouts
-            // don't wrap the main stat line down onto the board.
-            parent
-                .spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|row| {
-                    row.spawn((
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(14.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.75, 0.75, 0.80)),
-                        StatusLabel,
-                    ));
-                    row.spawn((
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(14.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.95, 0.85, 0.66)),
-                        EquipmentLabel,
-                    ));
-                });
-        });
-}
-
-pub(super) fn sync_stats(
-    current: Res<CurrentFloor>,
-    tower: Res<Tower>,
-    player: Query<Ref<PlayerStats>, With<Player>>,
-    mut stats_label: Query<(&mut Text, &mut Visibility), With<StatsLabel>>,
-    melee: Option<Res<crate::game::melee::Playback>>,
-    mut gear_label: Query<&mut Text, (With<EquipmentLabel>, Without<StatsLabel>)>,
-) {
-    let Ok(p) = player.single() else { return };
-    if !current.is_changed()
-        && !p.is_changed()
-        && !tower.is_changed()
-        && !melee.as_ref().is_some_and(|m| m.is_changed())
-    {
-        return;
-    }
-    let Ok((mut text, mut visible)) = stats_label.single_mut() else {
-        return;
-    };
-    // Keep the existing top-row footprint during combat; the footer owns
-    // both live HP values and the reward must not appear before the kill.
-    if crate::game::melee::active(melee) {
-        visible.set_if_neq(Visibility::Hidden);
-        return;
-    }
-    visible.set_if_neq(Visibility::Inherited);
-    **text = format!(
-        "Floor {}  HP {}  ATK {}  DEF {}  GOLD {}  KEYS Y{} B{} R{}",
-        current.0, p.health, p.attack, p.defense, p.gold, p.yellow_keys, p.blue_keys, p.red_keys,
-    );
-    if let Ok(mut gear) = gear_label.single_mut() {
-        **gear = [
-            p.has_lucky_coin.then_some("Lucky Coin"),
-            p.weapon.map(|w| w.name()),
-            p.shield.map(|s| s.name()),
-            p.has_cross.then_some("Cross"),
-            p.has_dragon_dagger.then_some("Dragon Dagger"),
-            p.has_freeze_charm.then_some("Freeze Charm [F]"),
-            tower.has_handbook().then_some("Handbook [K]"),
-            tower.has_notepad().then_some("Notepad [N]"),
-            tower.has_scepter().then_some("Scepter [PgUp/Dn]"),
-            tower.has_mirror().then_some("Mirror [M]"),
-            tower.has_earthquake().then_some("Earthquake [E]"),
-            tower.has_flyer().then_some("Up Flyer [U]"),
-            tower.has_down_flyer().then_some("Down Flyer [J]"),
-            p.has_pickaxe.then_some("Pickaxe [P]"),
-            p.has_bomb.then_some("Bomb [B]"),
-            p.has_holy_water.then_some("Holy Water [H]"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("  /  ");
-    }
-}
-
-pub(super) fn sync_status(
-    status: Res<StatusMessage>,
-    state: Res<State<AppState>>,
-    next: Res<NextState<AppState>>,
-    mut q: Query<(&mut Text, &mut Visibility), With<StatusLabel>>,
-    melee: Option<Res<crate::game::melee::Playback>>,
-) {
-    if !status.is_changed()
-        && !state.is_changed()
-        && !next.is_changed()
-        && !melee.as_ref().is_some_and(|m| m.is_changed())
-    {
-        return;
-    }
-    let Ok((mut text, mut visibility)) = q.single_mut() else {
-        return;
-    };
-    if crate::game::melee::active(melee) {
-        visibility.set_if_neq(Visibility::Hidden);
-        return;
-    }
-    if status.is_changed() {
-        **text = status.0.clone();
-    }
-    // Don't show an Enter prompt during the timed reveal. Keeping its normal
-    // layout footprint prevents the fitted board from jumping as it disappears.
-    visibility.set_if_neq(
-        if matches!(
-            state.get(),
-            AppState::FinaleReveal | AppState::AmbushMotion | AppState::TunnelMotion
-        ) || matches!(*next, NextState::Pending(AppState::TunnelMotion))
-        {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        },
-    );
+    field::spawn(&mut commands);
 }
 
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
@@ -233,6 +90,7 @@ enum CardLayout {
     Standard,
     LowHandbook,
     Compact,
+    CompactStory,
 }
 
 #[derive(SystemParam)]
@@ -243,11 +101,13 @@ pub(super) struct DialogueViewport<'w, 's> {
 }
 
 impl DialogueViewport<'_, '_> {
-    fn layout(&self, handbook: bool, small_card: bool) -> CardLayout {
+    fn layout(&self, handbook: bool, small_card: bool, story: bool) -> CardLayout {
         let viewport = self.window.single().map_or(Vec2::splat(800.), Window::size)
             / self.scale.as_ref().map_or(1., |s| s.0.max(0.01));
         if (handbook || small_card) && (viewport.x < 420. || viewport.y < 300.) {
             CardLayout::Compact
+        } else if story && (viewport.x < 300. || viewport.y < 200.) {
+            CardLayout::CompactStory
         } else if handbook && viewport.y <= 400. {
             CardLayout::LowHandbook
         } else {
@@ -325,6 +185,18 @@ pub(super) fn sync_dialogue(
     let layout = viewport.layout(
         handbook(display),
         farewell || trade(display) || (*display == AppState::Playing && *trade_ui.shows_receipt),
+        matches!(
+            display,
+            AppState::CampaignComplete
+                | AppState::Dialogue(
+                    StoryBeat::Finale(_)
+                        | StoryBeat::AmbushLine(_)
+                        | StoryBeat::TunnelLine(_)
+                        | StoryBeat::VampireVictory(_)
+                        | StoryBeat::KnightCharge
+                        | StoryBeat::KnightRetreat
+                )
+        ),
     );
     if !display_changed && layout == *viewport.applied && !fresh_receipt {
         return;
@@ -332,8 +204,12 @@ pub(super) fn sync_dialogue(
     let Ok((mut text, mut visibility, mut node, mut font)) = label.single_mut() else {
         return;
     };
-    let compact = layout == CardLayout::Compact;
-    if compact != (*viewport.applied == CardLayout::Compact)
+    let compact = matches!(layout, CardLayout::Compact | CardLayout::CompactStory);
+    if compact
+        != matches!(
+            *viewport.applied,
+            CardLayout::Compact | CardLayout::CompactStory
+        )
         && let Ok(mut visible) = hud.single_mut()
     {
         // Keep the board's layout footprint; only hide the wrapped text
@@ -345,7 +221,7 @@ pub(super) fn sync_dialogue(
         };
     }
     *viewport.applied = layout;
-    if compact {
+    if layout == CardLayout::Compact {
         (*node, *font) = compact_dialogue_layout();
         **text = if let AppState::Dialogue(beat @ StoryBeat::Handbook(_)) = display {
             format!("{}\n[Enter] Continue\n[Esc] Leave", beat.dialogue())
@@ -392,6 +268,14 @@ pub(super) fn sync_dialogue(
             node.bottom = Val::Px(4.);
         }
     }
+    // At 180×120 these stock story cards cropped dialogue or controls (the
+    // completion title could disappear entirely). Fit the same authored
+    // text in the compact shell, without adding pages, inputs or story beats.
+    if layout == CardLayout::CompactStory {
+        (*node, *font) = compact_dialogue_layout();
+        node.padding = UiRect::all(px(3.));
+        font.font_size = FontSize::Px(10.);
+    }
     if super::notepad::is_advice(display) {
         // This line shares the Notepad's responsive reader, even before acquisition.
         *visibility = Visibility::Hidden;
@@ -414,8 +298,13 @@ pub(super) fn sync_dialogue(
         let save = "[F5] Save victory";
         #[cfg(feature = "dev-tools")]
         let save = "Saving disabled in dev build";
+        let gap = if layout == CardLayout::CompactStory {
+            "\n"
+        } else {
+            "    "
+        };
         **text = format!(
-            "TOWER OF THE SORCERER\nCampaign complete\n{save}    [F9] Load game    [N] New game"
+            "TOWER OF THE SORCERER\nCampaign complete\n{save}{gap}[F9] Load game{gap}[N] New game"
         );
         *visibility = Visibility::Visible;
     } else {

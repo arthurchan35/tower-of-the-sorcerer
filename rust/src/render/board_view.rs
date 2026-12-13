@@ -1,155 +1,215 @@
-//! Fit the existing world camera, not the tiles or the screen-space UI.
-use bevy::{prelude::*, window::PrimaryWindow};
-
-use super::{TILE_PX, hud::HudRoot, tiles::MAP_Y_OFFSET};
+//! One layout in effective UI pixels for both the persistent HUD and the existing world camera.
+use super::{TILE_PX, tiles::MAP_Y_OFFSET};
 use crate::game::GRID_SIZE;
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+const WORLD: f32 = GRID_SIZE as f32 * TILE_PX;
 
-const BOARD: f32 = GRID_SIZE as f32 * TILE_PX;
-const SIDE: f32 = 16.;
-const BOTTOM: f32 = 32.;
-
-#[derive(Debug, PartialEq)]
-struct Frame {
-    world_per_pixel: f32,
-    camera_y: f32,
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Frame {
+    pub size: Vec2,
+    scale: f32,
+    pub compact: bool,
+    pub large: bool,
+    pub panes: [Rect; 2],
+    pub rail: Rect,
+    pub board: Rect,
+    pub footer: Rect,
+}
+impl Default for Frame {
+    fn default() -> Self {
+        Self::fit(Vec2::splat(800.), 1.).unwrap()
+    }
 }
 
 impl Frame {
-    fn fit(size: Vec2, hud_bottom: f32) -> Option<Self> {
-        let top = 64_f32.max(hud_bottom + 8.);
-        let side = BOARD.min(size.x - 2. * SIDE).min(size.y - top - BOTTOM);
-        if !size.is_finite() || !hud_bottom.is_finite() || side < 1. {
-            return None; // Minimized, or no room left: retain the last valid projection.
+    pub(super) fn fit(logical: Vec2, scale: f32) -> Option<Self> {
+        let size = logical / scale;
+        if !size.is_finite() || !scale.is_finite() || scale <= 0. {
+            return None;
         }
-        let world_per_pixel = BOARD / side;
-        // World Y points up. Center the board between the HUD and the bottom inset.
-        let camera_y = MAP_Y_OFFSET + (top - BOTTOM) * 0.5 * world_per_pixel;
+        let compact = size.x < 448. || size.y < 356.;
+        let large = size.x >= 680. && size.y >= 540.;
+        let tiny = size.y < 260. || size.x < 300.;
+        let inset = if tiny { 3. } else { 8. };
+        let gap = if tiny { 2. } else { 8. };
+        let rail_w = if compact {
+            0.
+        } else {
+            (size.x * 0.27).clamp(148., 210.)
+        };
+        let right = size.x - inset - rail_w - if compact { 0. } else { gap };
+        let pane_w = ((right - inset - gap) * 0.5).floor();
+        let pane_h = if tiny {
+            24.
+        } else if large {
+            68.
+        } else {
+            48.
+        };
+        let foot_h = if tiny {
+            31.
+        } else if large {
+            64.
+        } else {
+            44.
+        };
+        let panes = [
+            Rect::new(inset, inset, inset + pane_w, inset + pane_h),
+            Rect::new(inset + pane_w + gap, inset, right, inset + pane_h),
+        ];
+        let badge = if cfg!(feature = "dev-tools") {
+            if tiny { 10. } else { 16. }
+        } else {
+            0.
+        };
+        let footer = Rect::new(
+            inset,
+            size.y - inset - foot_h,
+            right,
+            size.y - inset - badge,
+        );
+        let board_gap = if !tiny && !large { 4. } else { gap };
+        let play = Rect::new(
+            inset,
+            panes[0].max.y + board_gap,
+            right,
+            footer.min.y - board_gap,
+        );
+        // Rect normalizes a reversed dimension. Refuse a minimized window *before* fitting.
+        if footer.min.y - board_gap <= panes[0].max.y + board_gap || pane_w < 1. {
+            return None;
+        }
+        let side = play.size().min_element().min(WORLD);
         Some(Self {
-            world_per_pixel,
-            camera_y,
+            size,
+            scale,
+            compact,
+            large,
+            panes,
+            footer,
+            rail: Rect::new(
+                size.x - inset - rail_w,
+                inset,
+                size.x - inset,
+                size.y - inset,
+            ),
+            board: Rect::from_center_size(play.center(), Vec2::splat(side)),
         })
     }
-}
-
-pub(super) fn fit_camera(
-    windows: Query<&Window, With<PrimaryWindow>>,
-    hud: Query<(&ComputedNode, &UiGlobalTransform), With<HudRoot>>,
-    mut cameras: Query<(&mut Projection, &mut Transform), With<Camera2d>>,
-) {
-    let (Ok(window), Ok((projection, transform))) = (windows.single(), cameras.single_mut()) else {
-        return;
-    };
-    // Update uses the last settled UI layout. Only the persistent top HUD counts;
-    // the handbook and other modal panels deliberately cover the board.
-    let hud_bottom = hud.single().map_or(0., |(node, global)| {
-        (global.translation.y + node.size().y * 0.5) / window.scale_factor()
-    });
-    let Some(frame) = Frame::fit(window.resolution.size(), hud_bottom) else {
-        return;
-    };
-    if let Some(mut scale) = projection.filter_map_unchanged(|p| match p {
-        Projection::Orthographic(ortho) => Some(&mut ortho.scale),
-        _ => None,
-    }) {
-        scale.set_if_neq(frame.world_per_pixel);
-        transform
-            .map_unchanged(|t| &mut t.translation.y)
-            .set_if_neq(frame.camera_y);
+    fn camera(self) -> (f32, Vec2) {
+        let world_per_ui = WORLD / self.board.width();
+        let shift = (self.board.center() - self.size * 0.5) * world_per_ui;
+        (
+            world_per_ui / self.scale,
+            Vec2::new(-shift.x, MAP_Y_OFFSET + shift.y),
+        )
+    }
+    pub(super) fn tiny(&self) -> bool {
+        self.panes[0].height() < 30.
     }
 }
-
+pub(super) fn measure(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    scale: Option<Res<UiScale>>,
+    mut frame: ResMut<Frame>,
+) {
+    if let Ok(w) = windows.single()
+        && let Some(new) = Frame::fit(w.size(), scale.map_or(1., |s| s.0))
+    {
+        frame.set_if_neq(new);
+    }
+}
+pub(super) fn fit_camera(
+    frame: Res<Frame>,
+    mut cameras: Query<(&mut Projection, &mut Transform), With<Camera2d>>,
+) {
+    if let Ok((projection, mut transform)) = cameras.single_mut()
+        && let Some(mut old_scale) = projection.filter_map_unchanged(|p| match p {
+            Projection::Orthographic(o) => Some(&mut o.scale),
+            _ => None,
+        })
+    {
+        let (s, center) = frame.camera();
+        old_scale.set_if_neq(s);
+        let z = transform.translation.z;
+        transform
+            .reborrow()
+            .map_unchanged(|t| &mut t.translation)
+            .set_if_neq(center.extend(z));
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::window::WindowResolution;
-
-    fn bounds(size: Vec2, frame: Frame) -> Rect {
-        let center = 0.5 * size + Vec2::Y * (frame.camera_y - MAP_Y_OFFSET) / frame.world_per_pixel;
-        Rect::from_center_size(center, Vec2::splat(BOARD / frame.world_per_pixel))
-    }
-
     #[test]
-    fn board_fits_wide_short_narrow_and_wrapped_hud() {
-        let default = Frame::fit(Vec2::splat(800.), 50.).unwrap();
-        assert_eq!(
-            default,
-            Frame {
-                world_per_pixel: 1.,
-                camera_y: 0.
-            }
-        );
-        assert_eq!(
-            bounds(Vec2::splat(800.), default),
-            Rect::new(48., 64., 752., 768.)
-        );
-        for (size, bottom, expected_side) in [
-            (Vec2::new(1280., 720.), 50., 624.),
-            (Vec2::new(480., 960.), 50., 448.),
-            (Vec2::new(640., 480.), 50., 384.),
-            (Vec2::new(480., 360.), 102., 218.),
-            (Vec2::new(1920., 1080.), 102., 704.),
-        ] {
-            let rect = bounds(size, Frame::fit(size, bottom).unwrap());
-            assert!((rect.width() - expected_side).abs() < 0.001);
-            assert!((rect.height() - expected_side).abs() < 0.001);
-            assert!(rect.min.x >= SIDE && rect.max.x <= size.x - SIDE);
-            assert!(rect.min.y >= bottom + 8. - 0.001 && rect.max.y <= size.y - BOTTOM + 0.001);
-        }
-        for size in [Vec2::ZERO, Vec2::splat(1.), Vec2::NAN] {
-            assert!(Frame::fit(size, 40.).is_none());
-        }
-    }
-
-    #[test]
-    fn camera_fits_same_logical_layout_at_both_display_scales_ignoring_other_panels() {
-        for dpi in [1., 2.] {
-            let mut app = App::new();
-            app.add_systems(Update, fit_camera);
-            let camera = app.world_mut().spawn(Camera2d).id();
-            app.world_mut().spawn((
-                PrimaryWindow,
-                Window {
-                    resolution: WindowResolution::new((480. * dpi) as u32, (360. * dpi) as u32)
-                        .with_scale_factor_override(dpi),
-                    ..default()
-                },
-            ));
-            app.world_mut().spawn((
-                HudRoot,
-                ComputedNode {
-                    size: Vec2::new(464., 64.) * dpi,
-                    ..default()
-                },
-                UiGlobalTransform::from_xy(240. * dpi, 40. * dpi),
-            ));
-            app.world_mut().spawn((
-                ComputedNode {
-                    size: Vec2::splat(240.) * dpi,
-                    ..default()
-                },
-                UiGlobalTransform::from_xy(240. * dpi, 180. * dpi),
-            ));
+    fn native_dpi_is_applied_by_window_and_ui_scale_only_once() {
+        use bevy::window::WindowResolution;
+        let mut app = App::new();
+        app.init_resource::<Frame>()
+            .insert_resource(UiScale(1.25))
+            .add_systems(Update, measure);
+        let id = app
+            .world_mut()
+            .spawn((Window::default(), PrimaryWindow))
+            .id();
+        for dpi in [1., 1.25, 2.] {
+            let logical = Vec2::new(600., 450.);
+            let physical = (logical * dpi).as_uvec2();
+            app.world_mut().get_mut::<Window>(id).unwrap().resolution =
+                WindowResolution::new(physical.x, physical.y).with_scale_factor_override(dpi);
             app.update();
-            let Projection::Orthographic(ortho) = app.world().get::<Projection>(camera).unwrap()
-            else {
-                panic!("expected the existing 2D camera")
-            };
-            let rect = bounds(
-                Vec2::new(480., 360.),
-                Frame {
-                    world_per_pixel: ortho.scale,
-                    camera_y: app.world().get::<Transform>(camera).unwrap().translation.y,
-                },
+            let measured = *app.world().resource::<Frame>();
+            // A fractional DPI may round the physical height down by half a pixel.
+            assert_eq!(
+                measured,
+                Frame::fit(physical.as_vec2() / dpi, 1.25).unwrap()
             );
-            assert!((rect.min.y - 80.).abs() < 0.001);
-            assert!((rect.max.y - 328.).abs() < 0.001);
-            assert!(
-                app.world()
-                    .get::<Camera>(camera)
-                    .unwrap()
-                    .viewport
-                    .is_none()
-            );
+            assert!(measured.size.distance(Vec2::new(480., 360.)) < 1.);
+            assert!(!measured.compact);
         }
+    }
+    #[test]
+    fn one_grid_fits_every_bucket_independently_of_gear_or_strike() {
+        for (w, h, compact) in [
+            (800, 800, false),
+            (480, 360, false),
+            (448, 356, false),
+            (447, 356, true),
+            (448, 355, true),
+            (180, 120, true),
+            (180, 800, true),
+            (800, 120, true),
+            (1920, 1080, false),
+        ] {
+            let size = Vec2::new(w as f32, h as f32);
+            for scale in [1., 1.25, 2.] {
+                let f = Frame::fit(size * scale, scale).unwrap();
+                assert_eq!(f.compact, compact);
+                assert_eq!(f.board.width(), f.board.height());
+                assert!(f.board.min.y >= f.panes[0].max.y && f.board.max.y <= f.footer.min.y);
+                assert!(f.board.min.x >= f.panes[0].min.x && f.board.max.x <= f.panes[1].max.x);
+                if !compact {
+                    assert!(f.panes[1].max.x < f.rail.min.x);
+                }
+                if (w, h) == (180, 120) {
+                    assert!(f.board.width() >= 55.);
+                }
+                let (s, c) = f.camera();
+                let project = |p: Vec2| size * 0.5 + (p - c) * Vec2::new(1., -1.) / (scale * s);
+                assert!(
+                    project(Vec2::new(-WORLD * 0.5, MAP_Y_OFFSET + WORLD * 0.5))
+                        .distance(f.board.min)
+                        < 0.001
+                );
+                assert!(
+                    project(Vec2::new(WORLD * 0.5, MAP_Y_OFFSET - WORLD * 0.5))
+                        .distance(f.board.max)
+                        < 0.001
+                );
+            }
+        }
+        assert!(Frame::fit(Vec2::ZERO, 1.).is_none());
+        assert!(Frame::fit(Vec2::NAN, 1.).is_none());
+        assert!(Frame::fit(Vec2::splat(480.), 0.).is_none());
     }
 }

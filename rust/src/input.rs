@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
 
 use crate::{
     app_state::AppState,
@@ -36,15 +36,36 @@ impl Plugin for InputPlugin {
     }
 }
 
+#[derive(SystemParam)]
+struct HudInput<'w, 's> {
+    cards: Query<'w, 's, &'static Visibility, With<crate::render::hud::DialogueLabel>>,
+    next: Res<'w, NextState<AppState>>,
+    frame: Option<Res<'w, crate::render::board_view::Frame>>,
+    inventory: Option<ResMut<'w, crate::render::hud::InventoryView>>,
+}
+
 fn keyboard_input(
     state: Res<State<AppState>>,
     keys: Res<ButtonInput<KeyCode>>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
     melee: Option<Res<crate::game::melee::Playback>>,
+    mut hud: HudInput,
     mut writer: MessageWriter<TurnIntent>,
     mut book: MessageWriter<BookInput>,
 ) {
-    if crate::game::melee::active(melee) {
+    let fighting = crate::game::melee::active(melee);
+    if let Some(view) = hud.inventory.as_mut() {
+        let compact = hud.frame.as_ref().is_some_and(|f| f.compact);
+        let stable = *state.get() == AppState::Playing
+            && matches!(*hud.next, NextState::Unchanged)
+            && !fighting
+            && !hud.cards.iter().any(|v| *v == Visibility::Visible)
+            && window.single().is_ok_and(|w| w.focused);
+        if crate::render::hud::InventoryView::handle(view, compact, stable, &keys) {
+            return;
+        }
+    }
+    if fighting {
         if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
             writer.write(TurnIntent::Confirm);
         }

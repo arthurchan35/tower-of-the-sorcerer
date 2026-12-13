@@ -36,6 +36,12 @@ fn footer(world: &mut World) -> Option<String> {
             .then(|| t.to_string())
     })
 }
+fn read_hp(w: &mut World) -> (String, String) {
+    use tower_of_the_sorcerer::render::hud::PaneHp;
+    let mut q = w.query::<(&PaneHp, &Text)>();
+    let mut label = |side| q.iter(w).find(|(s, _)| **s == side).unwrap().1.to_string();
+    (label(PaneHp::Hero), label(PaneHp::Foe))
+}
 #[test]
 fn both_sides_take_the_same_cell_while_gate_stats_and_cleanup_follow_only_the_final_hit() {
     let (mut app, hero) = staged();
@@ -62,9 +68,7 @@ fn both_sides_take_the_same_cell_while_gate_stats_and_cleanup_follow_only_the_fi
         };
         assert_eq!(
             footer(w),
-            Some(format!(
-                "{label}: -{damage}    [Enter] Finish\nHero HP {h}    Foe HP {f}"
-            ))
+            Some(format!("{label}: -{damage}    [Enter] Finish"))
         );
         assert_eq!(w.get::<TilePos>(hero), Some(&west));
         assert_eq!(
@@ -79,7 +83,12 @@ fn both_sides_take_the_same_cell_while_gate_stats_and_cleanup_follow_only_the_fi
             w.get::<Visibility>(prior[&west]) == Some(&Visibility::Hidden),
             index % 2 == 0
         );
-        assert_eq!(w.get::<Visibility>(stats), Some(&Visibility::Hidden));
+        assert_eq!(
+            read_hp(w),
+            (format!("HERO\nHP {h}"), format!("FOE\nHP {f}"))
+        );
+        assert_ne!(w.get::<Visibility>(stats), Some(&Visibility::Hidden));
+        assert!(w.get::<Text>(stats).unwrap().contains("Gold  106"));
         assert_eq!(tile_entities(w)[&gate], prior[&gate]);
         assert_eq!(w.get::<PlayerStats>(hero).unwrap().health, 836);
         assert_eq!(w.get::<PlayerStats>(hero).unwrap().gold, 118);
@@ -87,6 +96,10 @@ fn both_sides_take_the_same_cell_while_gate_stats_and_cleanup_follow_only_the_fi
         app.update();
     }
     assert!(footer(app.world_mut()).is_none());
+    assert_eq!(
+        read_hp(app.world_mut()),
+        ("HERO\nHP 836".into(), String::new())
+    );
     assert!(!tile_entities(app.world_mut()).contains_key(&west));
     assert!(app.world().get::<TileTransition>(hero).is_none());
     press(&mut app, &[KeyCode::ArrowRight]);
@@ -195,22 +208,10 @@ fn live_resize_reflows_the_same_strike_without_advancing_it_or_replacing_the_boa
     press(&mut app, &[KeyCode::ArrowLeft]);
     let cells = tile_entities(app.world_mut());
     for (width, height, content) in [
-        (
-            800,
-            800,
-            "Hero hits foe: -4    [Enter] Finish\nHero HP 1172    Foe HP 46",
-        ),
-        (180, 120, "Hero hits -4 Enter:skip\nHP Hero:1172 Foe:46"),
-        (
-            480,
-            360,
-            "Hero hits foe: -4    [Enter] Finish\nHero HP 1172    Foe HP 46",
-        ),
-        (
-            800,
-            800,
-            "Hero hits foe: -4    [Enter] Finish\nHero HP 1172    Foe HP 46",
-        ),
+        (800, 800, "Hero hits foe: -4    [Enter] Finish"),
+        (180, 120, "Hero hits -4 Enter:skip"),
+        (480, 360, "Hero hits foe: -4    [Enter] Finish"),
+        (800, 800, "Hero hits foe: -4    [Enter] Finish"),
     ] {
         app.world_mut()
             .get_mut::<Window>(window)
@@ -219,8 +220,83 @@ fn live_resize_reflows_the_same_strike_without_advancing_it_or_replacing_the_boa
             .set_physical_resolution(width, height);
         app.update();
         assert_eq!(footer(app.world_mut()).as_deref(), Some(content));
+        assert_eq!(
+            read_hp(app.world_mut()),
+            ("HERO\nHP 1172".into(), "FOE\nHP 46".into())
+        );
         assert_eq!(tile_entities(app.world_mut()), cells);
         assert_eq!(app.world().get::<TilePos>(hero), Some(&[8, 6].into()));
         assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 836);
     }
+}
+
+#[test]
+fn compact_inventory_claims_only_its_own_edges_and_relinquishes_checkpoint_and_book_controls() {
+    use KeyCode::*;
+    use bevy::window::PrimaryWindow;
+    let (mut app, hero) = staged();
+    let window = app
+        .world_mut()
+        .spawn((
+            PrimaryWindow,
+            Window {
+                resolution: (180, 120).into(),
+                ..default()
+            },
+        ))
+        .id();
+    app.update();
+    app.world_mut()
+        .get_mut::<tower_of_the_sorcerer::game::PlayerStats>(hero)
+        .unwrap()
+        .weapon = Some(tower_of_the_sorcerer::game::Weapon::IronSword);
+    app.update();
+    let at = *app.world().get::<TilePos>(hero).unwrap();
+    let visible = |w: &mut World| {
+        let mut q = w.query::<(&Text, &Visibility)>();
+        q.iter(w)
+            .find(|(t, v)| t.starts_with("INVENTORY") && **v != Visibility::Hidden)
+            .map(|(t, _)| t.to_string())
+    };
+    for keys in [
+        &[Tab, ArrowLeft][..],
+        &[ArrowLeft, KeyK, KeyN, KeyB],
+        &[Tab, ArrowLeft],
+    ] {
+        press(&mut app, keys);
+        assert!(visible(app.world_mut()).is_some());
+        assert!(footer(app.world_mut()).is_none());
+        assert_eq!(app.world().get::<TilePos>(hero), Some(&at));
+    }
+    assert!(visible(app.world_mut()).unwrap().contains("Iron Sword"));
+    press(&mut app, &[Escape, ArrowLeft]);
+    assert!(visible(app.world_mut()).is_none());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&at));
+    let slot = manual::Slot::new("compact-inventory-checkpoint");
+    app.insert_resource(tower_of_the_sorcerer::game::save_slot::SaveSlot::at(
+        slot.0.clone(),
+    ));
+    press(&mut app, &[Tab]);
+    press(&mut app, &[F9, ArrowLeft]);
+    assert!(visible(app.world_mut()).is_none());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&at));
+    press(&mut app, &[Tab]);
+    app.world_mut()
+        .get_mut::<Window>(window)
+        .unwrap()
+        .resolution
+        .set_physical_resolution(480, 360);
+    press(&mut app, &[ArrowLeft]);
+    assert!(visible(app.world_mut()).is_none());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&at));
+    press(&mut app, &[ArrowLeft]);
+    assert!(footer(app.world_mut()).is_some());
+    app.world_mut()
+        .get_mut::<Window>(window)
+        .unwrap()
+        .resolution
+        .set_physical_resolution(180, 120);
+    press(&mut app, &[Tab]);
+    assert!(visible(app.world_mut()).is_none());
+    press(&mut app, &[Enter]);
 }

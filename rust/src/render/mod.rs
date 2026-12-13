@@ -1,6 +1,6 @@
 mod ambush;
 pub mod animation;
-mod board_view;
+pub(crate) mod board_view;
 mod dragon_gate;
 mod handbook;
 mod melee;
@@ -31,6 +31,9 @@ pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<board_view::Frame>()
+            .init_resource::<hud::InventoryView>()
+            .add_systems(PreUpdate, board_view::measure);
         app.add_systems(
             Startup,
             (
@@ -97,7 +100,11 @@ impl Plugin for RenderPlugin {
                     .before(animation::tick_player_walk),
                 animation::tick_player_walk,
                 animation::animate_sprites.after(animation::tick_player_walk),
-                hud::sync_stats,
+                (hud::sync_values, hud::show_drawer).chain(),
+                hud::portraits
+                    .after(tiles::sync_floor_tiles)
+                    .after(animation::animate_sprites),
+                hud::apply_layout,
                 hud::sync_status,
                 hud::sync_dialogue,
             )

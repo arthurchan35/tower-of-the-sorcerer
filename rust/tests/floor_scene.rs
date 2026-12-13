@@ -558,7 +558,7 @@ fn equipment_upgrades_refresh_the_gear_label_and_remove_only_the_pickup() {
     assert_eq!((p.shield, p.defense), (Some(Shield::SilverShield), 40));
     assert_eq!(
         app.world().get::<Text>(gear).unwrap().as_str(),
-        "Iron Sword  /  Silver Shield"
+        "Iron Sword\nSilver Shield"
     );
 
     app.world_mut().insert_resource(CurrentFloor(17));
@@ -584,7 +584,7 @@ fn equipment_upgrades_refresh_the_gear_label_and_remove_only_the_pickup() {
     assert_eq!((p.weapon, p.attack), (Some(Weapon::SilverSword), 40));
     assert_eq!(
         app.world().get::<Text>(gear).unwrap().as_str(),
-        "Silver Sword  /  Silver Shield"
+        "Silver Sword\nSilver Shield"
     );
 }
 
