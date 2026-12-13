@@ -248,6 +248,7 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
                 [3, 1],
                 [3, 0],
                 [4, 0],
+                [5, 0],
             ]
             .map(TilePos::from),
         )

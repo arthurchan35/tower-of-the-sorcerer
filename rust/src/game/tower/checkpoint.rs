@@ -110,7 +110,8 @@ const F33_ELDER: &str = "tower-f01-f50-v19";
 const F45_ELDER: &str = "tower-f01-f50-v20";
 const F46_SYMMETRY_ELDER: &str = "tower-f01-f50-v21";
 const F41_WEST_BLUE: &str = "tower-f01-f50-v22";
-pub(super) const CONTENT: &str = "tower-f01-f50-v23";
+const F41_EAST_BLUE: &str = "tower-f01-f50-v23";
+pub(super) const CONTENT: &str = "tower-f01-f50-v24";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -554,7 +555,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let east_key_era = self.content == CONTENT;
+        let south_blue_era = self.content == CONTENT;
+        let east_key_era = south_blue_era || self.content == F41_EAST_BLUE;
         let west_key_era = east_key_era || self.content == F41_WEST_BLUE;
         let f46_elder_era = west_key_era || self.content == F46_SYMMETRY_ELDER;
         let f45_elder_era = f46_elder_era || self.content == F45_ELDER;
@@ -791,6 +793,10 @@ impl Checkpoint {
         ensure!(
             south_cache || !south_claimed,
             "F43 south cache was sealed in this revision"
+        );
+        ensure!(
+            south_blue_era || !claims(|s| s == foothold::F43_SOUTH_BLUE),
+            "F43 southern blue door was sealed in this revision"
         );
         let rim_claimed = claims(foothold::f43_east_rim);
         let lower_rim_claimed = claims(foothold::f43_lower_rim);

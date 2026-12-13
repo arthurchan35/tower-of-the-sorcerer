@@ -74,6 +74,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
     if (floor, at) == (WATER.site.floor, WATER.site.at) {
         return Some((Actor, WATER.actor, Tile::Story(WATER.offer)));
     }
+    if (floor, at) == (F43_SOUTH_BLUE.floor, F43_SOUTH_BLUE.at) {
+        return Some((Environment, 2, Tile::Door(DoorColor::Blue)));
+    }
     Some(match (floor, at.col, at.row) {
         (6, 7, 7) => (Actor, 7, Tile::Story(StoryBeat::EarlyBlueKeyOffer)),
         (6, 10, 9) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
@@ -133,11 +136,6 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
             Environment,
             1,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
-        ),
-        (43, 5, 0) => (
-            Environment,
-            2,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)),
         ),
         (43, 3, 7) => (Enemy, 27, Tile::Blocker(Blocker::DormantEnemy(27))),
         (43, 7, 0 | 3 | 4) | (43, 7..=9, 2 | 6) | (43, 9, 7) | (43, 3..=6, 3) | (43, 4..=5, 1) => {
@@ -340,10 +338,16 @@ pub(super) const F43_SOUTH_GATE: Location = Location {
     at: TilePos { col: 7, row: 1 },
 };
 
-/// The two dead ends on either side of the still-sealed blue door belong to
-/// this passage. The eastern mouth (8,1) was already reachable in v12.
+pub(super) const F43_SOUTH_BLUE: Location = Location {
+    floor: 43,
+    at: TilePos { col: 5, row: 0 },
+};
+
+/// Both routes around the southern loop lie behind the same yellow gate.
+/// The eastern mouth (8,1) was already reachable in v12.
 pub(super) fn f43_south_cache(s: Location) -> bool {
     s == F43_SOUTH_GATE
+        || s == F43_SOUTH_BLUE
         || (s.floor == 43
             && matches!(
                 (s.at.col, s.at.row),
