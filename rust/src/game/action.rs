@@ -852,7 +852,7 @@ pub(super) fn step_with_melee(
                     && !tower.captain.scripted_fighter(target, enemy.id)
                     && (target != octopus::CENTER || enemy.id == octopus::ID)
                     && (target != super::dragon::CENTER || enemy.id == super::dragon::ID)
-                    && !matches!(target, archmage::BOSS | vampire::BOSS)
+                    && target != vampire::BOSS
                     && !super::flyer::GUARDS.contains(&target)
                 {
                     physical_win = strikes;
