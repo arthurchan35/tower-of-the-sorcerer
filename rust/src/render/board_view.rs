@@ -171,6 +171,7 @@ mod tests {
     #[test]
     fn one_grid_fits_every_bucket_independently_of_gear_or_strike() {
         for (w, h, compact) in [
+            (960, 880, false),
             (800, 800, false),
             (480, 360, false),
             (448, 356, false),
@@ -191,8 +192,12 @@ mod tests {
                 if !compact {
                     assert!(f.panes[1].max.x < f.rail.min.x);
                 }
-                if (w, h) == (180, 120) {
-                    assert!(f.board.width() >= 55.);
+                match (w, h) {
+                    (960, 880) => assert_eq!(f.board.width(), WORLD),
+                    (800, 800) => assert_eq!(f.board.width(), 566.),
+                    (480, 360) => assert_eq!(f.board.width(), 244.),
+                    (180, 120) => assert!(f.board.width() >= 55.),
+                    _ => {}
                 }
                 let (s, c) = f.camera();
                 let project = |p: Vec2| size * 0.5 + (p - c) * Vec2::new(1., -1.) / (scale * s);
