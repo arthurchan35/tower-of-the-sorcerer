@@ -116,3 +116,86 @@ fn refused_dragon_and_full_scene_cuts_never_project_a_gate_over_the_board() {
     assert_eq!(app.world().get::<TilePos>(hero), Some(&SEAL));
     assert_eq!(frame(&mut app), None);
 }
+
+#[test]
+fn the_live_dragon_and_gate_stay_put_until_the_same_finish_reveals_all_four_ground_items() {
+    use tower_of_the_sorcerer::render::TILE_PX;
+    for col in 4..=6 {
+        let mut app = game_with_melee(true);
+        let hero = singleton::<With<Player>>(app.world_mut());
+        app.insert_resource(CurrentFloor(35));
+        app.world_mut().entity_mut(hero).insert((
+            TilePos::new(col, 3),
+            PlayerStats {
+                health: 3241,
+                attack: 501,
+                defense: 432,
+                has_dragon_dagger: true,
+                ..default()
+            },
+        ));
+        app.update();
+        let before = tile_entities(app.world_mut());
+        let center = TilePos::new(5, 5);
+        let actor = before[&center];
+        let landing = TilePos::new(col, 4);
+        walk_up(&mut app);
+        for beat in 0..=5 {
+            let hero_hit = beat % 2 == 1;
+            let w = app.world_mut();
+            assert_eq!(tile_entities(w), before);
+            assert_eq!(
+                w.get::<Sprite>(actor).unwrap().custom_size,
+                Some(Vec2::splat(3. * TILE_PX))
+            );
+            assert_eq!(
+                w.get::<Transform>(actor).unwrap().translation.truncate(),
+                tile_to_world(center).truncate()
+            );
+            assert_eq!(
+                w.get::<Transform>(hero).unwrap().translation,
+                tile_to_world(landing).with_z(1.)
+            );
+            assert_eq!(
+                w.get::<Visibility>(hero) != Some(&Visibility::Hidden),
+                hero_hit
+            );
+            assert_eq!(
+                w.get::<Visibility>(actor) == Some(&Visibility::Hidden),
+                hero_hit
+            );
+            assert_eq!(frame(&mut app), None);
+            let ms = match beat {
+                0 => 240,
+                5 => 300,
+                _ => 160,
+            };
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                ms,
+            )));
+            app.update();
+        }
+        assert_eq!(frame(&mut app), Some(3));
+        let after = tile_entities(app.world_mut());
+        assert!(!after.contains_key(&SEAL));
+        assert_ne!(after[&center], actor);
+        for pos in [[4, 6], [5, 6], [6, 6]] {
+            assert!(!before.contains_key(&pos.into()) && after.contains_key(&pos.into()));
+        }
+        assert!(
+            before
+                .iter()
+                .all(|(p, id)| *p == center || *p == SEAL || after.get(p) == Some(id))
+        );
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            84,
+        )));
+        if col == 4 {
+            app.insert_resource(CurrentFloor(35));
+        } // same-floor cut during the opening frame
+        for expected in [Some(7), Some(11), Some(15), None, None] {
+            app.update();
+            assert_eq!(frame(&mut app), if col == 4 { None } else { expected });
+        }
+    }
+}

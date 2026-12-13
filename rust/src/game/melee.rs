@@ -6,7 +6,7 @@ use crate::app_state::AppState;
 use bevy::prelude::*;
 
 use super::{
-    DemonCue, GateOpening, Location, StatusMessage, TileChanged, TilePos, Tower,
+    DemonCue, DragonGateOpened, GateOpening, Location, StatusMessage, TileChanged, TilePos, Tower,
     combat::{Strike, StrikePlan},
     finale,
     story::StoryBeat,
@@ -102,7 +102,14 @@ impl Battle {
             && tower.finale.modal() == Some(finale::CREDITS)
     }
 
-    pub(super) fn finish(self, status: &mut StatusMessage, next: &mut NextState<AppState>) {
+    pub(super) fn finish(
+        self,
+        tiles: &mut Messages<TileChanged>,
+        dragon_gate: &mut MessageWriter<DragonGateOpened>,
+        status: &mut StatusMessage,
+        next: &mut NextState<AppState>,
+    ) {
+        super::reveal_defeat(self.enemy, self.gate, tiles, dragon_gate);
         status.0 = self.summary;
         let beat = match self.ending {
             Ending::Field => return,
@@ -110,12 +117,6 @@ impl Battle {
             Ending::DemonLaugh => StoryBeat::Demon(DemonCue::Laugh),
         };
         next.set(AppState::Dialogue(beat));
-    }
-
-    pub(super) fn changes(&self) -> impl Iterator<Item = TileChanged> + '_ {
-        std::iter::once(self.enemy)
-            .chain(self.gate.iter().flat_map(|g| g.cells().iter().copied()))
-            .map(TileChanged)
     }
 }
 
