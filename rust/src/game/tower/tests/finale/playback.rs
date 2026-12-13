@@ -2,70 +2,19 @@
 use super::*;
 use crate::{
     app_state::AppState,
-    game::{GamePlugin, Player, StatusMessage, TurnSound, melee::Playback, save_slot::SaveSlot},
-    input::InputPlugin,
+    game::{Player, StatusMessage, TurnSound, tower::tests::boss_playback::Trial},
 };
-use bevy::{prelude::*, state::app::StatesPlugin, time::TimeUpdateStrategy};
-use std::{fs, path::PathBuf};
+use bevy::prelude::*;
+use std::fs;
 
 const CREDITS: AppState = AppState::Dialogue(StoryBeat::Finale(ending::CREDITS));
 
-struct Trial {
-    app: App,
-    path: PathBuf,
-    ready: Vec<u8>,
-}
-
 impl Trial {
-    fn new() -> Self {
+    fn finale() -> Self {
         let mut r = capable();
         r.step(Up);
         finish_speech(&mut r);
-        let ready = serde_json::to_vec(&save(&r)).unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "tower-f50-playback-{}-{:?}.json",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        fs::write(&path, &ready).unwrap();
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin, GamePlugin, InputPlugin))
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<Playback>()
-            .insert_resource(SaveSlot::at(path.clone()));
-        let mut t = Self { app, path, ready };
-        t.frame(0, &[]);
-        t.frame(0, &[KeyCode::F9]);
-        t
-    }
-    fn frame(&mut self, millis: u64, keys: &[KeyCode]) -> Vec<TurnSound> {
-        self.app
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-                millis,
-            )));
-        let w = self.app.world_mut();
-        let mut input = w.resource_mut::<ButtonInput<KeyCode>>();
-        input.reset_all();
-        for &key in keys {
-            input.press(key);
-        }
-        self.app.update();
-        self.app
-            .world_mut()
-            .resource_mut::<Messages<TurnSound>>()
-            .drain()
-            .collect()
-    }
-    fn display(&self) -> Option<(i32, i32)> {
-        self.app
-            .world()
-            .resource::<Playback>()
-            .0
-            .as_ref()
-            .map(|b| b.displayed_hp())
-    }
-    fn state(&self) -> AppState {
-        *self.app.world().resource::<State<AppState>>().get()
+        Self::new(&save(&r))
     }
     fn start(&mut self) {
         assert!(self.frame(0, &[KeyCode::ArrowUp]).is_empty());
@@ -91,15 +40,10 @@ impl Trial {
         assert_eq!(self.state(), AppState::CampaignComplete);
     }
 }
-impl Drop for Trial {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
-}
 
 #[test]
 fn true_devil_shows_all_fifteen_beats_before_unread_credits() {
-    let mut t = Trial::new();
+    let mut t = Trial::finale();
     t.start();
     assert!(t.frame(239, &[]).is_empty());
     for i in 0..15 {
@@ -139,7 +83,7 @@ fn true_devil_shows_all_fifteen_beats_before_unread_credits() {
 #[test]
 fn final_skip_and_early_checkpoint_do_not_confirm_or_write_before_credits() {
     for skip in [KeyCode::Enter, KeyCode::F5] {
-        let mut t = Trial::new();
+        let mut t = Trial::finale();
         t.start();
         assert!(t.frame(5, &[skip, KeyCode::ArrowDown]).is_empty());
         assert_eq!(t.display(), None);
@@ -158,7 +102,7 @@ fn final_skip_and_early_checkpoint_do_not_confirm_or_write_before_credits() {
 
 #[test]
 fn staged_f9_cancels_only_this_pending_credit_and_wins_over_f5_or_confirm() {
-    let mut t = Trial::new();
+    let mut t = Trial::finale();
     t.start();
     assert_eq!(t.frame(240, &[]), [TurnSound::PresentedStrike]);
     assert!(
@@ -176,7 +120,7 @@ fn staged_f9_cancels_only_this_pending_credit_and_wins_over_f5_or_confirm() {
 
 #[test]
 fn the_checkpoint_exception_requires_the_actual_boss_site_and_pending_scene() {
-    let mut t = Trial::new();
+    let mut t = Trial::finale();
     t.start();
     // A stale presentation from a different location is not permission to load.
     let w = t.app.world_mut();
