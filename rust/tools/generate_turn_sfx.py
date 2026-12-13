@@ -9,7 +9,7 @@ import wave
 
 AUDIO = Path(__file__).resolve().parents[1] / "assets/audio"
 RATE = 24000
-LENGTHS = {"unlock": 132, "pickup": 171, "melee": 108, "stairs": 154}  # milliseconds
+LENGTHS = {"unlock": 132, "pickup": 171, "melee": 108, "stairs": 418}  # milliseconds
 
 
 def tone(i, hz):
@@ -27,8 +27,27 @@ def pulse(i, start, length, attack, signal):
     return signal * min(t, attack) * (length - 1 - t) ** 2 // (attack * length ** 2)
 
 
+def stone_treads(i, noise, low, sole):
+    # (heel onset in ms, weight %, sole resonance in Hz, delay to toe in ms).
+    # The boot rolls heel-to-toe within each tread, not as two separate taps.
+    ms = RATE // 1000
+    for start, weight, hz, toe in ((24, 70, 143, 22), (119, 57, 161, 25),
+                                   (225, 66, 148, 20), (329, 54, 157, 24)):
+        t = i - start * ms
+        if not 0 <= t < (toe + 45) * ms:
+            continue
+        # Stone takes the initial weight with a short, damped knock. Filtered
+        # noise supplies most of the sole texture; there's no pitched tail.
+        heel = pulse(t, 0, 29 * ms, 2 * ms, tone(t, hz) + sole * 2)
+        edge = pulse(t, 0, 10 * ms, ms, (noise - low) // 5)
+        roll = pulse(t, 0, 56 * ms, 5 * ms, low)
+        scuff = pulse(t, toe * ms, 45 * ms, 5 * ms, low - sole + noise // 8)
+        return (heel + edge + roll + scuff) * weight // 100
+    return 0
+
+
 def render(name):
-    pcm, seed, low = bytearray(), 0x70A5, 0
+    pcm, seed, low, sole = bytearray(), 0x70A5, 0, 0
     for i in range(LENGTHS[name] * RATE // 1000):
         seed = (1664525 * seed + 1013904223) & 0xffffffff
         noise = (seed >> 16) - 32768
@@ -41,14 +60,8 @@ def render(name):
             value = (pulse(i, 0, 1540, 125, tone(i, 660) + tone(i, 1320) // 4)
                      + pulse(i, 1536, 2520, 120, tone(i - 1536, 990) + tone(i - 1536, 1980) // 5))
         elif name == "stairs":
-            # A pair of hollow tread taps. Offset the quieter second contact;
-            # its shorter, lower resonance settles without a musical tail.
-            # Leave the decoder's initial buffer quiet so both taps keep their
-            # pitch when a higher-rate playback device starts this mono clip.
-            first = i - 528
-            second = first - 1512
-            value = (pulse(first, 0, 1512, 42, tone(first, 208) + tone(first, 571) // 3 + low // 3)
-                     + pulse(second, 0, 1656, 55, (tone(second, 166) + tone(second, 433) // 3 + low // 4) * 3 // 4))
+            sole += (low - sole) // 12
+            value = stone_treads(i, noise, low, sole)
         else:
             # A short noisy contact over a low resonant body, without a pitched reward tail.
             value = (pulse(i, 0, 570, 25, noise // 3)
