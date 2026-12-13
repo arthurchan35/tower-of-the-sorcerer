@@ -850,7 +850,6 @@ pub(super) fn step_with_melee(
                         target,
                         octopus::CENTER | super::dragon::CENTER | archmage::BOSS | vampire::BOSS
                     )
-                    && !super::demon::owns(target)
                     && !super::flyer::GUARDS.contains(&target)
                 {
                     physical_win = strikes;
@@ -889,7 +888,14 @@ pub(super) fn step_with_melee(
             (super::finale::ACTOR, Some(StoryBeat::Finale(super::finale::CREDITS))) => {
                 on_melee(plan, Ending::FinalCredits);
             }
-            (site, None) if site != super::finale::ACTOR => on_melee(plan, Ending::Field),
+            // Only victory over the court's actual King (ID 33) returns this cue.
+            // Court guards, even the one that triggers Weakness, are not ordinary fights.
+            (super::demon::BOSS, Some(StoryBeat::Demon(super::DemonCue::Laugh))) => {
+                on_melee(plan, Ending::DemonLaugh);
+            }
+            (site, None) if site != super::finale::ACTOR && !super::demon::owns(site) => {
+                on_melee(plan, Ending::Field);
+            }
             _ => {}
         }
     }

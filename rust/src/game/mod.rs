@@ -181,11 +181,12 @@ fn advance_turn(
     {
         let skip = intents.read().any(|i| matches!(i, TurnIntent::Confirm));
         intents.clear();
-        // Give a failed load its own visible frame, even at the last deadline.
+        // If the slot request left playback intact, it was refused or failed.
+        // Do not also skip, strike or finish on that key edge.
         if feedback
             .keys
             .as_ref()
-            .is_some_and(|k| k.just_pressed(KeyCode::F9))
+            .is_some_and(|k| k.just_pressed(KeyCode::F5) || k.just_pressed(KeyCode::F9))
         {
             return;
         }
@@ -230,11 +231,17 @@ fn advance_turn(
         floor: current.0,
         at: *pos,
     };
-    // A stale edge must not dismiss a reply or skip an unread closing credit.
-    let first_rendered_credit = feedback.melee.is_some()
-        && *feedback.state.get() == AppState::Dialogue(story::StoryBeat::Finale(finale::CREDITS));
+    // Never confirm a boss's unread aftermath on its first presented frame.
+    let first_rendered_aftermath = feedback.melee.is_some()
+        && matches!(
+            feedback.state.get(),
+            AppState::Dialogue(
+                story::StoryBeat::Finale(finale::CREDITS)
+                    | story::StoryBeat::Demon(DemonCue::Laugh | DemonCue::Farewell)
+            )
+        );
     if feedback.state.is_changed()
-        && (first_rendered_credit
+        && (first_rendered_aftermath
             || matches!(
                 feedback.state.get(),
                 AppState::Dialogue(

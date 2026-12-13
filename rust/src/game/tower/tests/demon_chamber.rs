@@ -18,6 +18,8 @@ use std::{
     sync::OnceLock,
 };
 
+mod playback;
+
 fn entrance() -> Run {
     static ENTRANCE: OnceLock<Value> = OnceLock::new();
     let slot = ENTRANCE.get_or_init(|| {

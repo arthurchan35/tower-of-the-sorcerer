@@ -6,7 +6,7 @@ use crate::app_state::AppState;
 use bevy::prelude::*;
 
 use super::{
-    GateOpening, Location, StatusMessage, TileChanged, Tower,
+    DemonCue, GateOpening, Location, StatusMessage, TileChanged, Tower,
     combat::{Strike, StrikePlan},
     finale,
     story::StoryBeat,
@@ -27,11 +27,12 @@ enum Beat {
     Strike(u32),
 }
 
-/// An ordinary win returns to the field. Only the true Devil has a pending credit.
+/// Resume only the specific aftermath earned by the committed fight.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Ending {
     Field,
     FinalCredits,
+    DemonLaugh,
 }
 
 pub(crate) struct Battle {
@@ -99,9 +100,12 @@ impl Battle {
 
     pub(super) fn finish(self, status: &mut StatusMessage, next: &mut NextState<AppState>) {
         status.0 = self.summary;
-        if self.ending == Ending::FinalCredits {
-            next.set(AppState::Dialogue(StoryBeat::Finale(finale::CREDITS)));
-        }
+        let beat = match self.ending {
+            Ending::Field => return,
+            Ending::FinalCredits => StoryBeat::Finale(finale::CREDITS),
+            Ending::DemonLaugh => StoryBeat::Demon(DemonCue::Laugh),
+        };
+        next.set(AppState::Dialogue(beat));
     }
 
     pub(super) fn changes(&self) -> impl Iterator<Item = TileChanged> + '_ {

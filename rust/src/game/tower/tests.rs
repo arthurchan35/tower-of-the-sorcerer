@@ -317,6 +317,7 @@ mod west_pocket;
 mod west_supplies;
 mod wizard_antechamber;
 
+mod boss_playback;
 mod bottom_cache;
 mod demon_chamber;
 mod east_rim;
