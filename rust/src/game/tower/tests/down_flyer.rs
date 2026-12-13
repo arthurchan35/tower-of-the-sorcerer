@@ -531,7 +531,7 @@ fn west_ground_blue_is_one_stable_pickup_from_either_berth() {
         assert_eq!(r.tower.down_flyer, None);
         assert_eq!(
             r.tower.floor(41).get([7, 10].into()),
-            Some(&Tile::Blocker(Blocker::DormantItem(2)))
+            Some(&Tile::Item(ItemKind::BlueKey))
         );
         restore(&mut r);
     }
@@ -649,5 +649,10 @@ fn west_blue_checkpoint_rejects_fake_history_and_unpaid_access() {
     drop_delta(&mut moved, event::WEST_KEY);
     append(&mut moved, loc(41, 7, 10), "empty");
     moved["hero"] = before["hero"].clone();
-    assert!(load(moved).is_err(), "no second pickup on the east side");
+    assert!(
+        load(moved).is_err(),
+        "a west receipt cannot move to the unrevealed east pocket"
+    );
 }
+
+mod blue_keys;

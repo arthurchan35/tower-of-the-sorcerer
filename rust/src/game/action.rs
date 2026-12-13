@@ -656,11 +656,11 @@ pub(super) fn step_with_melee(
             {
                 return ActionResult::ArchmageRewardLimit;
             }
-            let west_key = site == super::down_flyer::WEST_KEY && kind == ItemKind::BlueKey;
-            if west_key && !super::down_flyer::may_take_west_key(tower, *player, rules) {
+            let wing_key = kind == ItemKind::BlueKey && super::down_flyer::KEYS.contains(&site);
+            if wing_key && !super::down_flyer::may_take_key(tower, *player, site, rules) {
                 return ActionResult::Bumped;
             }
-            if west_key || super::east_wing::inside(site) {
+            if wing_key || super::east_wing::inside(site) {
                 let held = match kind {
                     ItemKind::YellowKey => stats.yellow_keys,
                     ItemKind::BlueKey => stats.blue_keys,
