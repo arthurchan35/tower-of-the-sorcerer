@@ -408,12 +408,12 @@ pub(in crate::render) fn portraits(
     let active = playback
         .as_ref()
         .and_then(|p| p.0.as_ref())
-        .filter(|b| b.site.floor == current.0);
+        .filter(|b| b.enemy.floor == current.0);
     let hp = active.map(|b| b.displayed_hp());
     let foe = active.and_then(|b| {
         tiles
             .iter()
-            .find(|(at, _)| **at == b.site.at)
+            .find(|(at, _)| **at == b.enemy.at)
             .map(|(_, s)| s)
     });
     for (p, mut im, mut v) in &mut images {

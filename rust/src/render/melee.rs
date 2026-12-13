@@ -1,4 +1,4 @@
-//! Show the two existing sprites on the contested tile, never a second actor.
+//! Show the two existing sprites at their own anchors, never a second actor.
 use bevy::prelude::*;
 
 use super::tiles::{TileSprite, sync_floor_tiles};
@@ -30,7 +30,7 @@ fn actors(
     }
     for (&at, mut visible, hero) in &mut actors {
         if let Some(b) = &playback.0
-            && at == b.site.at
+            && at == if hero { b.landing } else { b.enemy.at }
         {
             visible.set_if_neq(if b.strike().is_some_and(|s| s.hero_attacks) == hero {
                 Visibility::Inherited
