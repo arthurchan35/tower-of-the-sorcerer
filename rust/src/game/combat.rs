@@ -69,6 +69,10 @@ pub(crate) struct Strike {
 }
 
 impl StrikePlan {
+    pub(crate) fn initial_hp(self) -> (i32, i32) {
+        (self.hero_hp, self.foe_hp)
+    }
+
     pub(crate) fn len(self) -> u32 {
         self.hero_hits * 2 - 1
     }

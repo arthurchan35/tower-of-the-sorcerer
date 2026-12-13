@@ -409,7 +409,7 @@ pub(in crate::render) fn portraits(
         .as_ref()
         .and_then(|p| p.0.as_ref())
         .filter(|b| b.site.floor == current.0);
-    let hit = active.map(|b| b.strike());
+    let hp = active.map(|b| b.displayed_hp());
     let foe = active.and_then(|b| {
         tiles
             .iter()
@@ -448,8 +448,8 @@ pub(in crate::render) fn portraits(
     }
     for (side, mut label) in &mut labels {
         let text = match side {
-            PaneHp::Hero => format!("HERO\nHP {}", hit.map_or(stats.health, |s| s.hero_hp)),
-            PaneHp::Foe => hit.map_or_else(String::new, |s| format!("FOE\nHP {}", s.foe_hp)),
+            PaneHp::Hero => format!("HERO\nHP {}", hp.map_or(stats.health, |(h, _)| h)),
+            PaneHp::Foe => hp.map_or_else(String::new, |(_, f)| format!("FOE\nHP {f}")),
         };
         label.set_if_neq(Text::new(text));
     }
@@ -494,16 +494,21 @@ pub(in crate::render) fn sync_status(
     let lines = (frame.footer.height() / leading).floor().max(1.) as usize;
     let active = playback.as_ref().and_then(|p| p.0.as_ref());
     let content = if let Some(b) = active {
-        let hit = b.strike();
-        let who = if hit.hero_attacks { "Hero" } else { "Foe" };
-        let line = if frame.compact {
-            format!("{who} hits {} Enter:skip", -hit.damage)
-        } else {
-            format!(
-                "{who} hits {}: {}    [Enter] Finish",
-                if hit.hero_attacks { "foe" } else { "hero" },
-                -hit.damage
-            )
+        let line = match b.strike() {
+            None if frame.compact => "Ready  Enter:skip".into(),
+            None => "Ready    [Enter] Finish".into(),
+            Some(hit) => {
+                let who = if hit.hero_attacks { "Hero" } else { "Foe" };
+                if frame.compact {
+                    format!("{who} hits {} Enter:skip", -hit.damage)
+                } else {
+                    format!(
+                        "{who} hits {}: {}    [Enter] Finish",
+                        if hit.hero_attacks { "foe" } else { "hero" },
+                        -hit.damage
+                    )
+                }
+            }
         };
         if b.slot_error {
             format!("{line}\n{}", status.0)

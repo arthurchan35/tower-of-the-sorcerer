@@ -123,7 +123,13 @@ fn press(app: &mut App, key: KeyCode) -> Vec<TurnSound> {
 fn each_displayed_attack_has_one_impact_even_after_stalls_and_on_zero_damage() {
     use TurnSound::PresentedStrike;
     let mut app = guard(38, true);
-    assert_eq!(step(&mut app, Direction::Left), [PresentedStrike]);
+    assert!(step(&mut app, Direction::Left).is_empty());
+    assert_eq!(voices(&mut app), 0);
+    let ready = app.world().resource::<Playback>().0.as_ref().unwrap();
+    assert!(ready.ready());
+    assert_eq!(ready.displayed_hp(), (1000, 50));
+    assert!(advance(&mut app, 239).is_empty());
+    assert_eq!(advance(&mut app, 1), [PresentedStrike]);
     let clip = app.world().resource::<Clips>().melee.clone();
     assert_eq!(playing(&mut app).as_slice(), std::slice::from_ref(&clip));
 
@@ -134,7 +140,8 @@ fn each_displayed_attack_has_one_impact_even_after_stalls_and_on_zero_damage() {
             .0
             .as_ref()
             .unwrap()
-            .strike();
+            .strike()
+            .unwrap();
         assert_eq!(strike.hero_attacks, i % 2 == 0);
         assert_eq!(strike.damage, [16, 0, 16, 0, 16, 0, 2][i]);
         assert!(advance(&mut app, 80).is_empty()); // still holding this exact beat
@@ -145,7 +152,7 @@ fn each_displayed_attack_has_one_impact_even_after_stalls_and_on_zero_damage() {
                 .as_ref()
                 .unwrap()
                 .strike(),
-            strike
+            Some(strike)
         );
         let next = advance(&mut app, 1000); // must advance only one index, never burst
         if i < 6 {
@@ -180,10 +187,8 @@ fn paced_game_emits_the_full_f8_sequence_without_an_audio_consumer() {
         .init_resource::<ButtonInput<KeyCode>>();
     app.update();
     let hero = f8_stance(&mut app);
-    assert_eq!(
-        step(&mut app, Direction::Left),
-        [TurnSound::PresentedStrike]
-    );
+    assert!(step(&mut app, Direction::Left).is_empty());
+    assert_eq!(advance(&mut app, 1000), [TurnSound::PresentedStrike]);
     for _ in 1..25 {
         assert_eq!(advance(&mut app, 200), [TurnSound::PresentedStrike]);
     }
@@ -195,17 +200,20 @@ fn paced_game_emits_the_full_f8_sequence_without_an_audio_consumer() {
 
 #[test]
 fn one_hit_instant_and_refused_fights_are_distinct() {
-    for (attack, paced, expected) in [
-        (100, true, Some(TurnSound::PresentedStrike)),
-        (38, false, Some(TurnSound::Melee)), // old instant consumer
-        (22, true, None),                    // no penetration
+    for (attack, paced, on_contact, after_ready) in [
+        (100, true, None, Some(TurnSound::PresentedStrike)),
+        (38, false, Some(TurnSound::Melee), None), // old instant consumer
+        (22, true, None, None),                    // no penetration
     ] {
         let mut app = guard(attack, paced);
         assert_eq!(
             step(&mut app, Direction::Left),
-            expected.into_iter().collect::<Vec<_>>()
+            on_contact.into_iter().collect::<Vec<_>>()
         );
-        assert!(advance(&mut app, 1000).is_empty());
+        assert_eq!(
+            advance(&mut app, 240),
+            after_ready.into_iter().collect::<Vec<_>>()
+        );
         assert!(advance(&mut app, 1000).is_empty());
         assert!(
             app.world()
@@ -221,22 +229,20 @@ fn failed_load_holds_without_an_impact_and_skip_discards_unseen_beats() {
     let slot = manual::Slot::new("strike-invalid");
     std::fs::write(&slot.0, b"invalid").unwrap();
     app.insert_resource(SaveSlot::at(slot.0.clone()));
-    assert_eq!(
-        step(&mut app, Direction::Left),
-        [TurnSound::PresentedStrike]
-    );
+    assert!(step(&mut app, Direction::Left).is_empty());
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
     assert!(press(&mut app, KeyCode::F9).is_empty());
     let battle = app.world().resource::<Playback>().0.as_ref().unwrap();
-    assert!(battle.slot_error && battle.first());
+    assert!(battle.slot_error && battle.ready());
     assert_eq!(advance(&mut app, 1), [TurnSound::PresentedStrike]);
     assert!(
-        !app.world()
+        app.world()
             .resource::<Playback>()
             .0
             .as_ref()
             .unwrap()
             .strike()
+            .unwrap()
             .hero_attacks
     );
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)));
@@ -255,10 +261,7 @@ fn same_floor_restore_stops_playback_and_f5_finishes_without_emitting_unseen_att
     app.insert_resource(SaveSlot::at(slot.0.clone()));
     assert!(press(&mut app, KeyCode::F5).is_empty());
     let alive = std::fs::read(&slot.0).unwrap();
-    assert_eq!(
-        step(&mut app, Direction::Left),
-        [TurnSound::PresentedStrike]
-    );
+    assert!(step(&mut app, Direction::Left).is_empty());
     app.world_mut().write_message(TurnSound::PresentedStrike); // queued before same-frame F9
     press(&mut app, KeyCode::F9);
     assert_eq!(app.world().resource::<StatusMessage>().0, "Game loaded.");
@@ -266,10 +269,7 @@ fn same_floor_restore_stops_playback_and_f5_finishes_without_emitting_unseen_att
     assert_eq!(voices(&mut app), 0);
     assert!(app.world().resource::<Playback>().0.is_none());
     assert!(advance(&mut app, 1000).is_empty());
-    assert_eq!(
-        step(&mut app, Direction::Left),
-        [TurnSound::PresentedStrike]
-    );
+    assert!(step(&mut app, Direction::Left).is_empty());
     assert!(press(&mut app, KeyCode::F5).is_empty());
     assert!(app.world().resource::<Playback>().0.is_none());
     assert!(advance(&mut app, 1000).is_empty());
@@ -297,10 +297,8 @@ fn current_strike_replaces_oldest_only_if_ready_and_never_replays_when_asset_arr
         .resource_mut::<Assets<AudioSource>>()
         .remove(clip.id())
         .unwrap();
-    assert_eq!(
-        step(&mut app, Direction::Left),
-        [TurnSound::PresentedStrike]
-    );
+    assert!(step(&mut app, Direction::Left).is_empty());
+    assert_eq!(advance(&mut app, 240), [TurnSound::PresentedStrike]);
     assert_eq!(voices(&mut app), MAX_VOICES);
     assert!(app.world().get_entity(first).is_ok()); // a missing clip cannot preempt a voice
     app.world_mut()
@@ -319,19 +317,20 @@ fn current_strike_replaces_oldest_only_if_ready_and_never_replays_when_asset_arr
 #[test]
 fn a_first_attack_can_preempt_same_frame_effects_but_a_non_strike_never_can() {
     let mut app = guard(38, true);
+    assert!(step(&mut app, Direction::Left).is_empty());
     let pickup = app.world().resource::<Clips>().pickup.clone();
     let melee = app.world().resource::<Clips>().melee.clone();
     for _ in 0..MAX_VOICES {
         app.world_mut().write_message(TurnSound::Pickup);
     }
-    let events = step(&mut app, Direction::Left);
+    let events = advance(&mut app, 240);
     assert_eq!(events.last(), Some(&TurnSound::PresentedStrike));
     let active = playing(&mut app);
     assert_eq!(active.len(), MAX_VOICES);
     assert_eq!(active.iter().filter(|s| **s == pickup).count(), 3);
     assert!(active.contains(&melee));
     app.world_mut().write_message(TurnSound::Unlock);
-    app.update();
+    advance(&mut app, 16);
     assert_eq!(playing(&mut app), active);
     let oldest = app
         .world_mut()
