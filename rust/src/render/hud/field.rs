@@ -527,10 +527,12 @@ pub(in crate::render) fn sync_status(
         status.0.clone()
     };
     text.set_if_neq(Text::new(bounded(&content, cols, lines)));
-    let silent = matches!(
-        state.get(),
-        AppState::FinaleReveal | AppState::AmbushMotion | AppState::TunnelMotion
-    ) || matches!(*next, NextState::Pending(AppState::TunnelMotion));
+    let silent = super::spoken(super::display_scene(*state.get(), &next)).is_some()
+        || matches!(
+            state.get(),
+            AppState::FinaleReveal | AppState::AmbushMotion | AppState::TunnelMotion
+        )
+        || matches!(*next, NextState::Pending(AppState::TunnelMotion));
     v.set_if_neq(if silent {
         Visibility::Hidden
     } else {

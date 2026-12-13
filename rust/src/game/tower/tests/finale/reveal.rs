@@ -211,7 +211,8 @@ fn first_applied_frame_is_time_zero_and_only_a_fresh_visible_reaction_can_advanc
     assert_eq!(actor_visuals(&mut app), (1, vec![]));
     assert!(text(&app, label).contains("You're the Demon King?"));
     assert_eq!(visibility(&app, label), Visibility::Visible);
-    assert_eq!(visibility(&app, prompt), Visibility::Inherited);
+    // Only the spoken footer owns the prompt; the old status must not show through.
+    assert_eq!(visibility(&app, prompt), Visibility::Hidden);
     assert_eq!(*app.world().get::<TilePos>(hero).unwrap(), ending::ENTRY.at);
     assert_eq!(*app.world().get::<PlayerStats>(hero).unwrap(), r.stats);
     assert_eq!(app.world().resource::<CurrentFloor>().0, 50);

@@ -1,24 +1,9 @@
 //! The reader owns its page position, never the journal or the game turn.
 use crate::{
     app_state::AppState,
-    game::{Tower, handbook::BookInput, story::StoryBeat},
+    game::{Tower, handbook::BookInput},
 };
 use bevy::{prelude::*, text::LineHeight, ui::UiScale, window::PrimaryWindow};
-
-pub(super) fn is_advice(state: &AppState) -> bool {
-    matches!(
-        state,
-        AppState::Dialogue(
-            StoryBeat::Captain(crate::game::captain::CaptainBeat::Thief(_))
-                | StoryBeat::UpperPassage(_)
-                | StoryBeat::LetterPassage(_)
-                | StoryBeat::FindLetters
-                | StoryBeat::NotepadClue(_)
-                | StoryBeat::EarlyBlueKeyTip
-                | StoryBeat::EarlyYellowKeyTip
-        )
-    )
-}
 
 #[derive(Component, Default)]
 pub(super) struct Page {
@@ -27,29 +12,12 @@ pub(super) struct Page {
     anchor: usize,
 }
 
-pub(super) fn open(mut commands: Commands, state: Res<State<AppState>>) {
-    let text = match state.get() {
-        AppState::Notepad => String::new(),
-        AppState::Dialogue(beat) => format!("{}\n\n[Enter] Continue", beat.dialogue()),
-        _ => return,
-    };
-    // Leave the F15 and F29 conversations at the north edge of the board visible.
-    let gutter = Val::Percent(8.0);
-    let (top, bottom) = if matches!(
-        state.get(),
-        AppState::Dialogue(
-            StoryBeat::UpperPassage(_) | StoryBeat::LetterPassage(_) | StoryBeat::FindLetters
-        )
-    ) {
-        (Val::Auto, gutter)
-    } else {
-        (gutter, Val::Auto)
-    };
+pub(super) fn open(mut commands: Commands) {
     commands.spawn((
         Page::default(),
         LineHeight::default(),
-        DespawnOnExit(*state.get()),
-        Text::new(text),
+        DespawnOnExit(AppState::Notepad),
+        Text::default(),
         TextColor(Color::srgb(0.96, 0.94, 0.86)),
         BackgroundColor(Color::srgb(0.09, 0.09, 0.14)),
         GlobalZIndex(20),
@@ -57,8 +25,7 @@ pub(super) fn open(mut commands: Commands, state: Res<State<AppState>>) {
             position_type: PositionType::Absolute,
             left: Val::Percent(7.0),
             right: Val::Percent(7.0),
-            top,
-            bottom,
+            top: Val::Percent(8.),
             padding: UiRect::all(Val::VMin(2.0)),
             ..default()
         },
@@ -151,7 +118,6 @@ impl Page {
 pub(super) fn fit(
     window: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
-    state: Res<State<AppState>>,
     tower: Res<Tower>,
     mut controls: MessageReader<BookInput>,
     mut page: Query<(
@@ -181,31 +147,29 @@ pub(super) fn fit(
         font.font_size = FontSize::Px(size);
         page.viewport = Some(viewport);
     }
-    if *state.get() == AppState::Notepad {
-        let notes: Vec<_> = tower.notepad_entries().collect();
-        let layout = Layout::fit(&notes, viewport, size);
-        if changed {
-            let gutter = if layout.compact { 3.0 } else { 7.0 };
-            node.left = Val::Percent(gutter);
-            node.right = Val::Percent(gutter);
-            node.top = Val::Percent(if layout.compact { 3.0 } else { 8.0 });
-            *leading = if layout.compact {
-                LineHeight::RelativeToFont(1.08)
-            } else {
-                LineHeight::default()
-            };
-        }
-        let body = page.show(&notes, layout, command);
-        if **text != body {
-            **text = body;
-        }
+    let notes: Vec<_> = tower.notepad_entries().collect();
+    let layout = Layout::fit(&notes, viewport, size);
+    if changed {
+        let gutter = if layout.compact { 3.0 } else { 7.0 };
+        node.left = Val::Percent(gutter);
+        node.right = Val::Percent(gutter);
+        node.top = Val::Percent(if layout.compact { 3.0 } else { 8.0 });
+        *leading = if layout.compact {
+            LineHeight::RelativeToFont(1.08)
+        } else {
+            LineHeight::default()
+        };
+    }
+    let body = page.show(&notes, layout, command);
+    if **text != body {
+        **text = body;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::NotepadElder;
+    use crate::game::{NotepadElder, story::StoryBeat};
 
     #[test]
     fn each_late_clue_stays_whole_at_any_discovery_position() {

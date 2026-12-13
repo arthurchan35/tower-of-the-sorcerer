@@ -121,15 +121,6 @@ pub enum Elder {
 }
 
 impl Elder {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::GuardDoors,
-        Self::MerchantAdvice,
-        Self::HiddenRedKeys,
-        Self::SlowDown,
-        Self::HiddenFloor,
-        Self::Symmetry,
-    ];
-
     pub(super) const fn site(self) -> Location {
         match self {
             Self::Symmetry => Location {

@@ -129,9 +129,7 @@ fn replay(mut app: App, rendering: bool) {
                 app.world_mut()
                     .query::<&Text>()
                     .iter(app.world())
-                    .any(|text| text
-                        .contains(StoryBeat::Captain(CaptainBeat::Thief(cue)).dialogue())
-                        && text.contains("[Enter] Continue"))
+                    .any(|text| shows_spoken(text, StoryBeat::Captain(CaptainBeat::Thief(cue))))
             );
         }
         turn(&mut app, &[Confirm, Confirm, Move(Direction::Down)]);

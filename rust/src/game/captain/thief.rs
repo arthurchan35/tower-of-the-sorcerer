@@ -16,6 +16,7 @@ pub enum Cue {
 }
 
 impl Cue {
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 4] = [
         Self::Reunion,
         Self::Congratulations,

@@ -194,9 +194,7 @@ fn finished_passage_discards_queued_controls_and_projects_one_thief_to_the_stair
             app.world_mut()
                 .query::<(&Text, &Node)>()
                 .iter(app.world())
-                .any(|(t, n)| t.contains(beat.dialogue())
-                    && t.contains("[Enter] Continue")
-                    && n.bottom == Val::Percent(8.))
+                .any(|(t, n)| shows_spoken(t, beat) && n.bottom == bottom_gutter())
         );
         assert_eq!(tile_entities(app.world_mut()), before);
         locked(&mut app);

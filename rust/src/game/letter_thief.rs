@@ -13,6 +13,7 @@ pub enum Cue {
 }
 
 impl Cue {
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 3] = [Self::Finished, Self::FreePassage, Self::Farewell];
     pub(crate) const fn beat(self) -> StoryBeat {
         StoryBeat::LetterPassage(self)
