@@ -258,7 +258,7 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
             &mut r.hero,
             Left,
             TurnRules::STANDARD,
-            |_| panic!("refusal must not animate")
+            |_, _| panic!("refusal must not animate")
         ),
         ActionResult::WizardRefused { hp_needed: 1 }
     ));
@@ -272,7 +272,7 @@ fn gate_pickup_and_melee_preflight_use_the_prospective_board_before_committing()
             &mut r.hero,
             Left,
             TurnRules::STANDARD,
-            |p| trace = Some(p)
+            |p, _| trace = Some(p)
         ),
         ActionResult::Fought {
             outcome: CombatOutcome::PlayerWins {

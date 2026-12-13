@@ -61,7 +61,7 @@ fn rejected_or_bypassed_guard_contacts_do_not_publish_a_transcript() {
             &mut r.hero,
             Left,
             rules,
-            |_| panic!("{expected} emitted a transcript"),
+            |_, _| panic!("{expected} emitted a transcript"),
         );
         match expected {
             "impossible" => assert!(matches!(
@@ -124,7 +124,7 @@ fn post_contact_magic_never_impersonates_a_physical_strike() {
             &mut r.hero,
             Down,
             TurnRules::STANDARD,
-            |_| panic!("warded fight published ordinary melee"),
+            |_, _| panic!("warded fight published ordinary melee"),
         );
         assert_eq!(r.stats.gold, gold);
         assert_eq!(r.hero, loc(floor, x, y));

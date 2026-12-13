@@ -366,6 +366,8 @@ From the opened F24 passage at **(5,9)**, step **up**. There is no return stair.
 
 If admitted, you arrive at **F50 (5,5)**. Step **up** to speak to the [thief](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Event/Level/EventLevel50Actor1.cs). Read his two lines: on the second confirmation he changes into the [true Demon King](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Enemies/DevilController.cs) without moving. The thief fades over half a second; the hero reacts one second after the change. Confirm the remaining fifteen lines, then step **up** again to fight. He has **5,000 HP / 1,580 attack / 190 defense** and pays **500 gold**. The F49 formation, Cross, Dragon Dagger and Bomb do not weaken him. On an ordinary trained run, **6,893 HP / 850 attack / 654 defense / 241 gold** becomes **411 HP / 741 gold**.
 
+The King shows his full HP before the first strike. Each blow plays in turn; the trained example above has eight hero strikes and seven counters. **Enter** or **F5** finishes the animation without dismissing the credit or writing a save. During the fight, **F9** restores a valid slot instead.
+
 Press **Enter** on the creator's credit to see **Campaign complete**. Movement and tools stop. **F5** saves that result and **F9** restores the saved slot without replaying dialogue or rewards. **N** starts a fresh game on F1 without overwriting the slot. A normal save before the thief or after his speech restores that exact stage. No save is written during dialogue, combat, credits or a restart.
 
 ## Not yet playable

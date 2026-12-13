@@ -66,6 +66,21 @@ pub(super) fn checkpoint_input(
         // top HUD would resize the compact board in the middle of the fade.
         return;
     }
+    let Ok((mut at, mut stats)) = player.single_mut() else {
+        return;
+    };
+    let hero = super::Location {
+        floor: floor.0,
+        at: *at,
+    };
+    // The fight has resolved, but its unread credits still belong to the
+    // presentation. No other finale scene may be interrupted by slot input.
+    let pending_credits = *control.state.get() == AppState::Playing
+        && control
+            .melee
+            .as_ref()
+            .and_then(|p| p.0.as_ref())
+            .is_some_and(|battle| battle.holds_final_credits(&tower, hero));
     if tower.knight_captain.active()
         || tower.vampire.is_transient()
         || tower.upper_thief.is_some()
@@ -74,7 +89,7 @@ pub(super) fn checkpoint_input(
         || tower.demon.modal().is_some()
         || tower.farewell.is_some()
         || tower.gauntlet.is_some()
-        || tower.finale.active()
+        || (tower.finale.active() && !pending_credits)
         || !matches!(
             control.state.get(),
             AppState::Playing | AppState::CampaignComplete
@@ -84,9 +99,6 @@ pub(super) fn checkpoint_input(
         control.status.0 = "Finish the current scene before saving or loading.".into();
         return;
     }
-    let Ok((mut at, mut stats)) = player.single_mut() else {
-        return;
-    };
     if control.keys.just_pressed(KeyCode::F9) {
         let staged = slot
             .path()
@@ -143,13 +155,13 @@ pub(super) fn checkpoint_input(
             && let Some(done) = playback.0.take()
         {
             control.tiles.write_batch(done.changes());
+            done.finish(&mut control.status, &mut control.next);
+            if pending_credits {
+                return; // F5 skips to unread credits; only CampaignComplete is saveable.
+            }
         }
         #[cfg(not(feature = "dev-tools"))]
         {
-            let hero = super::Location {
-                floor: floor.0,
-                at: *at,
-            };
             let result = slot
                 .path()
                 .and_then(|p| file::write(p, &Checkpoint::capture(&tower, hero, *stats)?));
