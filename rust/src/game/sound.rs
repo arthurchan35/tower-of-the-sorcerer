@@ -1,4 +1,4 @@
-//! Feedback from a committed manual step, never from a preflight, render or restore.
+//! Feedback from a committed manual step or its presented strike, never a preflight or restore.
 use bevy::prelude::{Message, Resource};
 
 use super::{ActionResult, CombatOutcome, Location, TurnRules};
@@ -34,6 +34,7 @@ pub(crate) enum TurnSound {
     Unlock,
     Pickup,
     Melee,
+    PresentedStrike,
 }
 
 impl TurnSound {
@@ -47,7 +48,7 @@ impl TurnSound {
             | ActionResult::WardedDoor { .. }
             | ActionResult::ClockSolved => Some(Self::Unlock),
             ActionResult::PickedUp { .. } | ActionResult::WardedFlyer { .. } => Some(Self::Pickup),
-            // A fight that also releases a guard gate still has only one impact.
+            // Instant fights keep their single cue, including a simultaneous gate release.
             ActionResult::Fought {
                 outcome: CombatOutcome::PlayerWins { .. },
                 ..

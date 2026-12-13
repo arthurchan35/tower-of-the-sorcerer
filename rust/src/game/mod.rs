@@ -189,11 +189,15 @@ fn advance_turn(
         {
             return;
         }
-        if let Some(done) =
-            melee::Playback::tick(playback.reborrow(), feedback.real_time.elapsed(), skip)
-        {
-            feedback.changed.write_batch(done.changes());
-            feedback.status.0 = done.summary;
+        match melee::Playback::tick(playback.reborrow(), feedback.real_time.elapsed(), skip) {
+            melee::Tick::Held => {}
+            melee::Tick::Strike => {
+                feedback.sounds.write(TurnSound::PresentedStrike);
+            }
+            melee::Tick::Finished(done) => {
+                feedback.changed.write_batch(done.changes());
+                feedback.status.0 = done.summary;
+            }
         }
         return;
     }
@@ -611,15 +615,12 @@ fn advance_turn(
             rules,
             |plan| strikes = Some(plan),
         );
-        if let Some(sound) = TurnSound::committed(&result, rules) {
-            feedback.sounds.write(sound);
-        }
         let summary = describe(&result);
         if let (Some(playback), Some(plan), ActionResult::Fought { opened_gate, .. }) =
             (feedback.melee.as_mut(), strikes, &result)
         {
             // The actor, seal and final HUD stay on their pre-win projection
-            // until the last beat. Only the game state and the one sound commit here.
+            // until the last beat. This first strike replaces the instant fight cue.
             playback.0 = Some(melee::Battle::new(
                 location,
                 plan,
@@ -627,7 +628,11 @@ fn advance_turn(
                 summary,
                 feedback.real_time.elapsed(),
             ));
+            feedback.sounds.write(TurnSound::PresentedStrike);
             break;
+        }
+        if let Some(sound) = TurnSound::committed(&result, rules) {
+            feedback.sounds.write(sound);
         }
         feedback.status.0 = summary;
         match result {

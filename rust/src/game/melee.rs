@@ -69,21 +69,29 @@ impl Battle {
     }
 }
 
+pub(super) enum Tick {
+    Held,
+    Strike,
+    Finished(Battle),
+}
+
 impl Playback {
     /// Advance at most one actual beat per presented update, even on a slow
     /// machine. Never jump over a counterattack to catch up with wall time.
-    pub(super) fn tick(mut playback: Mut<Self>, now: Duration, skip: bool) -> Option<Battle> {
-        let b = playback.0.as_ref()?;
+    pub(super) fn tick(mut playback: Mut<Self>, now: Duration, skip: bool) -> Tick {
+        let Some(b) = playback.0.as_ref() else {
+            return Tick::Held;
+        };
         if !skip && now < b.deadline {
-            return None;
+            return Tick::Held;
         }
         if skip || b.last() {
-            return playback.0.take();
+            return Tick::Finished(playback.0.take().unwrap());
         }
         let b = playback.0.as_mut().unwrap();
         b.index += 1;
         b.hold(now);
-        None
+        Tick::Strike
     }
 }
 
