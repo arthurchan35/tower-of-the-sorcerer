@@ -15,7 +15,8 @@ fn main() {
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: "Tower of the Sorcerer".into(),
-                    resolution: (800u32, 800u32).into(),
+                    // Make room for the HUD around the full-size 11×11 board.
+                    resolution: (960u32, 880u32).into(),
                     ..default()
                 }),
                 ..default()
