@@ -52,11 +52,14 @@ pub fn sync_floor_tiles(
     tiles: Query<(Entity, &TilePos), With<TileSprite>>,
     mut changed: MessageReader<TileChanged>,
 ) {
-    let visible = |at| {
-        tower.displayed_tile(Location {
+    let spawn_visible = |commands: &mut Commands, at| {
+        let site = Location {
             floor: current.0,
             at,
-        })
+        };
+        if let Some(tile) = tower.displayed_tile(site) {
+            spawn_tile(commands, &catalog, site, &tile);
+        }
     };
     if current.is_changed() {
         changed.clear();
@@ -65,10 +68,7 @@ pub fn sync_floor_tiles(
         }
         for col in 0..GRID_SIZE {
             for row in 0..GRID_SIZE {
-                let at = TilePos::new(col, row);
-                if let Some(tile) = visible(at) {
-                    spawn_tile(&mut commands, &catalog, at, &tile);
-                }
+                spawn_visible(&mut commands, TilePos::new(col, row));
             }
         }
     } else {
@@ -87,14 +87,13 @@ pub fn sync_floor_tiles(
             }
         }
         for at in cells {
-            if let Some(tile) = visible(at) {
-                spawn_tile(&mut commands, &catalog, at, &tile);
-            }
+            spawn_visible(&mut commands, at);
         }
     }
 }
 
-fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, tile: &Tile) {
+fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, site: Location, tile: &Tile) {
+    let pos = site.at;
     // Concealed letters and the dormant floor event have no scenery in this slice.
     // In particular an unrevealed letter looks exactly like empty ground.
     if matches!(
@@ -110,7 +109,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, pos: TilePos, ti
     ) {
         return;
     }
-    let key = tile_atlas_key(tile);
+    let key = tile_atlas_key_at(site, tile);
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
         .unwrap_or_else(|| fallback_color_sprite(tile));
@@ -283,6 +282,14 @@ pub fn outfit_player(
         sprite,
         Transform::from_translation(tile_to_world(pos).with_z(1.0)),
     ));
+}
+
+fn tile_atlas_key_at(site: Location, tile: &Tile) -> Option<&'static str> {
+    // The elder behind F48's sealed gate is visible, but is not a live hint giver.
+    match (site.floor, site.at.col, site.at.row, tile) {
+        (48, 2, 9, Tile::Blocker(Blocker::OldMan)) => Some("movement_guide"),
+        _ => tile_atlas_key(tile),
+    }
 }
 
 /// Map a `Tile` to the catalog key used to look up its sprite. Returns `None`
@@ -691,6 +698,37 @@ mod tests {
             );
         }
         assert_eq!(tile_atlas_key(&Tile::Blocker(Blocker::OldMan)), None);
+    }
+
+    #[test]
+    fn only_the_authored_f48_elder_blocker_borrows_the_guide_sprite() {
+        let site = |floor, col, row| Location {
+            floor,
+            at: TilePos::new(col, row),
+        };
+        let elder = site(48, 2, 9);
+        let blocker = Tile::Blocker(Blocker::OldMan);
+        assert_eq!(
+            Tower::bundled().unwrap().displayed_tile(elder),
+            Some(blocker)
+        );
+        assert_eq!(tile_atlas_key_at(elder, &blocker), Some("movement_guide"));
+        assert_eq!(tile_atlas_key_at(site(47, 2, 9), &blocker), None);
+        assert_eq!(tile_atlas_key_at(site(48, 1, 9), &blocker), None);
+        assert_eq!(tile_atlas_key_at(site(48, 2, 8), &blocker), None);
+        // Empty ground has no tile. Neither it nor a replacement at the
+        // elder's position should acquire artwork from the special case.
+        for tile in [
+            None,
+            Some(Tile::Wall),
+            Some(Tile::Story(StoryBeat::MovementHint)),
+        ] {
+            assert_eq!(
+                tile.as_ref()
+                    .and_then(|tile| tile_atlas_key_at(elder, tile)),
+                tile.as_ref().and_then(tile_atlas_key),
+            );
+        }
     }
 
     #[test]
