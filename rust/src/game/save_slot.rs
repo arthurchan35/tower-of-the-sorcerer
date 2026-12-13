@@ -46,6 +46,7 @@ pub(super) struct Controls<'w> {
     keys: Res<'w, ButtonInput<KeyCode>>,
     intents: ResMut<'w, Messages<TurnIntent>>,
     tiles: ResMut<'w, Messages<TileChanged>>,
+    dragon_gate: MessageWriter<'w, super::DragonGateOpened>,
     status: ResMut<'w, StatusMessage>,
     melee: Option<ResMut<'w, super::melee::Playback>>,
     #[cfg(feature = "dev-tools")]
@@ -154,8 +155,12 @@ pub(super) fn checkpoint_input(
         if let Some(playback) = control.melee.as_mut()
             && let Some(done) = playback.0.take()
         {
-            control.tiles.write_batch(done.changes());
-            done.finish(&mut control.status, &mut control.next);
+            done.finish(
+                &mut control.tiles,
+                &mut control.dragon_gate,
+                &mut control.status,
+                &mut control.next,
+            );
             if pending_credits {
                 return; // F5 skips to unread credits; only CampaignComplete is saveable.
             }

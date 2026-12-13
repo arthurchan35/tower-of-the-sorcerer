@@ -150,10 +150,26 @@ fn setup_player(mut commands: Commands, tower: Res<Tower>, mut status: ResMut<St
     status.0 = format!("Floor {} - find the stairs.", tower.start.floor);
 }
 
+/// Publish a committed victory once, whether it was presented or resolved instantly.
+fn reveal_defeat(
+    actor: Location,
+    gate: Option<GateOpening>,
+    tiles: &mut Messages<TileChanged>,
+    dragon_gate: &mut MessageWriter<DragonGateOpened>,
+) {
+    tiles.write(TileChanged(actor));
+    if let Some(gate) = gate {
+        tiles.write_batch(gate.cells().iter().copied().map(TileChanged));
+        if gate == GateOpening::Dragon {
+            dragon_gate.write(DragonGateOpened(dragon::SEAL));
+        }
+    }
+}
+
 #[derive(SystemParam)]
 struct TurnFeedback<'w> {
     status: ResMut<'w, StatusMessage>,
-    changed: MessageWriter<'w, TileChanged>,
+    changed: ResMut<'w, Messages<TileChanged>>,
     trade_receipt: MessageWriter<'w, MerchantTradeReceipt>,
     dragon_gate: MessageWriter<'w, DragonGateOpened>,
     sounds: MessageWriter<'w, TurnSound>,
@@ -196,8 +212,12 @@ fn advance_turn(
                 feedback.sounds.write(TurnSound::PresentedStrike);
             }
             melee::Tick::Finished(done) => {
-                feedback.changed.write_batch(done.changes());
-                done.finish(&mut feedback.status, &mut feedback.next_state);
+                done.finish(
+                    &mut feedback.changed,
+                    &mut feedback.dragon_gate,
+                    &mut feedback.status,
+                    &mut feedback.next_state,
+                );
             }
         }
         return;
@@ -691,18 +711,12 @@ fn advance_turn(
                 opened_gate,
                 dialogue,
             } => {
-                feedback.changed.write(TileChanged(Location {
-                    floor: location.floor,
-                    at,
-                }));
-                if opened_gate == Some(GateOpening::Dragon) {
-                    feedback.dragon_gate.write(DragonGateOpened(dragon::SEAL));
-                }
-                if let Some(seal) = opened_gate {
-                    feedback
-                        .changed
-                        .write_batch(seal.cells().iter().copied().map(TileChanged));
-                }
+                reveal_defeat(
+                    Location { at, ..location },
+                    opened_gate,
+                    &mut feedback.changed,
+                    &mut feedback.dragon_gate,
+                );
                 if let Some(beat) = dialogue {
                     feedback.next_state.set(AppState::Dialogue(beat));
                     break;

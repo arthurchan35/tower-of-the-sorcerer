@@ -221,3 +221,5 @@ fn reward_caps_are_atomic_and_the_exact_limit_is_still_collectible() {
     assert_eq!((r.stats.health, r.stats.gold), (MAX, MAX));
     assert_eq!(save(&r)["dragon"], json!({"claimed":5}));
 }
+
+mod playback;
