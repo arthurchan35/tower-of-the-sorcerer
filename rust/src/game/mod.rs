@@ -620,7 +620,7 @@ fn advance_turn(
             (feedback.melee.as_mut(), strikes, &result)
         {
             // The actor, seal and final HUD stay on their pre-win projection
-            // until the last beat. This first strike replaces the instant fight cue.
+            // until the last beat. Ready shows their starting HP without an impact.
             playback.0 = Some(melee::Battle::new(
                 location,
                 plan,
@@ -628,7 +628,6 @@ fn advance_turn(
                 summary,
                 feedback.real_time.elapsed(),
             ));
-            feedback.sounds.write(TurnSound::PresentedStrike);
             break;
         }
         if let Some(sound) = TurnSound::committed(&result, rules) {

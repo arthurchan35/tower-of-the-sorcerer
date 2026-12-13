@@ -92,7 +92,7 @@ impl Plugin for RenderPlugin {
                     .run_if(in_state(AppState::GauntletCharge)),
                 (
                     animation::snap_player
-                        .run_if(resource_changed::<CurrentFloor>.or_eager(melee::first_beat)),
+                        .run_if(resource_changed::<CurrentFloor>.or_eager(melee::opening)),
                     animation::start_player_walk
                         .run_if(not(resource_changed::<CurrentFloor>))
                         .run_if(not(crate::game::melee::active)),

@@ -9,6 +9,7 @@ use super::{
     combat::{Strike, StrikePlan},
 };
 
+const READY: Duration = Duration::from_millis(240);
 const BEAT: Duration = Duration::from_millis(160);
 const FINAL_HOLD: Duration = Duration::from_millis(300);
 
@@ -17,10 +18,16 @@ const FINAL_HOLD: Duration = Duration::from_millis(300);
 #[derive(Default, Resource)]
 pub(crate) struct Playback(pub Option<Battle>);
 
+#[derive(Clone, Copy)]
+enum Beat {
+    Ready,
+    Strike(u32),
+}
+
 pub(crate) struct Battle {
     pub site: Location,
     plan: StrikePlan,
-    index: u32,
+    beat: Beat,
     deadline: Duration,
     gate: Option<GateOpening>,
     pub summary: String,
@@ -35,31 +42,38 @@ impl Battle {
         summary: String,
         now: Duration,
     ) -> Self {
-        let mut b = Self {
+        Self {
             site,
             plan,
-            index: 0,
-            deadline: now,
+            beat: Beat::Ready,
+            deadline: now.saturating_add(READY),
             gate,
             summary,
             slot_error: false,
-        };
-        b.hold(now);
-        b
+        }
     }
 
-    pub(crate) fn strike(&self) -> Strike {
-        self.plan.strike(self.index).expect("active strike")
+    pub(crate) fn ready(&self) -> bool {
+        matches!(self.beat, Beat::Ready)
     }
 
-    pub(crate) fn first(&self) -> bool {
-        self.index == 0
+    pub(crate) fn strike(&self) -> Option<Strike> {
+        match self.beat {
+            Beat::Ready => None,
+            Beat::Strike(index) => self.plan.strike(index),
+        }
     }
-    fn last(&self) -> bool {
-        self.index + 1 == self.plan.len()
+
+    pub(crate) fn displayed_hp(&self) -> (i32, i32) {
+        self.strike()
+            .map_or_else(|| self.plan.initial_hp(), |hit| (hit.hero_hp, hit.foe_hp))
     }
-    fn hold(&mut self, now: Duration) {
-        self.deadline = now.saturating_add(if self.last() { FINAL_HOLD } else { BEAT });
+
+    fn next_index(&self) -> u32 {
+        match self.beat {
+            Beat::Ready => 0,
+            Beat::Strike(index) => index + 1,
+        }
     }
 
     pub(super) fn changes(&self) -> impl Iterator<Item = TileChanged> + '_ {
@@ -85,12 +99,18 @@ impl Playback {
         if !skip && now < b.deadline {
             return Tick::Held;
         }
-        if skip || b.last() {
+        let next = b.next_index();
+        if skip || next == b.plan.len() {
             return Tick::Finished(playback.0.take().unwrap());
         }
         let b = playback.0.as_mut().unwrap();
-        b.index += 1;
-        b.hold(now);
+        b.beat = Beat::Strike(next);
+        let hold = if next + 1 == b.plan.len() {
+            FINAL_HOLD
+        } else {
+            BEAT
+        };
+        b.deadline = now.saturating_add(hold);
         Tick::Strike
     }
 }

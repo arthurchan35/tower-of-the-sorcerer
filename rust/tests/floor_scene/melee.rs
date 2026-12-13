@@ -57,6 +57,13 @@ fn both_sides_take_the_same_cell_while_gate_stats_and_cleanup_follow_only_the_fi
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         Duration::from_secs(1),
     ));
+    let w = app.world_mut();
+    assert_eq!(read_hp(w), ("HERO\nHP 1172".into(), "FOE\nHP 50".into()));
+    assert_eq!(footer(w).as_deref(), Some("Ready    [Enter] Finish"));
+    assert_eq!(w.get::<Visibility>(hero), Some(&Visibility::Hidden));
+    assert_ne!(w.get::<Visibility>(prior[&west]), Some(&Visibility::Hidden));
+    assert!(w.get::<Text>(stats).unwrap().contains("Gold  106"));
+    app.update(); // even after a long frame, only the first real strike is shown
     for index in 0..25 {
         let w = app.world_mut();
         let h = 1172 - 28 * ((index + 1) / 2);
@@ -206,6 +213,13 @@ fn live_resize_reflows_the_same_strike_without_advancing_it_or_replacing_the_boa
         Duration::ZERO,
     ));
     press(&mut app, &[KeyCode::ArrowLeft]);
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::from_millis(240),
+    ));
+    app.update();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::ZERO,
+    ));
     let cells = tile_entities(app.world_mut());
     for (width, height, content) in [
         (800, 800, "Hero hits foe: -4    [Enter] Finish"),

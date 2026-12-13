@@ -33,7 +33,7 @@ For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package
 | F5 / F9 | Save / load one slot between turns or after completing the campaign. During an ordinary fight, F5 saves its final result; F9 immediately restores a valid slot. No autosave. |
 | N | Open the F5 Notepad; N or Esc closes it. On the completion screen, N starts a new game without changing the saved slot. |
 
-The upper panes show the hero and the current melee opponent, with HP after each strike. Stats, keys and held equipment are listed to the right of the board.
+The upper panes show the hero and the current melee opponent, with their starting HP before the first blow and updated HP after each strike. Stats, keys and held equipment are listed to the right of the board.
 
 For testing, `cargo run --locked --features dev-tools` adds **F6** (invulnerability) and **F7** (no-clip). Both start off. This build can load a normal save but cannot write one; see the [control limits](docs/PLAYTHROUGH.md#developer-control-limits).
 

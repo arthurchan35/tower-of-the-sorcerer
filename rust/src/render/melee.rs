@@ -15,8 +15,8 @@ impl Plugin for MeleePresentationPlugin {
     }
 }
 
-pub(super) fn first_beat(playback: Option<Res<Playback>>) -> bool {
-    playback.is_some_and(|p| p.is_changed() && p.0.as_ref().is_some_and(|b| b.first()))
+pub(super) fn opening(playback: Option<Res<Playback>>) -> bool {
+    playback.is_some_and(|p| p.is_changed() && p.0.as_ref().is_some_and(|b| b.ready()))
 }
 
 type ActorFilter = Or<(With<Player>, With<TileSprite>)>;
@@ -32,7 +32,7 @@ fn actors(
         if let Some(b) = &playback.0
             && at == b.site.at
         {
-            visible.set_if_neq(if b.strike().hero_attacks == hero {
+            visible.set_if_neq(if b.strike().is_some_and(|s| s.hero_attacks) == hero {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden
