@@ -327,7 +327,7 @@ fn each_defeated_west_enemy_removes_only_the_retreat_cost_it_actually_opens() {
 }
 
 #[test]
-fn the_92_source_rows_open_only_the_authored_routes_and_west_blue_key() {
+fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
     let rows: Vec<_> = data::load_map(include_str!("../../../../assets/data/map.json"))
         .unwrap()
         .into_iter()
@@ -369,7 +369,7 @@ fn the_92_source_rows_open_only_the_authored_routes_and_west_blue_key() {
     );
     assert_eq!(
         floor.get([7, 10].into()),
-        Some(&Tile::Blocker(Blocker::DormantItem(2)))
+        Some(&Tile::Item(ItemKind::BlueKey))
     );
     let expected = (1..=9)
         .map(|y| TilePos::new(5, y))

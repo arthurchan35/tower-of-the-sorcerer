@@ -24,9 +24,12 @@ pub(super) const NORTH: Location = magic_guard::ENTRY;
 pub(super) const SOUTH: Location = site(5, 1);
 pub(super) const F40: Location = pad(40, 5, 9);
 pub(super) const F42: Location = pad(42, 4, 0);
-// Loose map item, not part of the Highs' phase projection.
+// Loose map items, not part of the Highs' phase projection.
 pub(super) const WEST_KEY: Location = site(3, 10);
+pub(super) const EAST_KEY: Location = site(7, 10);
+pub(super) const KEYS: [Location; 2] = [WEST_KEY, EAST_KEY];
 pub(super) const WEST_KEY_BERTHS: [Location; 2] = [site(2, 10), site(3, 9)];
+const EAST_KEY_BERTHS: [Location; 2] = [site(8, 10), PIN];
 pub(super) const WEST: Location = site(1, 9);
 pub(super) const EAST: Location = site(9, 9);
 const SHIFT: Location = site(8, 9);
@@ -128,13 +131,51 @@ pub(super) fn may_touch(t: &Tower, from: Location, r: TurnRules) -> bool {
             || t.down_flyer.is_some_and(Phase::split) && t.visited_f42 && grounded(t, SOUTH, from))
 }
 
-/// The key cannot pay for its own wing or be reached by phasing from a wall.
-pub(super) fn may_take_west_key(t: &Tower, from: Location, r: TurnRules) -> bool {
-    WEST_KEY_BERTHS.contains(&from)
+/// Both loose keys keep the original item solid until the paid approach is proven.
+pub(super) fn may_take_key(t: &Tower, from: Location, key: Location, r: TurnRules) -> bool {
+    let legal_berth = match key {
+        WEST_KEY => WEST_KEY_BERTHS.contains(&from),
+        EAST_KEY => {
+            let after_wall = match t.down_flyer {
+                Some(Phase::Pinned) => from == EAST_KEY_BERTHS[0], // The High occupies PIN.
+                Some(p) if p.split() => EAST_KEY_BERTHS.contains(&from),
+                _ => false,
+            };
+            after_wall
+                && [site(6, 5), site(10, 7), site(10, 8), OUTER]
+                    .into_iter()
+                    .all(|s| clear(t, s))
+        }
+        _ => false,
+    };
+    legal_berth
+        && t.floor(key.floor).get(key.at) == Some(&Tile::Item(ItemKind::BlueKey))
         && [site(4, 5), site(2, 7), site(2, 6)]
             .into_iter()
             .all(|s| clear(t, s))
         && may_touch(t, from, r)
+}
+
+/// Validate both receipts against the projected High and the still-occupied original key
+/// tiles; neither receipt, nor the saved hero, is a root for the other.
+pub(super) fn restore_keys(t: &mut Tower, taken: [bool; 2]) -> Result<()> {
+    let berths = [WEST_KEY_BERTHS, EAST_KEY_BERTHS];
+    for ((key, claimed), from) in KEYS.into_iter().zip(taken).zip(berths) {
+        ensure!(
+            !claimed
+                || from
+                    .into_iter()
+                    .any(|s| may_take_key(t, s, key, TurnRules::STANDARD)),
+            "F41 key at {:?} without its paid, reachable approach",
+            key.at
+        );
+    }
+    for (key, claimed) in KEYS.into_iter().zip(taken) {
+        if claimed {
+            t.clear(key);
+        }
+    }
+    Ok(())
 }
 
 /// The east death is irreversible. After the cut the north stair still

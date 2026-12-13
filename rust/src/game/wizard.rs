@@ -301,7 +301,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2 | 8, 6) | (1, 9) | (0, 5) | (1 | 2, 4)) => {
                 Blocker::DormantEnemy(id)
             }
-            (Item, 2) if at == super::down_flyer::WEST_KEY.at => return None,
+            (Item, 2) if super::down_flyer::KEYS.contains(&Location { floor, at }) => return None,
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
             _ => return None,
         });
@@ -441,7 +441,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         }
         (super::magic_guard::FLOOR, 2, 10) | (super::magic_guard::FLOOR, 3, 9..=10) => cost(2, 9),
         (super::magic_guard::FLOOR, 8, 4) | (super::magic_guard::FLOOR, 9, 5..=6) => cost(8, 5),
-        (super::magic_guard::FLOOR, 8, 8 | 10) => cost(8, 9) + cost(9, 6) + cost(8, 5),
+        (super::magic_guard::FLOOR, 8, 8 | 10) | (super::magic_guard::FLOOR, 7, 10) => {
+            cost(8, 9) + cost(9, 6) + cost(8, 5)
+        }
         (super::magic_guard::FLOOR, 10, 6..=9) | (super::magic_guard::FLOOR, 7..=9, 9) => {
             cost(9, 6) + cost(8, 5)
         }
@@ -529,6 +531,13 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
             + minimum_after(tower, return_pad, None);
     }
     let min = retreat_cost(tower, to, removed) + 1;
+    if to == super::down_flyer::EAST_KEY {
+        let floor = tower.floor(to.floor);
+        // With the southern aisle closed the only stair crosses the paired ward.
+        // After all flat return pulses, two HP must remain for its one halving.
+        let south_closed = (2..=4).any(|y| floor.get(TilePos::new(5, y)).is_some());
+        return min + i32::from(south_closed && super::magic_guard::f41_pair(floor));
+    }
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;
     }
