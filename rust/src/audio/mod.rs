@@ -44,40 +44,53 @@ fn play_committed(
     mut cues: MessageReader<TurnSound>,
     (floor, mut stair): (Res<CurrentFloor>, ResMut<StairArrival>),
     time: Res<Time<Real>>,
-    clips: Res<Clips>,
-    assets: Res<Assets<AudioSource>>,
+    (clips, assets): (Res<Clips>, Res<Assets<AudioSource>>),
     voices: Query<(Entity, &Voice)>,
+    mut live: Local<Vec<(Duration, Entity)>>,
 ) {
     let now = time.elapsed();
     let cut = floor.is_changed();
-    let mut live = 0;
+    live.clear();
     for (entity, voice) in &voices {
         if cut || now >= voice.expires {
             commands.entity(entity).despawn();
         } else {
-            live += 1;
+            live.push((voice.expires, entity));
         }
     }
     if cut {
         cues.clear();
     }
-    let arrival = stair.take_for_cut(cut, floor.0).then_some(&clips.stairs);
+    let arrival = stair
+        .take_for_cut(cut, floor.0)
+        .then_some((&clips.stairs, false));
     let ordinary = cues.read().map(|cue| match cue {
-        TurnSound::Unlock => &clips.unlock,
-        TurnSound::Pickup => &clips.pickup,
-        TurnSound::Melee => &clips.melee,
+        TurnSound::Unlock => (&clips.unlock, false),
+        TurnSound::Pickup => (&clips.pickup, false),
+        TurnSound::Melee => (&clips.melee, false),
+        TurnSound::PresentedStrike => (&clips.melee, true),
     });
-    for clip in arrival.into_iter().chain(ordinary) {
-        if live < MAX_VOICES && assets.contains(clip.id()) {
-            commands.spawn((
+    for (clip, strike) in arrival.into_iter().chain(ordinary) {
+        if !assets.contains(clip.id()) {
+            continue; // Played now or not at all; never replay a missed beat.
+        }
+        if live.len() >= MAX_VOICES {
+            if !strike {
+                continue;
+            }
+            // Keep the attack in sync with the screen without growing the voice pool.
+            let oldest = live.iter().enumerate().min_by_key(|(_, v)| **v).unwrap().0;
+            commands.entity(live.swap_remove(oldest).1).despawn();
+        }
+        let expires = now + VOICE_TTL;
+        let entity = commands
+            .spawn((
                 AudioPlayer::new(clip.clone()),
                 PlaybackSettings::DESPAWN.with_volume(Volume::Linear(0.48)),
-                Voice {
-                    expires: now + VOICE_TTL,
-                },
-            ));
-            live += 1;
-        }
+                Voice { expires },
+            ))
+            .id();
+        live.push((expires, entity));
     }
 }
 
