@@ -482,3 +482,172 @@ fn developer_attempts_do_not_certify_reveal_collect_phase_or_teleport() {
     assert!(matches!(r.step_with(Down, noclip), ActionResult::Bumped));
     assert_eq!(save(&r), before);
 }
+
+// Authenticate each pickup from the completed F40 stair and the paid west wing,
+// before the West High moves or creates any Down Flyer state.
+fn west_key_junction() -> Run {
+    let mut r = earned();
+    r.follow("D9 R U4 L3 U4");
+    assert_eq!(r.hero, loc(41, 2, 9));
+    assert_eq!(r.tower.down_flyer, None);
+    assert_eq!(
+        r.tower.floor(41).get(event::WEST_KEY.at),
+        Some(&Tile::Item(ItemKind::BlueKey))
+    );
+    r
+}
+
+#[test]
+fn west_ground_blue_is_one_stable_pickup_from_either_berth() {
+    for (route, collect, leave, revisit) in [("U", Right, Down, Up), ("R", Up, Left, Right)] {
+        let mut r = west_key_junction();
+        r.follow(route);
+        let before = save(&r);
+        // A genuine v21 board has neither a credit nor a receipt here.
+        let mut v21 = before.clone();
+        v21["content"] = "tower-f01-f50-v21".into();
+        r = load(v21).unwrap();
+        assert_eq!(save(&r), before);
+        let expected = PlayerStats {
+            blue_keys: r.stats.blue_keys + 1,
+            ..r.stats
+        };
+        assert!(matches!(
+            r.step(collect),
+            ActionResult::PickedUp { at, item: ItemKind::BlueKey } if at == event::WEST_KEY.at
+        ));
+        assert_eq!((r.hero, r.stats), (event::WEST_KEY, expected));
+        let mut claim = before;
+        append(&mut claim, event::WEST_KEY, "empty");
+        claim["hero"] = json!(event::WEST_KEY);
+        claim["stats"] = json!(expected);
+        assert_eq!(save(&r), claim, "only the original ground item changes");
+        r = load(claim.clone()).unwrap();
+        assert!(matches!(r.step(leave), ActionResult::Moved { .. }));
+        assert!(matches!(r.step(revisit), ActionResult::Moved { .. }));
+        assert_eq!(save(&r), claim);
+        r.follow("D L D4 R3 D5");
+        assert_eq!((r.hero, r.stats), (event::F42, expected));
+        assert_eq!(r.tower.down_flyer, None);
+        assert_eq!(
+            r.tower.floor(41).get([7, 10].into()),
+            Some(&Tile::Blocker(Blocker::DormantItem(2)))
+        );
+        restore(&mut r);
+    }
+}
+
+#[test]
+fn west_blue_live_return_reserve_and_assistance_refuse_without_taking_it() {
+    let mut r = west_key_junction();
+    r.follow("U");
+    let ordinary = save(&r);
+    for rules in [
+        TurnRules {
+            invulnerable: true,
+            no_clip: false,
+        },
+        TurnRules {
+            invulnerable: false,
+            no_clip: true,
+        },
+        TurnRules {
+            invulnerable: true,
+            no_clip: true,
+        },
+    ] {
+        assert!(matches!(r.step_with(Right, rules), ActionResult::Bumped));
+        assert_eq!(save(&r), ordinary);
+    }
+    // Direct contact from a solid berth can only be a synthetic/debug pose.
+    r.hero = loc(41, 4, 10);
+    assert!(matches!(r.step(Left), ActionResult::Bumped));
+    assert_eq!(r.hero, loc(41, 4, 10));
+    r.hero = event::WEST_KEY_BERTHS[0];
+    assert_eq!(save(&r), ordinary);
+    r.stats.blue_keys = MAX_SAVED_STAT as u32;
+    assert!(matches!(r.step(Right), ActionResult::KeyLimit));
+    assert_eq!(r.hero, event::WEST_KEY_BERTHS[0]);
+    assert_eq!(r.stats.blue_keys, MAX_SAVED_STAT as u32);
+    r = load(ordinary).unwrap();
+    // Deliberately isolate last-HP boundaries in the pure turn resolver;
+    // there is no ordinary sub-201 HP approach to this berth.
+    r.stats.shield = Some(Shield::JadeShield);
+    r.stats.health = 200;
+    let before = r.stats;
+    assert!(matches!(
+        r.step(Right),
+        ActionResult::WizardRefused { hp_needed: 1 }
+    ));
+    assert_eq!((r.hero, r.stats), (event::WEST_KEY_BERTHS[0], before));
+    assert_eq!(
+        r.tower.floor(41).get(event::WEST_KEY.at),
+        Some(&Tile::Item(ItemKind::BlueKey))
+    );
+    r.stats.health = 201;
+    assert!(matches!(
+        r.step(Right),
+        ActionResult::PickedUp {
+            item: ItemKind::BlueKey,
+            ..
+        }
+    ));
+    assert_eq!(r.stats.health, 201);
+    let claim = save(&r);
+    let mut weak = claim.clone();
+    weak["stats"]["health"] = json!(200);
+    assert!(load(weak).is_err());
+    r = load(claim).unwrap();
+    r.follow("D");
+    assert!(matches!(
+        r.step(Left),
+        ActionResult::WizardPulse { hp_lost: 200 }
+    ));
+    assert_eq!(r.stats.health, 1);
+    r.follow("D4 R3 D5");
+    assert_eq!(r.hero, event::F42);
+    restore(&mut r);
+}
+
+#[test]
+fn west_blue_checkpoint_rejects_fake_history_and_unpaid_access() {
+    use super::lower_magic_door::drop_delta;
+    let mut r = west_key_junction();
+    r.follow("U");
+    let before = save(&r);
+    r.follow("R");
+    let valid = save(&r);
+    for header in ["tower-f01-f50-v21", "tower-f01-f50-v6"] {
+        let mut old = valid.clone();
+        old["content"] = header.into();
+        assert!(load(old).is_err());
+        let mut fake_pose = before.clone();
+        fake_pose["content"] = header.into();
+        fake_pose["hero"] = json!(event::WEST_KEY);
+        assert!(load(fake_pose).is_err());
+    }
+    for (site, wallet) in [
+        (loc(41, 4, 5), Some("blue_keys")),
+        (loc(41, 2, 7), Some("yellow_keys")),
+        (loc(41, 2, 6), None),
+    ] {
+        let mut fault = valid.clone();
+        drop_delta(&mut fault, site);
+        if let Some(wallet) = wallet {
+            fault["stats"][wallet] = json!(fault["stats"][wallet].as_u64().unwrap() + 1);
+        }
+        assert!(load(fault).is_err(), "{site:?} is required before pickup");
+    }
+    let mut impossible = valid.clone();
+    drop_delta(&mut impossible, event::WEST_KEY);
+    append(&mut impossible, event::WEST_KEY, "wall");
+    assert!(load(impossible).is_err());
+    let mut duplicate = valid.clone();
+    append(&mut duplicate, event::WEST_KEY, "empty");
+    assert!(load(duplicate).is_err());
+    let mut moved = valid.clone();
+    drop_delta(&mut moved, event::WEST_KEY);
+    append(&mut moved, loc(41, 7, 10), "empty");
+    moved["hero"] = before["hero"].clone();
+    assert!(load(moved).is_err(), "no second pickup on the east side");
+}

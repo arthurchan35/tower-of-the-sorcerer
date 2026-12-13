@@ -256,6 +256,10 @@ fn two_held_pad_clues_keep_discovery_order_and_their_distinct_eras() {
     let live = save(&r);
     let gone = hear(&mut r, Up);
     assert_eq!(gone["journal"], json!(["f45_hidden_floor", NOTE]));
+    let mut v21 = gone.clone();
+    v21["content"] = json!("tower-f01-f50-v21");
+    assert_eq!(save(&load(v21).unwrap()), gone);
+
     assert_eq!(
         r.tower.notepad_entries().collect::<Vec<_>>(),
         [Elder::HiddenFloor.line(), GUIDE.line()]

@@ -108,7 +108,8 @@ const F33_SIDE_VAULT: &str = "tower-f01-f50-v17";
 const F46_GOLDEN_JAR: &str = "tower-f01-f50-v18";
 const F33_ELDER: &str = "tower-f01-f50-v19";
 const F45_ELDER: &str = "tower-f01-f50-v20";
-pub(super) const CONTENT: &str = "tower-f01-f50-v21";
+const F46_SYMMETRY_ELDER: &str = "tower-f01-f50-v21";
+pub(super) const CONTENT: &str = "tower-f01-f50-v22";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -272,6 +273,50 @@ fn net_yellow_on_board(tower: &Tower) -> i64 {
             _ => 0,
         })
         .sum()
+}
+
+fn validate_blue_balance(
+    baseline: &Tower,
+    staged: &Tower,
+    wallet: u32,
+    west_key_taken: bool,
+    dragon_won: bool,
+) -> Result<()> {
+    // Count each authored sale once, whether its merchant stays for a tip or has left.
+    let mut external_blue = 0;
+    let mut blue_balance: i64 = 0;
+    for site in board_cells(baseline) {
+        let before = baseline.floor(site.floor).get(site.at);
+        let after = staged.floor(site.floor).get(site.at);
+        let change = match before {
+            Some(Tile::Item(ItemKind::BlueKey)) if after.is_none() => 1,
+            Some(Tile::Door(DoorColor::Blue)) if after.is_none() => -1,
+            Some(Tile::Story(
+                StoryBeat::EarlyBlueKeyOffer | StoryBeat::BlueKeyOffer | StoryBeat::KeyBundleOffer,
+            )) if before != after => 1,
+            Some(Tile::Story(StoryBeat::LateBlueKeyOffer)) if before != after => {
+                i64::from(LATE_BLUE_KEYS)
+            }
+            _ => 0,
+        };
+        blue_balance += change;
+        if site != down_flyer::WEST_KEY && change > 0 {
+            external_blue += change;
+        }
+    }
+    // Pay the F41 Blue before picking up its refund. Without the Dragon victory,
+    // reaching F41 also required the earlier F2 prison Blue. Other optional
+    // Blue doors (even on earlier floors) can be paid *after* this pickup.
+    let required_credits = if dragon_won { 1 } else { 2 };
+    ensure!(
+        !west_key_taken || external_blue >= required_credits,
+        "F41 west key cannot fund its own access"
+    );
+    ensure!(
+        blue_balance == i64::from(wallet),
+        "blue-key pickups, sales and paid doors do not balance"
+    );
+    Ok(())
 }
 
 /// A key acquired later can balance today's wallet without having been
@@ -502,7 +547,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let f46_elder_era = self.content == CONTENT;
+        let west_key_era = self.content == CONTENT;
+        let f46_elder_era = west_key_era || self.content == F46_SYMMETRY_ELDER;
         let f45_elder_era = f46_elder_era || self.content == F45_ELDER;
         let f33_elder_era = f45_elder_era || self.content == F33_ELDER;
         let golden_era = f33_elder_era || self.content == F46_GOLDEN_JAR;
@@ -647,6 +693,10 @@ impl Checkpoint {
             (!spent_down || coin_era)
                 && (spent_down || !(self.stats.has_lucky_coin || claims(|s| s.floor == 0))),
             "F0 or Lucky Coin without a current spent Down Flyer"
+        );
+        ensure!(
+            west_key_era || !claims(|s| s == down_flyer::WEST_KEY),
+            "F41 west key was sealed in this revision"
         );
         let chamber_claim = claims(|s| s.floor == flyer::FLOOR);
         let wearing_sacred = self.stats.shield == Some(Shield::SacredShield);
@@ -1402,6 +1452,10 @@ impl Checkpoint {
                 ensure!(empty(site), "invalid Notepad landmark receipt");
                 continue; // Leave each target solid until the independent approach is proven.
             }
+            if site == down_flyer::WEST_KEY {
+                ensure!(empty(site), "invalid F41 west key delta");
+                continue; // Keep the item solid while proving the original approach below.
+            }
             if site == GIVER {
                 ensure!(empty(site), "invalid F3 Handbook receipt");
                 continue; // Keep him solid until the original approach has been proven.
@@ -1779,6 +1833,20 @@ impl Checkpoint {
         }
         clock::restore(&mut staged, self.clock)?;
         down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
+        let west_key_taken = empty(down_flyer::WEST_KEY);
+        if west_key_taken {
+            ensure!(
+                down_flyer::WEST_KEY_BERTHS
+                    .into_iter()
+                    .any(|berth| down_flyer::may_take_west_key(
+                        &staged,
+                        berth,
+                        crate::game::TurnRules::STANDARD
+                    )),
+                "F41 west key without its paid, reachable approach"
+            );
+            staged.clear(down_flyer::WEST_KEY);
+        }
         if spent_down {
             // Down Flyer restoration already proves the real F41 pickup route.
             // F0 is not a stair/search root for any other floor or receipt.
@@ -2216,30 +2284,13 @@ impl Checkpoint {
         }
         if early_blue_era || bundle_era || red_sold || empty(late_thief::BLUE) || early_yellow_sold
         {
-            // Count each authored sale once, whether its merchant stays for a tip or has left.
-            let blue_balance: i64 = board_cells(&baseline)
-                .map(|site| {
-                    let before = baseline.floor(site.floor).get(site.at);
-                    let after = staged.floor(site.floor).get(site.at);
-                    match before {
-                        Some(Tile::Item(ItemKind::BlueKey)) if after.is_none() => 1,
-                        Some(Tile::Door(DoorColor::Blue)) if after.is_none() => -1,
-                        Some(Tile::Story(
-                            StoryBeat::EarlyBlueKeyOffer
-                            | StoryBeat::BlueKeyOffer
-                            | StoryBeat::KeyBundleOffer,
-                        )) if before != after => 1,
-                        Some(Tile::Story(StoryBeat::LateBlueKeyOffer)) if before != after => {
-                            i64::from(LATE_BLUE_KEYS)
-                        }
-                        _ => 0,
-                    }
-                })
-                .sum();
-            ensure!(
-                blue_balance == i64::from(self.stats.blue_keys),
-                "blue-key pickups, sales and paid doors do not balance"
-            );
+            validate_blue_balance(
+                &baseline,
+                &staged,
+                self.stats.blue_keys,
+                west_key_taken,
+                self.dragon.is_some(),
+            )?;
         }
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
@@ -2310,5 +2361,65 @@ impl Checkpoint {
             portal_corridor::arrive(&mut staged, &mut self.hero);
         }
         Ok((staged, self.hero, self.stats))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn west_blue_cannot_pay_its_own_gate_or_the_earlier_rescue() {
+        let site = |floor, col, row| Location {
+            floor,
+            at: TilePos::new(col, row),
+        };
+        let baseline = Tower::bundled().unwrap();
+        let mut staged = Tower::bundled().unwrap();
+        let west_gate = site(41, 4, 5);
+        let early_blue = site(3, 4, 8);
+        let second_blue = site(4, 1, 10);
+        let f40_treasury = site(40, 3, 0);
+        for s in [west_gate, late_thief::BLUE, f40_treasury] {
+            assert_eq!(
+                baseline.floor(s.floor).get(s.at),
+                Some(&Tile::Door(DoorColor::Blue))
+            );
+        }
+        for s in [down_flyer::WEST_KEY, early_blue, second_blue] {
+            assert_eq!(
+                baseline.floor(s.floor).get(s.at),
+                Some(&Tile::Item(ItemKind::BlueKey))
+            );
+        }
+
+        staged.clear(down_flyer::WEST_KEY);
+        staged.clear(west_gate);
+        // The purse is balanced. The only claimed key is past its own paid gate.
+        assert!(
+            validate_blue_balance(&baseline, &staged, 0, true, true)
+                .unwrap_err()
+                .to_string()
+                .contains("cannot fund its own access")
+        );
+        staged.clear(early_blue);
+        validate_blue_balance(&baseline, &staged, 1, true, true).unwrap();
+
+        // Without the Dragon victory, the first Blue was already spent to
+        // release the thief. That same credit cannot also open the west wing.
+        staged.clear(late_thief::BLUE);
+        assert!(
+            validate_blue_balance(&baseline, &staged, 0, true, false)
+                .unwrap_err()
+                .to_string()
+                .contains("cannot fund its own access")
+        );
+        staged.clear(second_blue);
+        validate_blue_balance(&baseline, &staged, 1, true, false).unwrap();
+
+        // A prior floor is not necessarily a prior expense.
+        staged.clear(f40_treasury);
+        validate_blue_balance(&baseline, &staged, 0, true, false).unwrap();
+        assert!(validate_blue_balance(&baseline, &staged, 1, true, false).is_err());
     }
 }

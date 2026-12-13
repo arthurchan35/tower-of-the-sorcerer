@@ -24,6 +24,9 @@ pub(super) const NORTH: Location = magic_guard::ENTRY;
 pub(super) const SOUTH: Location = site(5, 1);
 pub(super) const F40: Location = pad(40, 5, 9);
 pub(super) const F42: Location = pad(42, 4, 0);
+// Loose map item, not part of the Highs' phase projection.
+pub(super) const WEST_KEY: Location = site(3, 10);
+pub(super) const WEST_KEY_BERTHS: [Location; 2] = [site(2, 10), site(3, 9)];
 pub(super) const WEST: Location = site(1, 9);
 pub(super) const EAST: Location = site(9, 9);
 const SHIFT: Location = site(8, 9);
@@ -123,6 +126,15 @@ pub(super) fn may_touch(t: &Tower, from: Location, r: TurnRules) -> bool {
         && gauntlet::complete(t)
         && (grounded(t, NORTH, from)
             || t.down_flyer.is_some_and(Phase::split) && t.visited_f42 && grounded(t, SOUTH, from))
+}
+
+/// The key cannot pay for its own wing or be reached by phasing from a wall.
+pub(super) fn may_take_west_key(t: &Tower, from: Location, r: TurnRules) -> bool {
+    WEST_KEY_BERTHS.contains(&from)
+        && [site(4, 5), site(2, 7), site(2, 6)]
+            .into_iter()
+            .all(|s| clear(t, s))
+        && may_touch(t, from, r)
 }
 
 /// The east death is irreversible. After the cut the north stair still
