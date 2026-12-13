@@ -16,6 +16,7 @@ use super::{TILE_PX, animation::SpriteAnimation, sprite_catalog::SpriteCatalog};
 pub struct TileSprite;
 
 pub(super) const KNIGHT_CAPTAIN_TINT: Color = Color::srgb(1.0, 0.78, 0.27);
+const BLACK_KNIGHT_TINT: Color = Color::srgb(0.48, 0.44, 0.56);
 
 /// Keep the authored tile coordinates and the original 800×800 composition.
 pub(super) const MAP_Y_OFFSET: f32 = -16.0;
@@ -212,7 +213,9 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, site: Location, 
             21 => sprite.color = Color::srgb(0.70, 0.78, 0.95),
             20 => sprite.color = Color::srgb(0.66, 0.88, 0.79),
             22 => sprite.color = Color::srgb(0.98, 0.52, 0.38),
-            30 if matches!(tile, Tile::Enemy(_)) => sprite.color = Color::srgb(0.48, 0.44, 0.56),
+            30 if matches!(tile, Tile::Enemy(_)) || visible_dormant_black_knight(site, tile) => {
+                sprite.color = BLACK_KNIGHT_TINT;
+            }
             32 => sprite.color = Color::srgb(1.0, 0.82, 0.43),
             31 => sprite.color = Color::srgb(0.75, 0.56, 1.0),
             25 => sprite.color = KNIGHT_CAPTAIN_TINT,
@@ -225,7 +228,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, site: Location, 
             Figure::Captain => Color::srgb(0.92, 0.69, 0.28),
             Figure::King => Color::srgb(0.91, 0.40, 0.70),
             Figure::Guard => Color::srgb(0.63, 0.37, 0.91),
-            Figure::BlackKnight => Color::srgb(0.48, 0.44, 0.56),
+            Figure::BlackKnight => BLACK_KNIGHT_TINT,
         };
     }
     let mut entity = commands.spawn((
@@ -284,7 +287,19 @@ pub fn outfit_player(
     ));
 }
 
+// These five authored figures are visible, but their rooms remain sealed.
+fn visible_dormant_black_knight(site: Location, tile: &Tile) -> bool {
+    matches!(tile, Tile::Blocker(Blocker::DormantEnemy(30)))
+        && matches!(
+            (site.floor, site.at.col, site.at.row),
+            (45, 2, 5 | 7) | (45, 4, 0 | 2) | (48, 3, 1)
+        )
+}
+
 fn tile_atlas_key_at(site: Location, tile: &Tile) -> Option<&'static str> {
+    if visible_dormant_black_knight(site, tile) {
+        return Some("skeleton_captain");
+    }
     // The elder behind F48's sealed gate is visible, but is not a live hint giver.
     match (site.floor, site.at.col, site.at.row, tile) {
         (48, 2, 9, Tile::Blocker(Blocker::OldMan)) => Some("movement_guide"),
@@ -698,6 +713,59 @@ mod tests {
             );
         }
         assert_eq!(tile_atlas_key(&Tile::Blocker(Blocker::OldMan)), None);
+    }
+
+    #[test]
+    fn only_five_dormant_black_knights_borrow_the_live_knight_art() {
+        let site = |floor, col, row| Location {
+            floor,
+            at: TilePos::new(col, row),
+        };
+        let tower = Tower::bundled().unwrap();
+        let live_site = site(49, 4, 3);
+        let Some(live @ Tile::Enemy(EnemyTile { id: 30, .. })) = tower.displayed_tile(live_site)
+        else {
+            panic!("expected the live F49 Black Knight");
+        };
+        let blocker = Tile::Blocker(Blocker::DormantEnemy(30));
+        let key = tile_atlas_key(&live);
+        assert_eq!(key, Some("skeleton_captain"));
+        let secret = site(41, 9, 9);
+        let Some(Tile::Enemy(high @ EnemyTile { id: 27, .. })) =
+            tower.displayed_tile(site(41, 1, 9))
+        else {
+            panic!("expected the western F41 High Wizard");
+        };
+        let concealed = Tile::ConcealedEnemy(high);
+        assert_eq!(tile_atlas_key_at(secret, &concealed), Some("wall"));
+        assert_eq!(
+            tile_atlas_key_at(secret, &Tile::Enemy(high)),
+            Some("high_mage")
+        );
+        for (floor, col, row) in [(45, 2, 5), (45, 2, 7), (45, 4, 0), (45, 4, 2), (48, 3, 1)] {
+            let at = site(floor, col, row);
+            assert_eq!(tower.displayed_tile(at), Some(blocker));
+            assert!(visible_dormant_black_knight(at, &blocker));
+            assert_eq!(tile_atlas_key_at(at, &blocker), key);
+            for other in [
+                None,
+                Some(Tile::Wall),
+                Some(Tile::Blocker(Blocker::DormantEnemy(27))),
+                Some(concealed),
+                Some(live),
+            ] {
+                assert_eq!(
+                    other.as_ref().and_then(|tile| tile_atlas_key_at(at, tile)),
+                    other.as_ref().and_then(tile_atlas_key),
+                );
+                assert!(other.is_none_or(|tile| !visible_dormant_black_knight(at, &tile)));
+            }
+        }
+        for at in [site(45, 2, 6), site(45, 3, 1), site(48, 2, 5), live_site] {
+            assert!(!visible_dormant_black_knight(at, &blocker));
+            assert_eq!(tile_atlas_key_at(at, &blocker), None);
+            assert_eq!(tile_atlas_key_at(at, &live), key);
+        }
     }
 
     #[test]
