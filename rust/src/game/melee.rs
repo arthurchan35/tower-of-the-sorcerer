@@ -6,7 +6,7 @@ use crate::app_state::AppState;
 use bevy::prelude::*;
 
 use super::{
-    DemonCue, GateOpening, Location, StatusMessage, TileChanged, Tower,
+    DemonCue, GateOpening, Location, StatusMessage, TileChanged, TilePos, Tower,
     combat::{Strike, StrikePlan},
     finale,
     story::StoryBeat,
@@ -37,7 +37,9 @@ pub(super) enum Ending {
 
 pub(crate) struct Battle {
     ending: Ending,
-    pub site: Location,
+    /// The sole tile that owns the defeated enemy, not necessarily where the hero landed.
+    pub enemy: Location,
+    pub landing: TilePos,
     plan: StrikePlan,
     beat: Beat,
     deadline: Duration,
@@ -48,7 +50,8 @@ pub(crate) struct Battle {
 
 impl Battle {
     pub(super) fn new(
-        site: Location,
+        enemy: Location,
+        landing: TilePos,
         plan: StrikePlan,
         ending: Ending,
         gate: Option<GateOpening>,
@@ -57,7 +60,8 @@ impl Battle {
     ) -> Self {
         Self {
             ending,
-            site,
+            enemy,
+            landing,
             plan,
             beat: Beat::Ready,
             deadline: now.saturating_add(READY),
@@ -92,8 +96,8 @@ impl Battle {
 
     pub(super) fn holds_final_credits(&self, tower: &Tower, hero: Location) -> bool {
         self.ending == Ending::FinalCredits
-            && self.site == finale::ACTOR
-            && hero == self.site
+            && self.enemy == finale::ACTOR
+            && hero == self.enemy
             && tower.finale.complete()
             && tower.finale.modal() == Some(finale::CREDITS)
     }
@@ -109,7 +113,7 @@ impl Battle {
     }
 
     pub(super) fn changes(&self) -> impl Iterator<Item = TileChanged> + '_ {
-        std::iter::once(self.site)
+        std::iter::once(self.enemy)
             .chain(self.gate.iter().flat_map(|g| g.cells().iter().copied()))
             .map(TileChanged)
     }

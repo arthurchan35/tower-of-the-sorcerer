@@ -177,8 +177,8 @@ pub fn step_player(
     step_with_melee(tower, stats, player, dir, rules, |_, _| {})
 }
 
-/// Only admitted, unmixed physical wins emit a transcript. The true Devil
-/// is the sole scripted exception, and only for its authored closing credit.
+/// Only admitted, unmixed physical wins emit a transcript. A scripted aftermath
+/// must be explicitly recognized after the rules commit the victory.
 pub(super) fn step_with_melee(
     tower: &mut Tower,
     stats: &mut PlayerStats,
@@ -850,9 +850,10 @@ pub(super) fn step_with_melee(
                     && !rules.no_clip
                     && !flyer_high
                     && !tower.captain.scripted_fighter(target, enemy.id)
+                    && (target != octopus::CENTER || enemy.id == octopus::ID)
                     && !matches!(
                         target,
-                        octopus::CENTER | super::dragon::CENTER | archmage::BOSS | vampire::BOSS
+                        super::dragon::CENTER | archmage::BOSS | vampire::BOSS
                     )
                     && !super::flyer::GUARDS.contains(&target)
                 {

@@ -625,13 +625,22 @@ fn advance_turn(
             |plan, ending| strikes = Some((plan, ending)),
         );
         let summary = describe(&result);
-        if let (Some(playback), Some((plan, ending)), ActionResult::Fought { opened_gate, .. }) =
-            (feedback.melee.as_mut(), strikes, &result)
+        if let (
+            Some(playback),
+            Some((plan, ending)),
+            ActionResult::Fought {
+                at, opened_gate, ..
+            },
+        ) = (feedback.melee.as_mut(), strikes, &result)
         {
             // The actor, seal and final HUD stay on their pre-win projection
             // until the last beat. Ready shows their starting HP without an impact.
             playback.0 = Some(melee::Battle::new(
-                location,
+                Location {
+                    at: *at,
+                    ..location
+                },
+                location.at,
                 plan,
                 ending,
                 *opened_gate,

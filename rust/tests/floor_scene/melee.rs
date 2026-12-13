@@ -314,3 +314,77 @@ fn compact_inventory_claims_only_its_own_edges_and_relinquishes_checkpoint_and_b
     assert!(visible(app.world_mut()).is_none());
     press(&mut app, &[Enter]);
 }
+
+#[test]
+fn octopus_keeps_one_center_sprite_but_the_hero_strikes_from_the_arm_that_was_touched() {
+    let center = TilePos::new(5, 6);
+    let seal = TilePos::new(5, 8);
+    for col in 4..=6 {
+        let mut app = game_with_melee(true);
+        let hero = singleton::<With<Player>>(app.world_mut());
+        let landing = TilePos::new(col, 5);
+        app.insert_resource(CurrentFloor(15));
+        app.world_mut().entity_mut(hero).insert((
+            TilePos::new(col, 4),
+            PlayerStats {
+                health: 1719,
+                attack: 84,
+                defense: 135,
+                gold: 569,
+                ..default()
+            },
+        ));
+        app.update();
+        let before = tile_entities(app.world_mut());
+        let boss = before[&center];
+        press(&mut app, &[KeyCode::ArrowUp]);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs(1),
+        ));
+        for beat in 0..=37 {
+            // Ready, then 19 hero attacks interleaved with 18 counters.
+            let w = app.world_mut();
+            let hero_attacks = beat % 2 == 1;
+            assert_eq!(w.get::<TilePos>(hero), Some(&landing));
+            assert_eq!(
+                w.get::<Transform>(hero).unwrap().translation,
+                tile_to_world(landing).with_z(1.0)
+            );
+            assert_eq!(
+                w.get::<Visibility>(hero) != Some(&Visibility::Hidden),
+                hero_attacks
+            );
+            assert_eq!(
+                w.get::<Visibility>(boss) == Some(&Visibility::Hidden),
+                hero_attacks
+            );
+            assert_eq!(tile_entities(w), before); // Same seal, same single 3×3 actor, no premature item.
+            let hp = 1719 - 45 * (beat / 2);
+            let foe = (1200_i32 - 64 * ((beat + 1) / 2)).max(0);
+            assert_eq!(
+                read_hp(w),
+                (format!("HERO\nHP {hp}"), format!("FOE\nHP {foe}"))
+            );
+            w.write_message(TurnIntent::Move(Direction::Up)); // Never pre-claim the center tool.
+            app.update();
+        }
+        let w = app.world_mut();
+        let after = tile_entities(w);
+        assert!(!after.contains_key(&seal));
+        assert_ne!(after[&center], boss);
+        assert_eq!(after.len() + 1, before.len());
+        assert!(
+            after
+                .iter()
+                .all(|(p, id)| *p == center || before.get(p) == Some(id))
+        );
+        assert_eq!(w.get::<TilePos>(hero), Some(&landing));
+        let stats = w.get::<PlayerStats>(hero).unwrap();
+        assert_eq!(
+            (stats.health, stats.gold, stats.has_pickaxe),
+            (909, 669, false)
+        );
+        assert_ne!(w.get::<Visibility>(hero), Some(&Visibility::Hidden));
+        assert_eq!(read_hp(w), ("HERO\nHP 909".into(), String::new()));
+    }
+}

@@ -273,3 +273,43 @@ fn developer_phasing_cannot_claim_the_seal_or_tool_and_invulnerability_still_nee
     ));
     assert!(r.stats.has_pickaxe);
 }
+
+#[test]
+fn only_an_unassisted_win_on_the_live_octopus_is_presented() {
+    for (stats, rules) in [
+        ((1719, 20), TurnRules::STANDARD), // No penetrating damage.
+        ((810, 84), TurnRules::STANDARD),  // Exactly lethal.
+        (
+            (1719, 84),
+            TurnRules {
+                invulnerable: true,
+                no_clip: false,
+            },
+        ),
+        (
+            (1719, 84),
+            TurnRules {
+                invulnerable: false,
+                no_clip: true,
+            },
+        ),
+    ] {
+        let mut r = ready();
+        (r.stats.health, r.stats.attack) = stats;
+        let result = crate::game::action::step_with_melee(
+            &mut r.tower,
+            &mut r.stats,
+            &mut r.hero,
+            Up,
+            rules,
+            |_, _| panic!("refused or assisted Octopus contact emitted a transcript"),
+        );
+        let ActionResult::Fought { outcome, .. } = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(
+            matches!(outcome, CombatOutcome::PlayerWins { .. }),
+            rules.invulnerable || rules.no_clip
+        );
+    }
+}
