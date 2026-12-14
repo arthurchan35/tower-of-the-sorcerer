@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
-use crate::game::{Player, TilePos};
+use crate::{
+    app_state::AppState,
+    game::{Player, TilePos, story::StoryBeat},
+};
 
 use super::{sprite_catalog::SpriteCatalog, tiles::tile_to_world};
 
@@ -224,6 +227,7 @@ pub(crate) fn present_retreat(
 /// One non-looping source clip on both existing F20 gate sprites. This local
 /// presentation clock spans both cues and never authorizes a game action.
 pub(super) fn present_vampire_gates(
+    (state, next): (Res<State<AppState>>, Res<NextState<AppState>>),
     tower: Res<crate::game::Tower>,
     floor: Res<crate::game::CurrentFloor>,
     time: Res<Time>,
@@ -231,7 +235,12 @@ pub(super) fn present_vampire_gates(
     mut started: Local<Option<std::time::Duration>>,
     mut tiles: Query<(&TilePos, &mut Sprite, &mut Visibility), With<super::tiles::TileSprite>>,
 ) {
-    let Some(gates) = crate::game::vampire::opening_gates(&tower, floor.0) else {
+    // The canonical victory is already committed during playback. Start the
+    // clip with the first visible line, not with the winning contact.
+    let scene = super::hud::display_scene(*state.get(), &next);
+    let Some(gates) = crate::game::vampire::opening_gates(&tower, floor.0)
+        .filter(|_| matches!(scene, AppState::Dialogue(StoryBeat::VampireVictory(_))))
+    else {
         *started = None; // Release removes the entities; a scene cut rebuilds them.
         return;
     };

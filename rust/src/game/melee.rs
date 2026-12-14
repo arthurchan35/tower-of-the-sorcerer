@@ -33,6 +33,7 @@ pub(super) enum Ending {
     Field,
     FinalCredits,
     DemonLaugh,
+    VampireDisbelief,
 }
 
 pub(crate) struct Battle {
@@ -115,6 +116,9 @@ impl Battle {
             Ending::Field => return,
             Ending::FinalCredits => StoryBeat::Finale(finale::CREDITS),
             Ending::DemonLaugh => StoryBeat::Demon(DemonCue::Laugh),
+            Ending::VampireDisbelief => {
+                StoryBeat::VampireVictory(super::VampireVictoryCue::Disbelief)
+            }
         };
         next.set(AppState::Dialogue(beat));
     }

@@ -5,8 +5,8 @@ use tower_of_the_sorcerer::{
     game::{PlayerStats, StatusMessage, save_slot::SaveSlot, story::StoryBeat},
 };
 
-fn pay_red_door(tag: &str) -> (App, manual::Slot, Entity) {
-    let mut app = game();
+fn pay_red_door(tag: &str, playback: bool) -> (App, manual::Slot, Entity) {
+    let mut app = game_with_melee(playback);
     let slot = manual::Slot::new(tag);
     fs::write(&slot.0, manual::V1).unwrap();
     app.insert_resource(SaveSlot::at(slot.0.clone()));
@@ -37,7 +37,7 @@ fn pay_red_door(tag: &str) -> (App, manual::Slot, Entity) {
 #[test]
 fn the_eight_original_sprites_converge_before_one_boss_and_a_fresh_confirm() {
     use TurnIntent::{Confirm, Move};
-    let (mut app, slot, hero) = pay_red_door("f20-formation");
+    let (mut app, slot, hero) = pay_red_door("f20-formation", false);
     let center = TilePos::new(5, 5);
     let ring = tile_entities(app.world_mut());
     assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 2)));
@@ -161,8 +161,12 @@ fn both_gate_sprites_open_once_without_releasing_a_turn_or_checkpoint() {
         },
         render::hud::DialogueLabel,
     };
-    for (tag, dt) in [("f20-victory", 84), ("f20-rapid-confirm", 8)] {
-        let (mut app, slot, hero) = pay_red_door(tag);
+    for (tag, dt, playback) in [
+        ("f20-victory", 84, false),
+        ("f20-rapid-confirm", 8, false),
+        ("f20-shown-strikes", 84, true),
+    ] {
+        let (mut app, slot, hero) = pay_red_door(tag, playback);
         let intent = |app: &mut App, i| {
             app.world_mut().write_message(i);
         };
@@ -263,6 +267,31 @@ fn both_gate_sprites_open_once_without_releasing_a_turn_or_checkpoint() {
             intent(&mut app, i);
         }
         app.update(); // Real combat, including the contact frame before StateTransition.
+        if playback {
+            let closed = app
+                .world()
+                .get::<Sprite>(before[&gates[0]])
+                .unwrap()
+                .texture_atlas
+                .as_ref()
+                .unwrap()
+                .index;
+            // Ready, every strike and the terminal hold keep BOTH gate sprites closed.
+            for ms in std::iter::once(240).chain([160; 48]).chain([299, 1]) {
+                check(&app, Some(closed));
+                assert_eq!(
+                    app.world().get::<Visibility>(label),
+                    Some(&Visibility::Hidden)
+                );
+                app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                    Duration::from_millis(ms),
+                ));
+                app.update();
+            }
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(dt),
+            ));
+        }
         line(&app, Disbelief);
         check(&app, Some(3));
         if dt == 84 {

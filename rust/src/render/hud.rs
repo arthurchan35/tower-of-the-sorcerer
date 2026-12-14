@@ -78,7 +78,7 @@ pub fn spawn_hud(mut commands: Commands) {
 
 // F20 reveals committed prizes immediately. Other speaking cues start on their applied
 // frame, and the guard/prison motion starts with no leftover reply.
-fn display_scene(state: AppState, next: &NextState<AppState>) -> AppState {
+pub(super) fn display_scene(state: AppState, next: &NextState<AppState>) -> AppState {
     let NextState::Pending(after) = *next else {
         return state;
     };

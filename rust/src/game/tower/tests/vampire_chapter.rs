@@ -640,3 +640,91 @@ fn eight_bats_move_only_in_projection_until_one_atomic_summon() {
         assert!(load(forged).is_err());
     }
 }
+
+#[test]
+fn presented_vampire_waits_for_all_strikes_and_two_fresh_confirmations() {
+    use super::boss_playback::Trial;
+    use crate::{
+        app_state::AppState,
+        game::{StatusMessage, TileChanged, TurnSound},
+    };
+    use bevy::prelude::{
+        KeyCode::{ArrowDown, ArrowUp, Enter, F5, F9},
+        Messages,
+    };
+    use std::fs;
+
+    let mut r = fight_ready();
+    r.follow("U");
+    let input = save(&r);
+    for skip in [false, true] {
+        let mut t = Trial::new(&input);
+        assert!(t.frame(0, &[ArrowUp]).is_empty());
+        assert_eq!(t.display(), Some((1971, 444)));
+        fs::write(&t.path, b"not a save: neither read nor replace").unwrap();
+        let dirty = |t: &mut Trial| {
+            t.app
+                .world_mut()
+                .resource_mut::<Messages<TileChanged>>()
+                .drain()
+                .map(|m| m.0)
+                .collect::<Vec<_>>()
+        };
+        let refused = |t: &mut Trial, ms, k| {
+            let before = t.display();
+            assert!(t.frame(ms, &[k, Enter, ArrowDown]).is_empty());
+            assert_eq!(t.display(), before);
+            assert_eq!(
+                t.app.world().resource::<StatusMessage>().0,
+                "Finish the current scene before saving or loading."
+            );
+            assert_eq!(
+                fs::read(&t.path).unwrap(),
+                b"not a save: neither read nor replace"
+            );
+        };
+
+        assert!(t.frame(239, &[]).is_empty());
+        refused(&mut t, 1, F9); // Refusal wins even on the first strike deadline.
+        for i in 0..if skip { 2 } else { 49 } {
+            assert_eq!(
+                t.frame(if i == 0 { 0 } else { 160 }, &[]),
+                [TurnSound::PresentedStrike]
+            );
+            assert_eq!(
+                t.display(),
+                Some((
+                    1971 - 73 * ((i + 1) / 2),
+                    (444_i32 - 18 * (i / 2 + 1)).max(0)
+                ))
+            );
+            assert_eq!(t.state(), AppState::Playing);
+            assert!(dirty(&mut t).is_empty());
+        }
+        if skip {
+            assert!(t.frame(0, &[Enter, ArrowDown]).is_empty());
+        } else {
+            refused(&mut t, 300, F5); // The terminal hold cannot be saved or skipped by slot input.
+            assert!(t.frame(0, &[]).is_empty());
+        }
+        assert_eq!(t.display(), None);
+        assert_eq!(dirty(&mut t), [vampire::BOSS]);
+        for cue in [Disbelief, Warning] {
+            assert!(t.frame(0, &[Enter]).is_empty()); // No confirm on the first applied frame.
+            assert_eq!(t.state(), AppState::Dialogue(VampireVictory(cue)));
+            assert_eq!(
+                t.app.world().resource::<Tower>().vampire,
+                vampire::Phase::Victory(cue)
+            );
+            for k in [F5, F9] {
+                refused(&mut t, 0, k);
+            }
+            assert!(dirty(&mut t).is_empty());
+            t.frame(0, &[Enter]);
+        }
+        assert_eq!(dirty(&mut t).len(), 14); // Two gates and twelve individually collectible prizes.
+        t.frame(0, &[]);
+        assert_eq!(t.state(), AppState::Playing);
+        assert!(dirty(&mut t).is_empty());
+    }
+}
