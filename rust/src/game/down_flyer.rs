@@ -35,6 +35,8 @@ pub(super) const EAST: Location = site(9, 9);
 const SHIFT: Location = site(8, 9);
 const PIN: Location = site(7, 9);
 const OUTER: Location = site(10, 9);
+pub(super) const NORTHEAST_POTION: Location = site(10, 10);
+const EAST_WING_DOORS: [Location; 4] = [site(6, 5), site(10, 7), site(10, 8), OUTER];
 pub(super) const CUT: Location = site(5, 6);
 pub(super) const DROP: Location = site(5, 7);
 const MIRROR_FROM: Location = site(5, 2);
@@ -131,6 +133,16 @@ pub(super) fn may_touch(t: &Tower, from: Location, r: TurnRules) -> bool {
             || t.down_flyer.is_some_and(Phase::split) && t.visited_f42 && grounded(t, SOUTH, from))
 }
 
+/// This loose potion predates the High event. Its only approach is the last
+/// paid Yellow, reachable before the cut or from the certified south side.
+pub(super) fn may_take_potion(t: &Tower, from: Location, r: TurnRules) -> bool {
+    from == OUTER && east_wing_paid(t) && may_touch(t, from, r)
+}
+
+fn east_wing_paid(t: &Tower) -> bool {
+    EAST_WING_DOORS.into_iter().all(|s| clear(t, s))
+}
+
 /// Both loose keys keep the original item solid until the paid approach is proven.
 pub(super) fn may_take_key(t: &Tower, from: Location, key: Location, r: TurnRules) -> bool {
     let legal_berth = match key {
@@ -141,10 +153,7 @@ pub(super) fn may_take_key(t: &Tower, from: Location, key: Location, r: TurnRule
                 Some(p) if p.split() => EAST_KEY_BERTHS.contains(&from),
                 _ => false,
             };
-            after_wall
-                && [site(6, 5), site(10, 7), site(10, 8), OUTER]
-                    .into_iter()
-                    .all(|s| clear(t, s))
+            after_wall && east_wing_paid(t)
         }
         _ => false,
     };
@@ -175,6 +184,15 @@ pub(super) fn restore_keys(t: &mut Tower, taken: [bool; 2]) -> Result<()> {
             t.clear(key);
         }
     }
+    Ok(())
+}
+
+pub(super) fn restore_potion(t: &mut Tower) -> Result<()> {
+    ensure!(
+        may_take_potion(t, OUTER, TurnRules::STANDARD),
+        "F41 northeast potion without its paid, reachable east berth"
+    );
+    t.clear(NORTHEAST_POTION);
     Ok(())
 }
 

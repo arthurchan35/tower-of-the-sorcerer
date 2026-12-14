@@ -118,7 +118,8 @@ const F45_WEST_DEFENSE: &str = "tower-f01-f50-v27";
 const F48_LOWER_WEST: &str = "tower-f01-f50-v28";
 const F41_OUTER_CACHE: &str = "tower-f01-f50-v29";
 const F45_EAST_SEAL: &str = "tower-f01-f50-v30";
-pub(super) const CONTENT: &str = "tower-f01-f50-v31";
+const F43_CENTER_LINK: &str = "tower-f01-f50-v31";
+pub(super) const CONTENT: &str = "tower-f01-f50-v32";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -562,7 +563,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let link_era = self.content == CONTENT;
+        let northeast_potion_era = self.content == CONTENT;
+        let link_era = northeast_potion_era || self.content == F43_CENTER_LINK;
         let east_seal_era = link_era || self.content == F45_EAST_SEAL;
         let outer_era = east_seal_era || self.content == F41_OUTER_CACHE;
         let lower_west_era = outer_era || self.content == F48_LOWER_WEST;
@@ -762,6 +764,11 @@ impl Checkpoint {
         ensure!(
             east_seal_era || !seal_claim,
             "F45 east guard corridor was sealed in this revision"
+        );
+        let northeast_potion_claim = claims(|s| s == down_flyer::NORTHEAST_POTION);
+        ensure!(
+            northeast_potion_era || !northeast_potion_claim,
+            "F41 northeast potion was dormant in this revision"
         );
         let outer_claim = claims(magic_guard::outer_cache);
         ensure!(
@@ -1522,8 +1529,8 @@ impl Checkpoint {
                 ensure!(empty(site), "invalid Notepad landmark receipt");
                 continue; // Leave each target solid until the independent approach is proven.
             }
-            if down_flyer::KEYS.contains(&site) {
-                ensure!(empty(site), "invalid F41 wing key delta");
+            if down_flyer::KEYS.contains(&site) || site == down_flyer::NORTHEAST_POTION {
+                ensure!(empty(site), "invalid F41 wing pickup delta");
                 continue; // Keep the item solid while proving the original approach below.
             }
             if site == GIVER {
@@ -1903,6 +1910,15 @@ impl Checkpoint {
         }
         clock::restore(&mut staged, self.clock)?;
         down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
+        // Prove the single-berth leaf while both wing keys are still solid.
+        // Clearing this dead end never connects two previously separate cells.
+        if northeast_potion_claim {
+            ensure!(
+                empty(down_flyer::NORTHEAST_POTION),
+                "F41 northeast potion not collected"
+            );
+            down_flyer::restore_potion(&mut staged)?;
+        }
         let f41_keys_taken = down_flyer::KEYS.map(empty);
         down_flyer::restore_keys(&mut staged, f41_keys_taken)?;
         if outer_claim {
