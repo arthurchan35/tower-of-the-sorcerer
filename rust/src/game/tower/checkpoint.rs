@@ -124,7 +124,8 @@ const F41_NORTHEAST_POTION: &str = "tower-f01-f50-v32";
 const F41_NORTHWEST_CACHE: &str = "tower-f01-f50-v33";
 const F46_NORTHWEST_ROOM: &str = "tower-f01-f50-v34";
 const F41_LOWER_BAT: &str = "tower-f01-f50-v35";
-pub(super) const CONTENT: &str = "tower-f01-f50-v36";
+const F41_UPPER_BAT: &str = "tower-f01-f50-v36";
+pub(super) const CONTENT: &str = "tower-f01-f50-v37";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -279,17 +280,35 @@ fn board_cells(tower: &Tower) -> impl Iterator<Item = Location> {
 // Evaluate this on the projected board *before* and *after* applying pickups.
 // This includes all one-time generated yellow-key caches (F10/F20/F34/F40)
 // without mistaking a claimed spawn on originally empty ground for a free key.
-fn net_yellow_on_board(tower: &Tower) -> i64 {
+fn yellow_on_board(tower: &Tower) -> (i64, i64) {
     tower
         .floors
         .values()
         .flat_map(Floor::iter)
-        .map(|(_, t)| match t {
-            Tile::Item(ItemKind::YellowKey) => 1,
-            Tile::Door(DoorColor::Yellow) => -1,
-            _ => 0,
+        .fold((0, 0), |(keys, doors), (_, t)| match t {
+            Tile::Item(ItemKind::YellowKey) => (keys + 1, doors),
+            Tile::Door(DoorColor::Yellow) => (keys, doors + 1),
+            _ => (keys, doors),
         })
-        .sum()
+}
+
+fn validate_yellow_balance(
+    credits: i64,
+    spent: i64,
+    inner_refunds: Option<i64>,
+    wallet: u32,
+) -> Result<()> {
+    ensure!(
+        credits - spent == i64::from(wallet),
+        "yellow-key pickups and paid doors do not balance"
+    );
+    // Other payments can follow the room. Its own refunds, however, cannot
+    // be the *only* credits that could have bought the first Yellow.
+    ensure!(
+        inner_refunds.is_none_or(|n| credits > n),
+        "F41 inner Yellow cannot fund itself"
+    );
+    Ok(())
 }
 
 fn validate_blue_balance(
@@ -572,7 +591,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let upper_bat_era = self.content == CONTENT;
+        let inner_era = self.content == CONTENT;
+        let upper_bat_era = inner_era || self.content == F41_UPPER_BAT;
         let bat_cache_era = upper_bat_era || self.content == F41_LOWER_BAT;
         let wizard_room_era = bat_cache_era || self.content == F46_NORTHWEST_ROOM;
         let northwest_era = wizard_room_era || self.content == F41_NORTHWEST_CACHE;
@@ -783,7 +803,12 @@ impl Checkpoint {
             wizard_room_era || !wizard_room_claim,
             "F46 northwest room was sealed in this revision"
         );
-        use down_flyer::{northwest, southeast};
+        use down_flyer::{inner_east, northwest, southeast};
+        let inner_claim = claims(inner_east::inside);
+        ensure!(
+            inner_era || !inner_claim,
+            "F41 inner east room was sealed in this revision"
+        );
         ensure!(
             upper_bat_era || !claims(|s| s == southeast::UPPER),
             "F41 upper Bat was dormant in this revision"
@@ -1132,6 +1157,10 @@ impl Checkpoint {
         );
         let mut changes = BTreeMap::new();
         for d in &self.cells {
+            ensure!(
+                !inner_east::inside(d.site) || inner_east::target(d.site) && d.value == Cell::Empty,
+                "invalid F41 inner east cell"
+            );
             ensure!(
                 !southeast::inside(d.site) || southeast::target(d.site) && d.value == Cell::Empty,
                 "invalid F41 southeast cell"
@@ -1539,7 +1568,7 @@ impl Checkpoint {
             });
         let initial_yellow =
             (highest_floor >= 34 || bundle_era || red_sold || f7_market || early_blue_sold)
-                .then(|| net_yellow_on_board(&staged));
+                .then(|| yellow_on_board(&staged));
         let knight_collected = empty(knight_vault::SWORD);
         let Some(&Tile::Item(ItemKind::Weapon {
             attack_bonus: knight_bonus,
@@ -1586,6 +1615,7 @@ impl Checkpoint {
                 || site == down_flyer::NORTHEAST_POTION
                 || northwest::inside(site)
                 || southeast::inside(site)
+                || inner_east::inside(site)
             {
                 ensure!(empty(site), "invalid F41 wing delta");
                 continue; // Keep each original target solid until its own approach is proven below.
@@ -2009,6 +2039,17 @@ impl Checkpoint {
                 "F41 outer cache requires its rooted mouth and paid Yellow doors in order"
             );
         }
+        if inner_claim {
+            inner_east::restore(&mut staged, empty, self.stats.attack, self.hero)?;
+            if empty(inner_east::GEM) {
+                let Some(Tile::Item(ItemKind::DefenseGem(bonus))) =
+                    baseline.floor(41).get(inner_east::GEM.at)
+                else {
+                    bail!("missing F41 inner defense gem");
+                };
+                earned_defense += bonus;
+            }
+        }
         if spent_down {
             // Down Flyer restoration already proves the real F41 pickup route.
             // F0 is not a stair/search root for any other floor or receipt.
@@ -2329,7 +2370,7 @@ impl Checkpoint {
                 ),
             "unreachable F7 yellow-key merchant"
         );
-        if let Some(initial) = initial_yellow {
+        if let Some((initial_keys, initial_doors)) = initial_yellow {
             let sales: i64 = [
                 (EARLY_YELLOW_MERCHANT, EARLY_YELLOWS),
                 (BUNDLE_MERCHANT, BUNDLE_YELLOWS),
@@ -2339,13 +2380,16 @@ impl Checkpoint {
             .filter(|(site, _)| changes.contains_key(site))
             .map(|(_, keys)| i64::from(keys))
             .sum();
-            ensure!(
-                initial - net_yellow_on_board(&staged)
-                    + sales
-                    + self.clock.map_or(0, clock::Face::released)
-                    == i64::from(self.stats.yellow_keys),
-                "yellow-key pickups and paid doors do not balance"
-            );
+            let (keys, doors) = yellow_on_board(&staged);
+            let credits = initial_keys - keys + sales + self.clock.map_or(0, clock::Face::released);
+            let refunds = empty(inner_east::GATE)
+                .then(|| inner_east::KEYS.into_iter().filter(|&k| empty(k)).count() as i64);
+            validate_yellow_balance(
+                credits,
+                initial_doors - doors,
+                refunds,
+                self.stats.yellow_keys,
+            )?;
         }
         if highest_floor >= 19 {
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
@@ -2610,6 +2654,16 @@ impl Checkpoint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inner_yellow_refunds_cannot_bootstrap_the_only_key_for_the_gate() {
+        // One collected inside, one paid, zero in hand: net balances, causality doesn't.
+        assert!(validate_yellow_balance(1, 1, Some(1), 0).is_err());
+        assert!(validate_yellow_balance(2, 1, Some(1), 1).is_ok());
+        // A second optional gate might have been paid later. Don't invent a chronology.
+        assert!(validate_yellow_balance(2, 2, Some(1), 0).is_ok());
+        assert!(validate_yellow_balance(2, 2, Some(1), 1).is_err());
+    }
 
     #[test]
     fn west_blue_cannot_pay_its_own_gate_or_the_earlier_rescue() {

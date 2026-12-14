@@ -305,9 +305,15 @@ pub(super) fn step_with_melee(
         )
     };
     use super::{
-        down_flyer::{northwest, southeast},
+        down_flyer::{inner_east, northwest, southeast},
         wizard::east_seal,
     };
+    if inner_east::target(site)
+        && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
+        && !inner_east::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     if southeast::inside(site)
         && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
         && !southeast::may_touch(tower, *player, site, rules)
@@ -571,6 +577,7 @@ pub(super) fn step_with_melee(
             let guarded = site == f43_link::LINK
                 || f43_link::open(tower, site)
                 || rooted_f41_door
+                || site == inner_east::GATE
                 || southeast::GATES.contains(&site)
                 || site == northwest::GATE
                 || site == north_room::GATE
@@ -707,7 +714,11 @@ pub(super) fn step_with_melee(
             if wing_key && !super::down_flyer::may_take_key(tower, *player, site, rules) {
                 return ActionResult::Bumped;
             }
-            if wing_key || super::east_wing::inside(site) || f43_link::open(tower, site) {
+            if wing_key
+                || inner_east::KEYS.contains(&site)
+                || super::east_wing::inside(site)
+                || f43_link::open(tower, site)
+            {
                 let held = match kind {
                     ItemKind::YellowKey => stats.yellow_keys,
                     ItemKind::BlueKey => stats.blue_keys,
@@ -722,7 +733,13 @@ pub(super) fn step_with_melee(
             // This isolated cache must be escapable without borrowing its own potion.
             let retreat_stats = if outer_potion
                 || northeast_potion
-                || [northwest::POTION, southeast::POTION, north_room::POTION].contains(&site)
+                || [
+                    northwest::POTION,
+                    southeast::POTION,
+                    inner_east::POTION,
+                    north_room::POTION,
+                ]
+                .contains(&site)
             {
                 &*stats
             } else {
@@ -741,6 +758,7 @@ pub(super) fn step_with_melee(
                     super::down_flyer::NORTHEAST_POTION,
                     northwest::POTION,
                     southeast::POTION,
+                    inner_east::POTION,
                     north_room::POTION,
                 ]
                 .contains(&site))
@@ -752,6 +770,7 @@ pub(super) fn step_with_melee(
                 return ActionResult::SacredRoomLimit;
             }
             if (f43_link::open(tower, site)
+                || site == inner_east::GEM
                 || super::wizard::west_defense_gem(site)
                 || site == super::wizard::LOWER_WEST_GEM)
                 && after.defense > super::stats::MAX_SAVED_STAT
@@ -888,6 +907,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
+                        || target == inner_east::SLIME
                         || southeast::BATS.contains(&target)
                         || f43_link::open(tower, target)
                         || super::east_wing::inside(target)

@@ -7,6 +7,7 @@ use super::{
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
+pub(super) mod inner_east;
 pub(super) mod northwest;
 pub(super) mod southeast;
 
@@ -39,7 +40,8 @@ const SHIFT: Location = site(8, 9);
 const PIN: Location = site(7, 9);
 const OUTER: Location = site(10, 9);
 pub(super) const NORTHEAST_POTION: Location = site(10, 10);
-const EAST_WING_DOORS: [Location; 4] = [site(6, 5), site(10, 7), site(10, 8), OUTER];
+const EAST_BLUE: Location = site(6, 5);
+const EAST_WING_DOORS: [Location; 4] = [EAST_BLUE, site(10, 7), site(10, 8), OUTER];
 pub(super) const CUT: Location = site(5, 6);
 pub(super) const DROP: Location = site(5, 7);
 const MIRROR_FROM: Location = site(5, 2);
@@ -140,6 +142,17 @@ pub(super) fn may_touch(t: &Tower, from: Location, r: TurnRules) -> bool {
 /// paid Yellow, reachable before the cut or from the certified south side.
 pub(super) fn may_take_potion(t: &Tower, from: Location, r: TurnRules) -> bool {
     from == OUTER && east_wing_paid(t) && may_touch(t, from, r)
+}
+
+fn east_root(t: &Tower) -> Option<Location> {
+    if !clear(t, EAST_BLUE) || !gauntlet::complete(t) {
+        return None;
+    }
+    if t.down_flyer.is_some_and(Phase::split) {
+        t.visited_f42.then_some(SOUTH)
+    } else {
+        Some(NORTH)
+    }
 }
 
 fn east_wing_paid(t: &Tower) -> bool {
