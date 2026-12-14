@@ -852,7 +852,6 @@ pub(super) fn step_with_melee(
                     && !tower.captain.scripted_fighter(target, enemy.id)
                     && (target != octopus::CENTER || enemy.id == octopus::ID)
                     && (target != super::dragon::CENTER || enemy.id == super::dragon::ID)
-                    && target != vampire::BOSS
                     && !super::flyer::GUARDS.contains(&target)
                 {
                     physical_win = strikes;
@@ -896,7 +895,15 @@ pub(super) fn step_with_melee(
             (super::demon::BOSS, Some(StoryBeat::Demon(super::DemonCue::Laugh))) => {
                 on_melee(plan, Ending::DemonLaugh);
             }
-            (site, None) if site != super::finale::ACTOR && !super::demon::owns(site) => {
+            // Only the true, active ID16 Vampire can return its first victory cue.
+            (vampire::BOSS, Some(StoryBeat::VampireVictory(vampire::VictoryCue::Disbelief))) => {
+                on_melee(plan, Ending::VampireDisbelief);
+            }
+            (site, None)
+                if site != vampire::BOSS
+                    && site != super::finale::ACTOR
+                    && !super::demon::owns(site) =>
+            {
                 on_melee(plan, Ending::Field);
             }
             _ => {}

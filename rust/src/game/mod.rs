@@ -258,6 +258,7 @@ fn advance_turn(
             AppState::Dialogue(
                 story::StoryBeat::Finale(finale::CREDITS)
                     | story::StoryBeat::Demon(DemonCue::Laugh | DemonCue::Farewell)
+                    | story::StoryBeat::VampireVictory(_)
             )
         );
     if feedback.state.is_changed()
