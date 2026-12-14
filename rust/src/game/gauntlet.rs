@@ -2,7 +2,8 @@
 //! The cues, charges and retreat are transient; stable progress lives on the board.
 use super::{
     ActionResult, CombatOutcome, DoorColor, EnemyTile, Floor, ItemKind, Location, PlayerStats,
-    Stair, Tile, TilePos, Tower, TurnRules, resolve_combat,
+    Stair, Tile, TilePos, Tower, TurnRules,
+    combat::{StrikePlan, resolve_with_strikes},
     story::{Confirmation, StoryBeat},
 };
 use crate::data::ResourceKind;
@@ -199,6 +200,19 @@ pub(crate) fn retreat_pose(
     })
 }
 
+/// A committed win, before its sprite is removed and its next cue becomes visible.
+pub(super) struct Contact {
+    pub actor: Location,
+    pub plan: StrikePlan,
+    pub next_cue: Option<Cue>,
+    pub summary: String,
+}
+
+pub(super) enum Event {
+    Contact(Contact),
+    Released(Vec<Location>),
+}
+
 /// A charge resolves one contact. The retreat holds its endpoint for one update,
 /// then projects the same stable board as a restored victory, even without a renderer.
 pub(super) fn tick(
@@ -207,7 +221,7 @@ pub(super) fn tick(
     stats: &mut PlayerStats,
     elapsed: &mut f32,
     dt: f32,
-) -> Option<Confirmation> {
+) -> Option<Event> {
     if hero != PLATE {
         return None;
     }
@@ -218,7 +232,7 @@ pub(super) fn tick(
             if *elapsed < ChargePath::current(tower)?.duration() {
                 return None;
             }
-            arrive(tower, hero, stats)?
+            Event::Contact(arrive(tower, hero, stats)?)
         }
         Active::Retreating => {
             if *elapsed < RETREAT_SECONDS {
@@ -226,13 +240,7 @@ pub(super) fn tick(
                 return None;
             }
             tower.gauntlet = None;
-            Confirmation {
-                changes: project_victory(tower),
-                status:
-                    "The Knight Captain retreats. Twelve treasures and the stairs are revealed."
-                        .into(),
-                next: None,
-            }
+            Event::Released(project_victory(tower))
         }
     };
     *elapsed = 0.;
@@ -251,7 +259,7 @@ pub(super) fn arrive(
     tower: &mut Tower,
     hero: Location,
     stats: &mut PlayerStats,
-) -> Option<Confirmation> {
+) -> Option<Contact> {
     let Active::Charging(i) = tower.gauntlet? else {
         return None;
     };
@@ -259,29 +267,33 @@ pub(super) fn arrive(
         return None;
     }
     let (s, _) = ROSTER[i];
-    let CombatOutcome::PlayerWins {
-        hp_lost,
-        gold_gained,
-    } = resolve_combat(stats, enemy(tower, i)?, TurnRules::STANDARD)
+    let (
+        CombatOutcome::PlayerWins {
+            hp_lost,
+            gold_gained,
+        },
+        Some(plan),
+    ) = resolve_with_strikes(stats, enemy(tower, i)?, TurnRules::STANDARD)
     else {
         return None;
     };
     stats.health -= hp_lost;
     stats.gold += gold_gained;
     tower.clear(s);
-    let next = match i + 1 {
-        3 => Active::Cue(Cue::Warriors),
-        6 => Active::Cue(Cue::Swordsmen),
-        9 => Active::Cue(Cue::Knights),
-        12 => Active::Cue(Cue::Captain),
-        13 => Active::Cue(Cue::Victory),
-        n => Active::Charging(n),
+    let next_cue = match i + 1 {
+        3 => Some(Cue::Warriors),
+        6 => Some(Cue::Swordsmen),
+        9 => Some(Cue::Knights),
+        12 => Some(Cue::Captain),
+        13 => Some(Cue::Victory),
+        _ => None,
     };
-    tower.gauntlet = Some(next);
-    Some(Confirmation {
-        changes: vec![s],
-        status: format!("Charge {}/13: -{hp_lost} HP, +{gold_gained} gold.", i + 1),
-        next: next.modal(),
+    tower.gauntlet = Some(next_cue.map_or(Active::Charging(i + 1), Active::Cue));
+    Some(Contact {
+        actor: s,
+        plan,
+        next_cue,
+        summary: format!("Charge {}/13: -{hp_lost} HP, +{gold_gained} gold.", i + 1),
     })
 }
 /// Distance along the two authored legs. The simulation clock, never a sprite,
@@ -311,3 +323,6 @@ impl ChargePath {
         (Self::leg(self.from, self.via) + Self::leg(self.via, self.to)) / Self::SPEED + 0.10
     }
 }
+
+#[cfg(test)]
+mod tests;

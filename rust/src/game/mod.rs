@@ -205,7 +205,7 @@ fn advance_turn(
             .is_some_and(|k| k.just_pressed(KeyCode::F5) || k.just_pressed(KeyCode::F9))
         {
             if let Some(b) = &mut playback.0
-                && b.passing_knight()
+                && (b.passing_knight() || b.gauntlet_contact())
             {
                 // Show the scene's existing pre-I/O refusal alongside the hit, not instead of it.
                 b.slot_error = true;
@@ -266,6 +266,13 @@ fn advance_turn(
                     | story::StoryBeat::Demon(DemonCue::Laugh | DemonCue::Farewell)
                     | story::StoryBeat::VampireVictory(_)
                     | story::StoryBeat::KnightRetreat
+                    | story::StoryBeat::Gauntlet(
+                        GauntletCue::Warriors
+                            | GauntletCue::Swordsmen
+                            | GauntletCue::Knights
+                            | GauntletCue::Captain
+                            | GauntletCue::Victory
+                    )
             )
         );
     if feedback.state.is_changed()
@@ -427,22 +434,44 @@ fn advance_turn(
     }
     if feedback.state.get() == &AppState::GauntletCharge {
         intents.clear();
-        if let Some(event) = gauntlet::tick(
+        match gauntlet::tick(
             &mut tower,
             location,
             &mut stats,
             &mut feedback.charge_clock.0,
             feedback.time.delta_secs(),
         ) {
-            feedback
-                .changed
-                .write_batch(event.changes.into_iter().map(TileChanged));
-            feedback.status.0 = event.status;
-            if let Some(beat) = event.next {
-                feedback.next_state.set(AppState::Dialogue(beat));
-            } else if tower.gauntlet.is_none() {
+            Some(gauntlet::Event::Contact(contact)) => {
+                let battle = melee::Battle::new(
+                    contact.actor,
+                    gauntlet::PLATE.at,
+                    contact.plan,
+                    melee::Ending::Gauntlet(contact.next_cue),
+                    None,
+                    contact.summary,
+                    feedback.real_time.elapsed(),
+                );
+                if let Some(playback) = feedback.melee.as_mut() {
+                    playback.0 = Some(battle);
+                } else {
+                    battle.finish(
+                        &mut feedback.changed,
+                        &mut feedback.dragon_gate,
+                        &mut feedback.status,
+                        &mut feedback.next_state,
+                    );
+                }
+            }
+            Some(gauntlet::Event::Released(changes)) => {
+                feedback
+                    .changed
+                    .write_batch(changes.into_iter().map(TileChanged));
+                feedback.status.0 =
+                    "The Knight Captain retreats. Twelve treasures and the stairs are revealed."
+                        .into();
                 feedback.next_state.set(AppState::Playing);
             }
+            None => {}
         }
         return;
     }

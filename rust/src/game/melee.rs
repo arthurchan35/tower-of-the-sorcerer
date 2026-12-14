@@ -35,6 +35,7 @@ pub(super) enum Ending {
     DemonLaugh,
     VampireDisbelief,
     KnightRetreat,
+    Gauntlet(Option<super::GauntletCue>),
 }
 
 pub(crate) struct Battle {
@@ -75,6 +76,10 @@ impl Battle {
 
     pub(crate) fn passing_knight(&self) -> bool {
         self.ending == Ending::KnightRetreat
+    }
+
+    pub(crate) fn gauntlet_contact(&self) -> bool {
+        matches!(self.ending, Ending::Gauntlet(_))
     }
 
     pub(crate) fn ready(&self) -> bool {
@@ -121,7 +126,8 @@ impl Battle {
         }
         status.0 = self.summary;
         let beat = match self.ending {
-            Ending::Field => return,
+            Ending::Field | Ending::Gauntlet(None) => return,
+            Ending::Gauntlet(Some(cue)) => StoryBeat::Gauntlet(cue),
             Ending::KnightRetreat => StoryBeat::KnightRetreat,
             Ending::FinalCredits => StoryBeat::Finale(finale::CREDITS),
             Ending::DemonLaugh => StoryBeat::Demon(DemonCue::Laugh),
