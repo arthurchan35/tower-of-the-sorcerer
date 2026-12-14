@@ -674,6 +674,10 @@ pub(super) fn step_with_melee(
                 return ActionResult::ArchmageRewardLimit;
             }
             let outer_potion = site == super::magic_guard::OUTER_POTION;
+            let northeast_potion = site == super::down_flyer::NORTHEAST_POTION;
+            if northeast_potion && !super::down_flyer::may_take_potion(tower, *player, rules) {
+                return ActionResult::Bumped;
+            }
             if outer_potion && !super::down_flyer::may_touch(tower, *player, rules) {
                 return ActionResult::Bumped;
             }
@@ -694,7 +698,11 @@ pub(super) fn step_with_melee(
             let mut after = *stats;
             apply_item(&mut after, kind);
             // This isolated cache must be escapable without borrowing its own potion.
-            let retreat_stats = if outer_potion { &*stats } else { &after };
+            let retreat_stats = if outer_potion || northeast_potion {
+                &*stats
+            } else {
+                &after
+            };
             match super::wizard::admit(tower, site, retreat_stats, 0, Some(to)) {
                 Ok(pulse) => after.health -= pulse,
                 Err(refusal) => return refusal,
@@ -705,6 +713,7 @@ pub(super) fn step_with_melee(
                     super::wizard::WARD_POTION,
                     super::wizard::LOWER_WEST_POTION,
                     super::magic_guard::OUTER_POTION,
+                    super::down_flyer::NORTHEAST_POTION,
                 ]
                 .contains(&site))
                 && after.health > super::stats::MAX_SAVED_STAT
