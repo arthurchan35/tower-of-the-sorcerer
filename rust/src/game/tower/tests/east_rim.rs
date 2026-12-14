@@ -224,12 +224,7 @@ fn no_clip_cannot_waive_a_gate_or_open_the_west_room_or_sleeping_bat() {
     r = mouth();
     r.follow("D2 L2");
     let before = save(&r);
-    assert!(matches!(
-        r.step_with(Left, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Left, dev), ActionResult::Bumped));
     assert!(matches!(r.step_with(Up, dev), ActionResult::Bumped));
     assert_eq!(save(&r), before);
     r.follow("R2 D5 L2 U");

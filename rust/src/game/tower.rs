@@ -5,6 +5,7 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 pub(super) mod checkpoint;
+pub(super) mod f43_link;
 mod foothold;
 mod layers;
 

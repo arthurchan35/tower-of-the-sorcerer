@@ -129,10 +129,10 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (43, 0, 10) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (43, 0, 0) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (43, 0, 7) => (Environment, 2, Tile::Door(DoorColor::Blue)),
-        (43, 0, 3) | (43, 2, 5) | (43, 7, 1) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
+        (43, 0, 3) | (43, 2, 5) | (43, 7, 1 | 5) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (43, 2 | 6 | 7, 10) | (43, 10, 2 | 6) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         // Keep the real door colors, without charging for unopened side rooms.
-        (43, 2, 8) | (43, 7, 5) => (
+        (43, 2, 8) => (
             Environment,
             1,
             Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),

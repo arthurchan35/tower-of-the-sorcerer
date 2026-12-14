@@ -325,6 +325,7 @@ mod boss_playback;
 mod bottom_cache;
 mod demon_chamber;
 mod east_rim;
+mod f43_link;
 mod jade_shield;
 mod jade_sword;
 mod lower_magic_door;

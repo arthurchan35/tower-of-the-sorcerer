@@ -226,7 +226,7 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
         .chain([[2, 6].into(), [3, 6].into()])
         .chain((2..=10).map(|x| TilePos::new(x, 10)))
         .chain((2..=6).map(|x| TilePos::new(x, 4)))
-        .chain([2, 5, 6].map(|x| TilePos::new(x, 5)))
+        .chain([2, 5, 6, 7].map(|x| TilePos::new(x, 5)))
         .chain([5, 8, 10].map(|x| TilePos::new(x, 9)))
         .chain(
             [7, 8, 10]

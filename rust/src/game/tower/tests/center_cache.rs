@@ -65,18 +65,9 @@ fn door_guard_and_single_ground_potion_are_separate_persistent_actions() {
     assert_eq!(save(&r), expected);
     restore(&mut r);
 
-    // Both dead ends are accessible without taking the vial. There is no
-    // passage or Apprentice pulse from either side of the sealed yellow door.
+    // The cleared center still needs no further key or potion to retreat.
     r.follow("R2 U");
-    let corner = save(&r);
     assert_eq!(r.hero, loc(43, 6, 5));
-    assert!(matches!(
-        r.step(Right),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
-    assert_eq!(save(&r), corner);
     restore(&mut r);
     let vial = loc(43, 5, 5);
     assert!(
@@ -91,18 +82,6 @@ fn door_guard_and_single_ground_potion_are_separate_persistent_actions() {
     expected["hero"] = json!(loc(43, 0, 6));
     assert_eq!(save(&r), expected);
     restore(&mut r);
-
-    let mut east = super::east_rim::mouth();
-    east.follow("D2 L2");
-    let other = save(&east);
-    assert_eq!(east.hero, loc(43, 8, 5));
-    assert!(matches!(
-        east.step(Left),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
-    assert_eq!(save(&east), other);
 }
 
 #[test]
@@ -232,7 +211,7 @@ fn valid_keys_and_reachable_guard_are_required_for_center_claims() {
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn developer_powers_do_not_pay_or_open_the_sealed_east_gate() {
+fn developer_powers_cannot_pay_the_new_link() {
     let dev = TurnRules {
         no_clip: true,
         invulnerable: true,
@@ -251,11 +230,6 @@ fn developer_powers_do_not_pay_or_open_the_sealed_east_gate() {
     r.stats.yellow_keys = yellow;
     r.follow("D2 R4 U");
     let face = save(&r);
-    assert!(matches!(
-        r.step_with(Right, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped));
     assert_eq!(save(&r), face);
 }

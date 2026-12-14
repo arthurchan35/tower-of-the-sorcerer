@@ -3,7 +3,7 @@ use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
-use super::tower::{Location, Tower};
+use super::tower::{Location, Tower, f43_link};
 use super::wizard::high;
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
@@ -331,9 +331,9 @@ pub(super) fn step_with_melee(
     let previous = *player;
     let result = match tile {
         None => {
-            let pulse = match super::wizard::arrival(tower, site, stats, 0, None) {
+            let pulse = match super::wizard::admit(tower, site, stats, 0, None) {
                 Ok(pulse) => pulse,
-                Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+                Err(refusal) => return refusal,
             };
             player.at = to;
             stats.health -= pulse;
@@ -511,6 +511,9 @@ pub(super) fn step_with_melee(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
+            if site == f43_link::LINK && !f43_link::may_pay(tower, *player, rules) {
+                return ActionResult::Bumped;
+            }
             if (site == super::clock::BLUE || super::clock::owns(site))
                 && !super::clock::may_touch(tower, *player, site, rules)
             {
@@ -546,7 +549,9 @@ pub(super) fn step_with_melee(
             }
             // Paying a northern gate commits to its whole return route.
             // Preflight before changing either the board or the key balance.
-            let guarded = rooted_f41_door
+            let guarded = site == f43_link::LINK
+                || f43_link::open(tower, site)
+                || rooted_f41_door
                 || [
                     super::flyer::YELLOW,
                     super::flyer::RED,
@@ -565,15 +570,15 @@ pub(super) fn step_with_melee(
                 ]
                 .contains(&site)
                 || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(to));
-            let retreat = guarded.then(|| super::wizard::arrival(tower, site, stats, 0, Some(to)));
+            let retreat = guarded.then(|| super::wizard::admit(tower, site, stats, 0, Some(to)));
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,
                 DoorColor::Red => &mut stats.red_keys,
             };
             if *key > 0 {
-                if let Some(Err(hp_needed)) = retreat {
-                    return ActionResult::WizardRefused { hp_needed };
+                if let Some(Err(refusal)) = retreat {
+                    return refusal;
                 }
                 *key -= 1;
                 if site == archmage::DOOR {
@@ -617,9 +622,9 @@ pub(super) fn step_with_melee(
                 {
                     // These landings have no incoming spell. Check the real
                     // destination against the whole walk home before moving.
-                    match super::wizard::arrival(tower, to, stats, 0, None) {
+                    match super::wizard::admit(tower, to, stats, 0, None) {
                         Ok(pulse) => stats.health -= pulse,
-                        Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+                        Err(refusal) => return refusal,
                     }
                 }
                 super::scepter::record_stair(tower, *player, to, rules);
@@ -676,7 +681,7 @@ pub(super) fn step_with_melee(
             if wing_key && !super::down_flyer::may_take_key(tower, *player, site, rules) {
                 return ActionResult::Bumped;
             }
-            if wing_key || super::east_wing::inside(site) {
+            if wing_key || super::east_wing::inside(site) || f43_link::open(tower, site) {
                 let held = match kind {
                     ItemKind::YellowKey => stats.yellow_keys,
                     ItemKind::BlueKey => stats.blue_keys,
@@ -690,22 +695,25 @@ pub(super) fn step_with_melee(
             apply_item(&mut after, kind);
             // This isolated cache must be escapable without borrowing its own potion.
             let retreat_stats = if outer_potion { &*stats } else { &after };
-            match super::wizard::arrival(tower, site, retreat_stats, 0, Some(to)) {
+            match super::wizard::admit(tower, site, retreat_stats, 0, Some(to)) {
                 Ok(pulse) => after.health -= pulse,
-                Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+                Err(refusal) => return refusal,
             }
-            if [
-                super::wizard::SOUTHEAST_POTION,
-                super::wizard::WARD_POTION,
-                super::wizard::LOWER_WEST_POTION,
-                super::magic_guard::OUTER_POTION,
-            ]
-            .contains(&site)
+            if (f43_link::open(tower, site)
+                || [
+                    super::wizard::SOUTHEAST_POTION,
+                    super::wizard::WARD_POTION,
+                    super::wizard::LOWER_WEST_POTION,
+                    super::magic_guard::OUTER_POTION,
+                ]
+                .contains(&site))
                 && after.health > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
             }
-            if (super::wizard::west_defense_gem(site) || site == super::wizard::LOWER_WEST_GEM)
+            if (f43_link::open(tower, site)
+                || super::wizard::west_defense_gem(site)
+                || site == super::wizard::LOWER_WEST_GEM)
                 && after.defense > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
@@ -840,6 +848,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
+                        || f43_link::open(tower, target)
                         || super::east_wing::inside(target)
                         || target == super::wizard::WARD_HIGH
                         || east_seal::GUARDS.contains(&target)
@@ -869,9 +878,9 @@ pub(super) fn step_with_melee(
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
                     return ActionResult::ShieldTrapNeedsShield;
                 }
-                let pulse = match super::wizard::arrival(tower, site, stats, hp_lost, Some(to)) {
+                let pulse = match super::wizard::admit(tower, site, stats, hp_lost, Some(to)) {
                     Ok(pulse) => pulse,
-                    Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+                    Err(refusal) => return refusal,
                 };
                 let hp_lost = hp_lost + pulse;
                 if flyer_high
