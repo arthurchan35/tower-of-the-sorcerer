@@ -366,9 +366,14 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         return None; // All 28 original placements are active.
     }
     if floor == super::magic_guard::FLOOR {
-        // Enable only the original west supply room and the two High approaches.
+        // Keep all unimplemented wings sealed; only these original placements are live.
         let xy = (at.col, at.row);
         return Some(match (kind, id) {
+            (Environment, 1) | (Item, 6)
+                if super::magic_guard::outer_cache(Location { floor, at }) =>
+            {
+                return None;
+            }
             (Environment, 1) if !matches!(xy, (5, 2..=4) | (3, 3) | (2, 7) | (10, 7..=9)) => {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
@@ -518,7 +523,10 @@ pub(super) fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i3
 fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     let cost = |x, y| pulse(floor, TilePos::new(x, y), defeated);
     match (id, at.col, at.row) {
-        (super::magic_guard::FLOOR, 0..=1, 4..=6) => {
+        (super::magic_guard::FLOOR, x, y)
+            if matches!((x, y), (0..=1, 4..=6))
+                || super::magic_guard::outer_cache(Location { floor: id, at }) =>
+        {
             // Back to (3,5): cross the ward at (2,5), unless BOTH lower
             // enemies have been cleared to open the unwarded row-4 bypass.
             // From (0,6), a live outer bat also forces a step onto (1,6).
@@ -634,7 +642,7 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
             + minimum_after(tower, return_pad, None);
     }
     let min = retreat_cost(tower, to, removed) + 1;
-    if to == super::down_flyer::EAST_KEY {
+    if to == super::down_flyer::EAST_KEY || super::magic_guard::outer_cache(to) {
         let floor = tower.floor(to.floor);
         // With the southern aisle closed the only stair crosses the paired ward.
         // After all flat return pulses, two HP must remain for its one halving.

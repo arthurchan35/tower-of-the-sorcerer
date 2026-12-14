@@ -375,6 +375,7 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         .map(|y| TilePos::new(5, y))
         .chain([[4, 7], [6, 7], [4, 5]].map(Into::into))
         .chain((0..=2).flat_map(|x| (4..=6).map(move |y| TilePos::new(x, y))))
+        .chain((0..=3).map(|y| TilePos::new(0, y))) // far southwest Yellow stack and large potion
         .chain((0..=2).map(|y| TilePos::new(2, y)))
         .chain((0..=5).map(|y| TilePos::new(3, y)))
         .chain((7..=10).map(|y| TilePos::new(2, y)))
@@ -393,6 +394,10 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         [3, 0],
         [3, 10],
         [7, 10],
+        [0, 3],
+        [0, 2],
+        [0, 1],
+        [0, 0],
     ] {
         let i = rows
             .iter()

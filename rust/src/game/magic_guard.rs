@@ -7,6 +7,22 @@ pub(super) const ENTRY: Location = Location {
     floor: FLOOR,
     at: TilePos { col: 5, row: 9 },
 };
+// The far southwest dead end is entered only from (0,4), independently of
+// the inner supply room and both High Wizard events.
+const fn outer(row: i32) -> Location {
+    Location {
+        floor: FLOOR,
+        at: TilePos { col: 0, row },
+    }
+}
+pub(super) const OUTER_MOUTH: Location = outer(4);
+pub(super) const OUTER_POTION: Location = outer(0);
+pub(super) const OUTER_CACHE: [Location; 4] = [outer(3), outer(2), outer(1), OUTER_POTION];
+
+pub(super) fn outer_cache(site: Location) -> bool {
+    OUTER_CACHE.contains(&site)
+}
+
 const MIDPOINT: TilePos = TilePos { col: 5, row: 7 };
 const ID: u32 = 31;
 
