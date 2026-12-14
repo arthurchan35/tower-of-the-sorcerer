@@ -220,7 +220,7 @@ On the 406-HP west-aisle route you are now at **(5,8), 106 HP, 2,439 gold, no ke
 
 To afford that return without developer powers, after the spare F32 blue key and F34 northern gems, step down from **F35 (5,1)** to F34. From **F34 (5,1)** go left three, down, left twice to the large potion at (0,0). The Warrior at (1,0) costs 14 HP and awards 45 gold at 145 attack/193 defense; the potion restores 500 HP. Retrace your steps before climbing. This version of the route enters F45 with **649 HP**, reaches (5,7) with **349 HP**, and returns to F43 with **49 HP**.
 
-The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row requires neither a key nor a fight. Off that route, the four Black Knights at (2,5), (2,7), (4,0) and (4,2) cannot be fought in this port. The yellow door at (8,1) stays sealed even if you carry a key.
+The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row requires neither a key nor a fight. Off that route, the four Black Knights at (2,5), (2,7), (4,0) and (4,2) cannot be fought in this port. The optional east entrance at (8,1) costs one yellow key. See **East guard seal** below; the western magic door at (3,1) remains sealed.
 
 At (8,4), face north and bump the [elder at (8,5)](https://gitee.com/SuYiHanr/mo-ta/blob/4bf0b5019b12e8c0f3d784c4a7aab9b7ce3dd6d6/Assets/Scripts/Event/Level/EventLevel45Actor1.cs). He tells you how floor 44 is hidden, then leaves. His advice is recorded only if you already hold the F5 Notepad; speaking to him neither grants the Up Flyer nor unlocks floor 44. For the Up Flyer on the west side, see [the optional floor-44 route](#optional-f44-one-visit).
 
