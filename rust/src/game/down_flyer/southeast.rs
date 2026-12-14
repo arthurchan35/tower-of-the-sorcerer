@@ -1,10 +1,7 @@
 //! Two independent Vampire Bats share a mouth, not a victory or a reward.
-use super::{
-    Location, NORTH, Phase, SOUTH, Tile, Tower, TurnRules, clear, gauntlet, ordinary, site,
-};
+use super::{Location, Tile, Tower, TurnRules, clear, east_root, ordinary, site};
 use anyhow::{Context, Result, ensure};
 
-const BLUE: Location = site(6, 5);
 pub(in crate::game) const LOWER: Location = site(9, 4);
 pub(in crate::game) const UPPER: Location = site(10, 5);
 pub(in crate::game) const BATS: [Location; 2] = [LOWER, UPPER];
@@ -19,17 +16,6 @@ pub(in crate::game) fn target(at: Location) -> bool {
 
 pub(in crate::game) fn inside(at: Location) -> bool {
     at == MOUTH || target(at)
-}
-
-fn root(t: &Tower) -> Option<Location> {
-    if !clear(t, BLUE) || !gauntlet::complete(t) {
-        return None;
-    }
-    if t.down_flyer.is_some_and(Phase::split) {
-        t.visited_f42.then_some(SOUTH)
-    } else {
-        Some(NORTH)
-    }
 }
 
 // The shared junction and the Bat's other exterior berth are usable even
@@ -58,7 +44,9 @@ pub(in crate::game) fn may_touch(
     if !ordinary(rules) {
         return false;
     }
-    let Some(root) = root(t) else { return false };
+    let Some(root) = east_root(t) else {
+        return false;
+    };
     let earned = |bat| clear(t, bat) && outside_reached(t, root, bat);
     let approach = if BATS.contains(&at) {
         let other = if at == LOWER { UPPER } else { LOWER };
@@ -76,7 +64,7 @@ pub(in crate::game) fn restore(
     taken: impl Fn(Location) -> bool,
     attack: i32,
 ) -> Result<()> {
-    let root = root(t).context("F41 southeast requires its paid, rooted entrance")?;
+    let root = east_root(t).context("F41 southeast requires its paid, rooted entrance")?;
     let dead = BATS.map(&taken);
     ensure!(dead.contains(&true), "no earned F41 southeast approach");
     for (bat, claimed) in BATS.into_iter().zip(dead) {

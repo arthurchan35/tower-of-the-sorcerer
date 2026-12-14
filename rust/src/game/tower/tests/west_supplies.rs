@@ -394,6 +394,8 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         .chain((9..=10).map(|y| TilePos::new(0, y))) // paid northwest inner dead end
         .chain((6..=9).map(|x| TilePos::new(x, 5)))
         .chain([[9, 4], [10, 4], [10, 5]].map(Into::into)) // both original southeast Bats
+        .chain((0..=4).map(|y| TilePos::new(7, y))) // Slime, Yellow, landing, key, gem
+        .chain((0..=2).map(|y| TilePos::new(8, y))) // two more keys and small potion
         .chain((0..=3).map(|y| TilePos::new(10, y)))
         .chain((7..=10).map(|y| TilePos::new(10, y))) // east wing ends at the small potion
         .chain([[1, 9], [3, 9], [3, 10], [8, 4], [8, 6], [9, 6], [10, 6]].map(Into::into))
@@ -415,6 +417,12 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         [9, 4],
         [10, 5],
         [7, 4],
+        [7, 3],
+        [7, 1],
+        [7, 0],
+        [8, 2],
+        [8, 1],
+        [8, 0],
         [10, 3],
         [10, 2],
         [10, 1],

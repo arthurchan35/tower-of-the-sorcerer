@@ -42,12 +42,9 @@ fn both_paid_berths_lead_to_one_bat_and_three_independent_payments() {
         old["content"] = json!("tower-f01-f50-v34");
         assert_eq!(save(&load(old).unwrap()), baseline);
         if !north {
-            assert!(matches!(
-                r.step(Left),
-                ActionResult::BlockedBy {
-                    blocker: Blocker::DormantEnemy(28)
-                }
-            ));
+            assert!(
+                matches!(r.tower.floor(41).get([7, 4].into()), Some(Tile::Enemy(e)) if e.id == 28)
+            );
         }
         assert_eq!(save(&r), baseline);
         let wallet = r.stats;
@@ -270,7 +267,7 @@ fn saved_pose_and_each_receipt_need_the_real_blue_bat_and_unbroken_door_prefix()
         append(&mut dup, site, "empty");
         assert!(load(dup).is_err());
     }
-    for invalid in [MOUTH, loc(41, 7, 4)] {
+    for invalid in [MOUTH, loc(41, 7, 2)] {
         let mut bad = distant.clone();
         append(&mut bad, invalid, "empty");
         assert!(load(bad).is_err());
