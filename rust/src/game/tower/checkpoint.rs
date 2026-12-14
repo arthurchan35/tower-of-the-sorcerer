@@ -123,7 +123,8 @@ const F43_CENTER_LINK: &str = "tower-f01-f50-v31";
 const F41_NORTHEAST_POTION: &str = "tower-f01-f50-v32";
 const F41_NORTHWEST_CACHE: &str = "tower-f01-f50-v33";
 const F46_NORTHWEST_ROOM: &str = "tower-f01-f50-v34";
-pub(super) const CONTENT: &str = "tower-f01-f50-v35";
+const F41_LOWER_BAT: &str = "tower-f01-f50-v35";
+pub(super) const CONTENT: &str = "tower-f01-f50-v36";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -571,7 +572,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let bat_cache_era = self.content == CONTENT;
+        let upper_bat_era = self.content == CONTENT;
+        let bat_cache_era = upper_bat_era || self.content == F41_LOWER_BAT;
         let wizard_room_era = bat_cache_era || self.content == F46_NORTHWEST_ROOM;
         let northwest_era = wizard_room_era || self.content == F41_NORTHWEST_CACHE;
         let northeast_potion_era = northwest_era || self.content == F41_NORTHEAST_POTION;
@@ -782,6 +784,10 @@ impl Checkpoint {
             "F46 northwest room was sealed in this revision"
         );
         use down_flyer::{northwest, southeast};
+        ensure!(
+            upper_bat_era || !claims(|s| s == southeast::UPPER),
+            "F41 upper Bat was dormant in this revision"
+        );
         let bat_cache_claim = claims(southeast::inside);
         ensure!(
             bat_cache_era || !bat_cache_claim,
@@ -1127,8 +1133,7 @@ impl Checkpoint {
         let mut changes = BTreeMap::new();
         for d in &self.cells {
             ensure!(
-                !southeast::inside(d.site)
-                    || southeast::TARGETS.contains(&d.site) && d.value == Cell::Empty,
+                !southeast::inside(d.site) || southeast::target(d.site) && d.value == Cell::Empty,
                 "invalid F41 southeast cell"
             );
             ensure!(
@@ -1986,11 +1991,7 @@ impl Checkpoint {
             )?;
         }
         if bat_cache_claim {
-            southeast::restore(
-                &mut staged,
-                southeast::TARGETS.map(empty),
-                self.stats.attack,
-            )?;
+            southeast::restore(&mut staged, empty, self.stats.attack)?;
         }
         if outer_claim {
             // Only the paid prefix can be empty. The outside mouth is a dead-end
