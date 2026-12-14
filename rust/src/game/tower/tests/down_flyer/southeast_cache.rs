@@ -2,9 +2,11 @@
 use super::super::lower_magic_door::drop_delta;
 use super::*;
 use crate::game::{
-    down_flyer::southeast::{BAT, GATES, MOUTH, POTION, TARGETS},
+    down_flyer::southeast::{GATES, LOWER, MOUTH, POTION, UPPER},
     wizard,
 };
+
+const TARGETS: [Location; 5] = [LOWER, GATES[0], GATES[1], GATES[2], POTION];
 
 fn berth(north: bool) -> (Run, Direction) {
     let mut r = earned();
@@ -39,14 +41,7 @@ fn both_paid_berths_lead_to_one_bat_and_three_independent_payments() {
         let mut old = baseline.clone();
         old["content"] = json!("tower-f01-f50-v34");
         assert_eq!(save(&load(old).unwrap()), baseline);
-        if north {
-            assert!(matches!(
-                r.step(Right),
-                ActionResult::BlockedBy {
-                    blocker: Blocker::DormantEnemy(29)
-                }
-            ));
-        } else {
+        if !north {
             assert!(matches!(
                 r.step(Left),
                 ActionResult::BlockedBy {
@@ -69,19 +64,12 @@ fn both_paid_berths_lead_to_one_bat_and_three_independent_payments() {
         ));
         assert_eq!(
             (r.hero, r.stats.gold, r.stats.health),
-            (BAT, wallet.gold + 50, wallet.health)
+            (LOWER, wallet.gold + 50, wallet.health)
         );
         restore(&mut r);
         r.step(Right);
         assert_eq!(r.hero, MOUTH);
-        let mouth = save(&r);
-        assert!(matches!(
-            r.step(Up),
-            ActionResult::BlockedBy {
-                blocker: Blocker::DormantEnemy(29)
-            }
-        ));
-        assert_eq!(save(&r), mouth);
+        assert!(matches!(r.tower.floor(41).get(UPPER.at), Some(Tile::Enemy(e)) if e.id == 29));
         for (i, s) in GATES.into_iter().enumerate() {
             assisted(&mut r, Down);
             assert!(
@@ -128,7 +116,10 @@ fn defense_and_egress_must_cover_the_real_counter_one_cast_and_optional_last_hal
             let gate = loc(41, 5, 3);
             r.tower.set(gate, *original.floor(41).get(gate.at).unwrap());
         }
-        assert_eq!(wizard::minimum_after(&r.tower, BAT, Some(BAT.at)), minimum);
+        assert_eq!(
+            wizard::minimum_after(&r.tower, LOWER, Some(LOWER.at)),
+            minimum
+        );
         r.stats.shield = None;
         r.stats.attack = 250;
         r.stats.defense = 251; // two real attacks, one 139 counter
@@ -191,7 +182,7 @@ fn caps_and_a_zero_yellow_purse_refuse_before_mutation() {
         assert_eq!((r.hero, r.stats), before);
         r.stats.gold -= 1;
         r.step(dir);
-        assert_eq!((r.hero, r.stats.gold), (BAT, MAX_SAVED_STAT));
+        assert_eq!((r.hero, r.stats.gold), (LOWER, MAX_SAVED_STAT));
         r.follow("R D3");
         assert_eq!(r.hero, GATES[2]);
         r.stats.health = MAX_SAVED_STAT - 499;
@@ -237,7 +228,11 @@ fn saved_pose_and_each_receipt_need_the_real_blue_bat_and_unbroken_door_prefix()
     let (mut r, dir) = berth(true);
     let start = save(&r);
     for site in TARGETS.into_iter().chain([MOUTH]) {
-        for era in ["tower-f01-f50-v34", "tower-f01-f50-v35"] {
+        for era in [
+            "tower-f01-f50-v34",
+            "tower-f01-f50-v35",
+            "tower-f01-f50-v36",
+        ] {
             let mut pose = start.clone();
             pose["content"] = json!(era);
             pose["hero"] = json!(site);
@@ -275,7 +270,7 @@ fn saved_pose_and_each_receipt_need_the_real_blue_bat_and_unbroken_door_prefix()
         append(&mut dup, site, "empty");
         assert!(load(dup).is_err());
     }
-    for invalid in [MOUTH, loc(41, 10, 5), loc(41, 7, 4)] {
+    for invalid in [MOUTH, loc(41, 7, 4)] {
         let mut bad = distant.clone();
         append(&mut bad, invalid, "empty");
         assert!(load(bad).is_err());

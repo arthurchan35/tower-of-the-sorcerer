@@ -1,64 +1,108 @@
-//! A fixed Bat guards a dead end reached from either side of the paid east corridor.
+//! Two independent Vampire Bats share a mouth, not a victory or a reward.
 use super::{
     Location, NORTH, Phase, SOUTH, Tile, Tower, TurnRules, clear, gauntlet, ordinary, site,
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 
 const BLUE: Location = site(6, 5);
-pub(in crate::game) const BAT: Location = site(9, 4);
-const BERTHS: [Location; 2] = [site(9, 5), site(8, 4)];
+pub(in crate::game) const LOWER: Location = site(9, 4);
+pub(in crate::game) const UPPER: Location = site(10, 5);
+pub(in crate::game) const BATS: [Location; 2] = [LOWER, UPPER];
 pub(in crate::game) const MOUTH: Location = site(10, 4);
 pub(in crate::game) const GATES: [Location; 3] = [site(10, 3), site(10, 2), site(10, 1)];
 pub(in crate::game) const POTION: Location = site(10, 0);
 const PATH: [Location; 5] = [MOUTH, GATES[0], GATES[1], GATES[2], POTION];
-pub(in crate::game) const TARGETS: [Location; 5] = [BAT, GATES[0], GATES[1], GATES[2], POTION];
 
-pub(in crate::game) fn inside(site: Location) -> bool {
-    site == MOUTH || TARGETS.contains(&site)
+pub(in crate::game) fn target(at: Location) -> bool {
+    BATS.contains(&at) || GATES.contains(&at) || at == POTION
+}
+
+pub(in crate::game) fn inside(at: Location) -> bool {
+    at == MOUTH || target(at)
+}
+
+fn root(t: &Tower) -> Option<Location> {
+    if !clear(t, BLUE) || !gauntlet::complete(t) {
+        return None;
+    }
+    if t.down_flyer.is_some_and(Phase::split) {
+        t.visited_f42.then_some(SOUTH)
+    } else {
+        Some(NORTH)
+    }
+}
+
+// The shared junction and the Bat's other exterior berth are usable even
+// when *both* guards still occupy their original tiles.
+fn outside(bat: Location) -> [Location; 2] {
+    [
+        site(9, 5),
+        if bat == LOWER {
+            site(8, 4)
+        } else {
+            site(10, 6)
+        },
+    ]
+}
+
+fn outside_reached(t: &Tower, root: Location, bat: Location) -> bool {
+    outside(bat).into_iter().any(|s| t.rooted_ground(root, s))
 }
 
 pub(in crate::game) fn may_touch(
     t: &Tower,
     from: Location,
-    target: Location,
-    r: TurnRules,
+    at: Location,
+    rules: TurnRules,
 ) -> bool {
-    let berth = if target == BAT {
-        BERTHS.contains(&from)
-    } else {
-        PATH.windows(2).any(|leg| leg == [from, target])
-    };
-    if !berth || !ordinary(r) || !clear(t, BLUE) || !gauntlet::complete(t) {
+    if !ordinary(rules) {
         return false;
     }
-    // A visit or an already-claimed room alone never creates an entrance across the cut.
-    let root = if t.down_flyer.is_some_and(Phase::split) {
-        if !t.visited_f42 {
-            return false;
-        }
-        SOUTH
+    let Some(root) = root(t) else { return false };
+    let earned = |bat| clear(t, bat) && outside_reached(t, root, bat);
+    let approach = if BATS.contains(&at) {
+        let other = if at == LOWER { UPPER } else { LOWER };
+        outside(at).contains(&from) || (from == MOUTH && earned(other))
     } else {
-        NORTH
+        PATH.windows(2).any(|leg| leg == [from, at]) && BATS.into_iter().any(earned)
     };
-    t.rooted_ground(root, from)
+    approach && t.rooted_ground(root, from)
 }
 
-/// Replay only the ordinary Empty deltas, after projecting the Highs, with the Bat
-/// still solid when testing its original approach. No historical HP or loot credit.
-pub(in crate::game) fn restore(t: &mut Tower, cleared: [bool; 5], attack: i32) -> Result<()> {
-    ensure!(
-        cleared[0]
-            && matches!(t.floor(BAT.floor).get(BAT.at), Some(Tile::Enemy(e)) if e.id == 29 && attack > e.stats.defense)
-            && BERTHS
-                .into_iter()
-                .any(|from| may_touch(t, from, BAT, TurnRules::STANDARD)),
-        "F41 southeast Bat without a damageable, independently rooted contact"
-    );
-    t.clear(BAT);
-    for (leg, &taken) in PATH.windows(2).zip(&cleared[1..]) {
-        if taken {
+/// Neither receipt may create the other one's witness. Prove both against the
+/// occupied board, then project the wins and replay only the paid door prefix.
+pub(in crate::game) fn restore(
+    t: &mut Tower,
+    taken: impl Fn(Location) -> bool,
+    attack: i32,
+) -> Result<()> {
+    let root = root(t).context("F41 southeast requires its paid, rooted entrance")?;
+    let dead = BATS.map(&taken);
+    ensure!(dead.contains(&true), "no earned F41 southeast approach");
+    for (bat, claimed) in BATS.into_iter().zip(dead) {
+        if claimed {
             ensure!(
-                may_touch(t, leg[0], leg[1], TurnRules::STANDARD),
+                matches!(t.floor(bat.floor).get(bat.at), Some(Tile::Enemy(e)) if e.id == 29 && attack > e.stats.defense)
+                    && outside_reached(t, root, bat),
+                "F41 southeast Bat without a damageable, independently rooted contact"
+            );
+        }
+    }
+    for (bat, killed) in BATS.into_iter().zip(dead) {
+        if killed {
+            t.clear(bat);
+        }
+    }
+    // Each cleared Bat is physically adjacent to the same mouth. Its own
+    // outside witness (above), not the mouth or the saved hero, proves access.
+    ensure!(
+        t.rooted_ground(root, MOUTH),
+        "unreachable F41 southeast mouth"
+    );
+    for leg in PATH.windows(2) {
+        if taken(leg[1]) {
+            ensure!(
+                t.rooted_ground(root, leg[0]),
                 "F41 southeast claim without its paid prefix"
             );
             t.clear(leg[1]);

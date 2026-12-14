@@ -372,7 +372,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         let xy = (at.col, at.row);
         let site = Location { floor, at };
         return Some(match (kind, id) {
-            (Enemy, 29) if site == southeast::BAT => return None,
+            (Enemy, 29) if southeast::BATS.contains(&site) => return None,
             (Environment, 1) if southeast::GATES.contains(&site) => return None,
             (Item, 6) if site == southeast::POTION => return None,
             (Environment, 1) | (Item, 6)
@@ -562,15 +562,8 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         }
         (super::magic_guard::FLOOR, 2, 10) | (super::magic_guard::FLOOR, 3, 9..=10) => cost(2, 9),
         (super::magic_guard::FLOOR, 8, 4) | (super::magic_guard::FLOOR, 9, 5..=6) => cost(8, 5),
-        // Both Bat berths lead home through the same Apprentice pulse, never two.
+        // Both Bats and their shared lower stack return through (8,5).
         _ if southeast::inside(Location { floor: id, at }) => cost(8, 5),
-        (super::magic_guard::FLOOR, 8, 8 | 10) | (super::magic_guard::FLOOR, 7, 10) => {
-            cost(8, 9) + cost(9, 6) + cost(8, 5)
-        }
-        (super::magic_guard::FLOOR, 10, 10) => cost(10, 9) + cost(9, 6) + cost(8, 5),
-        (super::magic_guard::FLOOR, 10, 6..=9) | (super::magic_guard::FLOOR, 7..=9, 9) => {
-            cost(9, 6) + cost(8, 5)
-        }
         // On F49 even the cleared alcoves must return to the bottom row.
         // Only wards still ahead on the westward walk count, not this cell.
         (RED_ENTRY, 7..=10, 0) => cost(6, 0) + cost(4, 0),
@@ -652,6 +645,25 @@ fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
     local + retreat_cost(tower, return_pad, None)
 }
 
+/// Above the F41 crossover a real Bat victory trades the (9,6) Apprentice
+/// pulse for a walk through (10,5). Neither route skips (8,5) or the High.
+/// Return whether the shorter path is present, for the central ward reserve.
+fn f41_north_exit(floor: &Floor, at: TilePos, removed: Option<TilePos>) -> Option<(i32, bool)> {
+    let spell = |xy: [i32; 2]| pulse(floor, xy.into(), removed);
+    let high = match (at.col, at.row) {
+        (8, 8 | 10) | (7, 10) => spell([8, 9]),
+        (10, 10) => spell([10, 9]),
+        (10, 6..=9) | (7..=9, 9) => 0,
+        _ => return None,
+    };
+    let upper = southeast::UPPER.at;
+    let cross = removed == Some(upper) || floor.get(upper).is_none();
+    Some((
+        high + if cross { 0 } else { spell([9, 6]) } + spell([8, 5]),
+        cross,
+    ))
+}
+
 /// HP needed *after* arriving. `removed` is the tile this turn will clear
 /// (paid door, defeated enemy or consumed item), not a second credit.
 pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos>) -> i32 {
@@ -669,22 +681,27 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
         return local_retreat_cost(RED_ENTRY, tower.floor(RED_ENTRY), to.at, removed)
             + minimum_after(tower, return_pad, None);
     }
-    let min = retreat_cost(tower, to, removed) + 1;
-    if [
-        super::down_flyer::EAST_KEY,
-        super::down_flyer::NORTHEAST_POTION,
-    ]
-    .contains(&to)
-        || super::magic_guard::outer_cache(to)
-        || super::down_flyer::northwest::inside(to)
-        || southeast::inside(to)
-    {
+    if to.floor == super::magic_guard::FLOOR {
         let floor = tower.floor(to.floor);
-        // With the southern aisle closed the only stair crosses the paired ward.
-        // After all flat return pulses, two HP must remain for its one halving.
-        let south_closed = (2..=4).any(|y| floor.get(TilePos::new(5, y)).is_some());
-        return min + i32::from(south_closed && super::magic_guard::f41_pair(floor));
+        let (flat, via_crossover) = f41_north_exit(floor, to.at, removed)
+            .unwrap_or_else(|| (local_retreat_cost(to.floor, floor, to.at, removed), false));
+        // A closed south stair means returning across the live pair. Preserve
+        // old pose bounds unless this turn actually earned the shorter way.
+        let warded_exit = via_crossover
+            || [
+                super::down_flyer::EAST_KEY,
+                super::down_flyer::NORTHEAST_POTION,
+            ]
+            .contains(&to)
+            || super::magic_guard::outer_cache(to)
+            || super::down_flyer::northwest::inside(to)
+            || southeast::inside(to);
+        let last_half = warded_exit
+            && (2..=4).any(|y| floor.get(TilePos::new(5, y)).is_some())
+            && super::magic_guard::f41_pair(floor);
+        return flat + 1 + i32::from(last_half);
     }
+    let min = retreat_cost(tower, to, removed) + 1;
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;
     }

@@ -888,7 +888,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
-                        || target == southeast::BAT
+                        || southeast::BATS.contains(&target)
                         || f43_link::open(tower, target)
                         || super::east_wing::inside(target)
                         || north_room::inside(target)
