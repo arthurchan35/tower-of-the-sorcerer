@@ -112,7 +112,8 @@ const F46_SYMMETRY_ELDER: &str = "tower-f01-f50-v21";
 const F41_WEST_BLUE: &str = "tower-f01-f50-v22";
 const F41_EAST_BLUE: &str = "tower-f01-f50-v23";
 const F43_SOUTH_BLUE: &str = "tower-f01-f50-v24";
-pub(super) const CONTENT: &str = "tower-f01-f50-v25";
+const F45_SOUTHEAST_POTION: &str = "tower-f01-f50-v25";
+pub(super) const CONTENT: &str = "tower-f01-f50-v26";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -556,7 +557,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let southeast_potion_era = self.content == CONTENT;
+        let ward_alcove_era = self.content == CONTENT;
+        let southeast_potion_era = ward_alcove_era || self.content == F45_SOUTHEAST_POTION;
         let south_blue_era = southeast_potion_era || self.content == F43_SOUTH_BLUE;
         let east_key_era = south_blue_era || self.content == F41_EAST_BLUE;
         let west_key_era = east_key_era || self.content == F41_WEST_BLUE;
@@ -740,7 +742,14 @@ impl Checkpoint {
             },
             "Notepad receipt format does not match its revision"
         );
-        use crate::game::wizard::{SOUTHEAST_GATE, SYMMETRY_GATE, southeast_pocket, symmetry_room};
+        use crate::game::wizard::{
+            SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE, southeast_pocket, symmetry_room, ward_alcove,
+        };
+        let ward_claimed = claims(ward_alcove);
+        ensure!(
+            ward_alcove_era || !ward_claimed,
+            "F46 ward alcove was sealed in this revision"
+        );
         let southeast_claimed = claims(southeast_pocket);
         ensure!(
             southeast_potion_era || !southeast_claimed,
@@ -2018,6 +2027,15 @@ impl Checkpoint {
                         .ordinary_berths(SOUTHEAST_GATE)
                         .any(|s| s.at == [10, 3].into())),
             "F45 southeast pocket without its rooted Yellow door"
+        );
+        // With the new door held shut only its outside berth can vouch for payment.
+        ensure!(
+            !ward_claimed
+                || (empty(WARD_GATE)
+                    && staged
+                        .ordinary_berths(WARD_GATE)
+                        .any(|s| s.at == [9, 5].into())),
+            "F46 ward alcove without its rooted Yellow door"
         );
         // The paid mouth must have a reachable berth from F45, not an F47 return
         // or an already-retired speaker. ordinary_berths keeps the door itself blocked.

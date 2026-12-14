@@ -38,6 +38,24 @@ pub(super) fn southeast_pocket(site: Location) -> bool {
 }
 
 pub(super) const EAST_AISLE: i32 = 46;
+pub(super) const WARD_GATE: Location = Location {
+    floor: EAST_AISLE,
+    at: TilePos { col: 8, row: 5 },
+};
+pub(super) const WARD_HIGH: Location = Location {
+    at: TilePos { col: 7, row: 4 },
+    ..WARD_GATE
+};
+pub(super) const WARD_POTION: Location = Location {
+    at: TilePos { col: 6, row: 5 },
+    ..WARD_GATE
+};
+
+/// Five cells cut off by the paid eastern mouth and the still-sealed lower Yellow.
+pub(super) fn ward_alcove(site: Location) -> bool {
+    site.floor == EAST_AISLE && matches!((site.at.col, site.at.row), (6..=8, 5) | (6..=7, 4))
+}
+
 pub(super) const SYMMETRY_GATE: Location = Location {
     floor: EAST_AISLE,
     at: TilePos { col: 8, row: 0 },
@@ -373,7 +391,9 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     if floor == EAST_AISLE {
         return Some(match (kind, id) {
             (Environment, 1)
-                if at != SYMMETRY_GATE.at && !matches!((at.col, at.row), (10, 8 | 6 | 3)) =>
+                if at != WARD_GATE.at
+                    && at != SYMMETRY_GATE.at
+                    && !matches!((at.col, at.row), (10, 8 | 6 | 3)) =>
             {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
@@ -381,6 +401,8 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
                 Blocker::SealedGate(DoorColor::Blue)
             }
             (Enemy, 26) if at == [9, 2].into() => return None,
+            (Enemy, high::ID) if at == WARD_HIGH.at => return None,
+            (Item, 5) if at == WARD_POTION.at => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
@@ -487,6 +509,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // Both northern corridors still exit through the same eastern
         // Apprentice twice; a distant empty west tile is not a safe exit.
         (SOUTH_PASSAGE, x, y) if (x >= 7 && y >= 7) || northwest(at) => cost(7, 6) + cost(8, 5),
+        // Both inner cells exit through (7,5). Its High is pinned against masonry
+        // from either cast berth; never count an untouched potion as retreat HP.
+        (EAST_AISLE, 6, 4 | 5) => cost(7, 5),
         // The F46 corner and its optional dead end must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
         (EAST_AISLE, _, _) if at == [9, 0].into() || symmetry_room(Location { floor: id, at }) => {
