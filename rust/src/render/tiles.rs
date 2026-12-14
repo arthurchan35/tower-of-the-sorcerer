@@ -287,12 +287,12 @@ pub fn outfit_player(
     ));
 }
 
-// These five authored figures are visible, but their rooms remain sealed.
+// The four dormant F45 figures are visible; F48 now uses the ordinary live Knight.
 fn visible_dormant_black_knight(site: Location, tile: &Tile) -> bool {
     matches!(tile, Tile::Blocker(Blocker::DormantEnemy(30)))
         && matches!(
             (site.floor, site.at.col, site.at.row),
-            (45, 2, 5 | 7) | (45, 4, 0 | 2) | (48, 3, 1)
+            (45, 2, 5 | 7) | (45, 4, 0 | 2)
         )
 }
 
@@ -716,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn only_five_dormant_black_knights_borrow_the_live_knight_art() {
+    fn four_dormant_black_knights_borrow_the_art_used_by_the_live_f48_and_f49_knights() {
         let site = |floor, col, row| Location {
             floor,
             at: TilePos::new(col, row),
@@ -742,7 +742,19 @@ mod tests {
             tile_atlas_key_at(secret, &Tile::Enemy(high)),
             Some("high_mage")
         );
-        for (floor, col, row) in [(45, 2, 5), (45, 2, 7), (45, 4, 0), (45, 4, 2), (48, 3, 1)] {
+        let lower_cache = site(48, 3, 1);
+        assert!(matches!(
+            tower.displayed_tile(lower_cache),
+            Some(Tile::Enemy(EnemyTile { id: 30, .. }))
+        ));
+        assert_eq!(
+            tower
+                .displayed_tile(lower_cache)
+                .as_ref()
+                .and_then(|t| tile_atlas_key_at(lower_cache, t)),
+            key
+        );
+        for (floor, col, row) in [(45, 2, 5), (45, 2, 7), (45, 4, 0), (45, 4, 2)] {
             let at = site(floor, col, row);
             assert_eq!(tower.displayed_tile(at), Some(blocker));
             assert!(visible_dormant_black_knight(at, &blocker));
@@ -761,7 +773,13 @@ mod tests {
                 assert!(other.is_none_or(|tile| !visible_dormant_black_knight(at, &tile)));
             }
         }
-        for at in [site(45, 2, 6), site(45, 3, 1), site(48, 2, 5), live_site] {
+        for at in [
+            site(45, 2, 6),
+            site(45, 3, 1),
+            site(48, 2, 5),
+            lower_cache,
+            live_site,
+        ] {
             assert!(!visible_dormant_black_knight(at, &blocker));
             assert_eq!(tile_atlas_key_at(at, &blocker), None);
             assert_eq!(tile_atlas_key_at(at, &live), key);

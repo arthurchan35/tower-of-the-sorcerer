@@ -114,7 +114,8 @@ const F41_EAST_BLUE: &str = "tower-f01-f50-v23";
 const F43_SOUTH_BLUE: &str = "tower-f01-f50-v24";
 const F45_SOUTHEAST_POTION: &str = "tower-f01-f50-v25";
 const F46_WARD_ALCOVE: &str = "tower-f01-f50-v26";
-pub(super) const CONTENT: &str = "tower-f01-f50-v27";
+const F45_WEST_DEFENSE: &str = "tower-f01-f50-v27";
+pub(super) const CONTENT: &str = "tower-f01-f50-v28";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -558,7 +559,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let west_defense_era = self.content == CONTENT;
+        let lower_west_era = self.content == CONTENT;
+        let west_defense_era = lower_west_era || self.content == F45_WEST_DEFENSE;
         let ward_alcove_era = west_defense_era || self.content == F46_WARD_ALCOVE;
         let southeast_potion_era = ward_alcove_era || self.content == F45_SOUTHEAST_POTION;
         let south_blue_era = southeast_potion_era || self.content == F43_SOUTH_BLUE;
@@ -745,9 +747,18 @@ impl Checkpoint {
             "Notepad receipt format does not match its revision"
         );
         use crate::game::wizard::{
-            SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE, WEST_DEFENSE_GATE, southeast_pocket,
-            symmetry_room, ward_alcove, west_defense_cache,
+            LOWER_WEST_GATE, LOWER_WEST_KNIGHT, SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE,
+            WEST_APPRENTICE, WEST_DEFENSE_GATE, WEST_YELLOW, lower_west_footprint,
+            southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
         };
+        let behind_lower_knight = claims(|s| {
+            s.floor == LOWER_WEST_GATE.floor && lower_west_footprint(s.at) && s != LOWER_WEST_GATE
+        });
+        let lower_west_claimed = behind_lower_knight || claims(|s| s == LOWER_WEST_GATE);
+        ensure!(
+            lower_west_era || !lower_west_claimed,
+            "F48 lower west cache was sealed in this revision"
+        );
         let defense_claimed = claims(west_defense_cache);
         ensure!(
             west_defense_era || !defense_claimed,
@@ -2025,6 +2036,20 @@ impl Checkpoint {
                     }
                 ),
             "unreachable F45 healing merchant"
+        );
+        // Block the lower door during the flood: only a walk from the original
+        // F47 up-stair landing through the cleared upper gallery can prove payment.
+        // The normal rooted flood below also checks every prize/pose past the Knight.
+        ensure!(
+            !lower_west_claimed
+                || (empty(WEST_YELLOW)
+                    && empty(WEST_APPRENTICE)
+                    && empty(LOWER_WEST_GATE)
+                    && staged
+                        .ordinary_berths(LOWER_WEST_GATE)
+                        .any(|s| s.at == [3, 3].into())
+                    && (empty(LOWER_WEST_KNIGHT) || !behind_lower_knight)),
+            "F48 lower west cache requires both paid Yellows, the cleared gallery and its own guard"
         );
         // Only the west aisle beyond its paid Yellow reaches the lower Blue.
         // Neither the Flyer/Red room nor either wizard-floor return stair is a root.

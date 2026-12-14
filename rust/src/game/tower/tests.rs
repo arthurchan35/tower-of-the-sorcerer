@@ -327,6 +327,7 @@ mod east_rim;
 mod jade_shield;
 mod jade_sword;
 mod lower_magic_door;
+mod lower_west_cache;
 mod north_black_knight;
 mod octopus_pickaxe;
 mod pickaxe_cache;

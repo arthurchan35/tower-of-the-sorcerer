@@ -182,8 +182,8 @@ fn a_winning_fight_must_still_pay_the_west_return_and_never_borrows_gallery_loot
     let before = save(&r);
     assert!(matches!(
         r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
+        ActionResult::LockedDoor {
+            color: DoorColor::Yellow
         }
     ));
     assert_eq!(save(&r), before);
@@ -379,8 +379,8 @@ fn dev_powers_do_not_phase_past_the_mouth_or_remove_its_arrival_spell() {
     r.follow("D");
     assert!(matches!(
         r.step_with(Down, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
+        ActionResult::LockedDoor {
+            color: DoorColor::Yellow
         }
     ));
 }
