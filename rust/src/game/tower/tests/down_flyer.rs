@@ -656,3 +656,5 @@ fn west_blue_checkpoint_rejects_fake_history_and_unpaid_access() {
 }
 
 mod blue_keys;
+
+mod outer_cache;

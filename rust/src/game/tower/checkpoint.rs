@@ -115,7 +115,8 @@ const F43_SOUTH_BLUE: &str = "tower-f01-f50-v24";
 const F45_SOUTHEAST_POTION: &str = "tower-f01-f50-v25";
 const F46_WARD_ALCOVE: &str = "tower-f01-f50-v26";
 const F45_WEST_DEFENSE: &str = "tower-f01-f50-v27";
-pub(super) const CONTENT: &str = "tower-f01-f50-v28";
+const F48_LOWER_WEST: &str = "tower-f01-f50-v28";
+pub(super) const CONTENT: &str = "tower-f01-f50-v29";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -559,7 +560,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let lower_west_era = self.content == CONTENT;
+        let outer_era = self.content == CONTENT;
+        let lower_west_era = outer_era || self.content == F48_LOWER_WEST;
         let west_defense_era = lower_west_era || self.content == F45_WEST_DEFENSE;
         let ward_alcove_era = west_defense_era || self.content == F46_WARD_ALCOVE;
         let southeast_potion_era = ward_alcove_era || self.content == F45_SOUTHEAST_POTION;
@@ -751,6 +753,11 @@ impl Checkpoint {
             WEST_APPRENTICE, WEST_DEFENSE_GATE, WEST_YELLOW, lower_west_footprint,
             southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
         };
+        let outer_claim = claims(magic_guard::outer_cache);
+        ensure!(
+            outer_era || !outer_claim,
+            "F41 outer cache was sealed in this revision"
+        );
         let behind_lower_knight = claims(|s| {
             s.floor == LOWER_WEST_GATE.floor && lower_west_footprint(s.at) && s != LOWER_WEST_GATE
         });
@@ -1888,6 +1895,22 @@ impl Checkpoint {
         down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
         let f41_keys_taken = down_flyer::KEYS.map(empty);
         down_flyer::restore_keys(&mut staged, f41_keys_taken)?;
+        if outer_claim {
+            // Only the paid prefix can be empty. The outside mouth is a dead-end
+            // branch point, not a root: prove it *after* the real High/cut projection.
+            let cleared = magic_guard::OUTER_CACHE.map(empty);
+            ensure!(
+                cleared[0]
+                    && cleared.windows(2).all(|pair| !pair[1] || pair[0])
+                    && (!magic_guard::outer_cache(self.hero) || empty(self.hero))
+                    && down_flyer::may_touch(
+                        &staged,
+                        magic_guard::OUTER_MOUTH,
+                        crate::game::TurnRules::STANDARD
+                    ),
+                "F41 outer cache requires its rooted mouth and paid Yellow doors in order"
+            );
+        }
         if spent_down {
             // Down Flyer restoration already proves the real F41 pickup route.
             // F0 is not a stair/search root for any other floor or receipt.

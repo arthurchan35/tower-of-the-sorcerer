@@ -515,7 +515,8 @@ pub(super) fn step_with_melee(
                 return ActionResult::Bumped;
             }
             let flyer_door = super::down_flyer::door(site);
-            if flyer_door && !super::down_flyer::may_touch(tower, *player, rules) {
+            let rooted_f41_door = flyer_door || super::magic_guard::outer_cache(site);
+            if rooted_f41_door && !super::down_flyer::may_touch(tower, *player, rules) {
                 return ActionResult::Bumped;
             }
             if !super::puppet::may_pay(tower, *player, site) {
@@ -538,7 +539,7 @@ pub(super) fn step_with_melee(
             }
             // Paying a northern gate commits to its whole return route.
             // Preflight before changing either the board or the key balance.
-            let guarded = flyer_door
+            let guarded = rooted_f41_door
                 || [
                     super::flyer::YELLOW,
                     super::flyer::RED,
@@ -659,6 +660,10 @@ pub(super) fn step_with_melee(
             {
                 return ActionResult::ArchmageRewardLimit;
             }
+            let outer_potion = site == super::magic_guard::OUTER_POTION;
+            if outer_potion && !super::down_flyer::may_touch(tower, *player, rules) {
+                return ActionResult::Bumped;
+            }
             let wing_key = kind == ItemKind::BlueKey && super::down_flyer::KEYS.contains(&site);
             if wing_key && !super::down_flyer::may_take_key(tower, *player, site, rules) {
                 return ActionResult::Bumped;
@@ -675,7 +680,9 @@ pub(super) fn step_with_melee(
             }
             let mut after = *stats;
             apply_item(&mut after, kind);
-            match super::wizard::arrival(tower, site, &after, 0, Some(to)) {
+            // This isolated cache must be escapable without borrowing its own potion.
+            let retreat_stats = if outer_potion { &*stats } else { &after };
+            match super::wizard::arrival(tower, site, retreat_stats, 0, Some(to)) {
                 Ok(pulse) => after.health -= pulse,
                 Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
             }
@@ -683,6 +690,7 @@ pub(super) fn step_with_melee(
                 super::wizard::SOUTHEAST_POTION,
                 super::wizard::WARD_POTION,
                 super::wizard::LOWER_WEST_POTION,
+                super::magic_guard::OUTER_POTION,
             ]
             .contains(&site)
                 && after.health > super::stats::MAX_SAVED_STAT
