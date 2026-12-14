@@ -23,6 +23,21 @@ pub(super) fn health_route(site: Location) -> bool {
         )
 }
 
+pub(super) const WEST_DEFENSE_GATE: Location = Location {
+    floor: ANTECHAMBER,
+    at: TilePos { col: 0, row: 5 },
+};
+
+pub(super) fn west_defense_gem(site: Location) -> bool {
+    site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (0 | 1, 6))
+}
+
+/// The lower Blue opens only this dead end; the upper Blue and both Knights stay solid.
+pub(super) fn west_defense_cache(site: Location) -> bool {
+    site == WEST_DEFENSE_GATE
+        || (site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (0..=2, 6)))
+}
+
 pub(super) const SOUTHEAST_GATE: Location = Location {
     floor: ANTECHAMBER,
     at: TilePos { col: 10, row: 2 },
@@ -417,7 +432,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         {
             Blocker::SealedGate(DoorColor::Yellow)
         }
-        (Environment, 2) => Blocker::SealedGate(DoorColor::Blue),
+        (Environment, 2) if at != WEST_DEFENSE_GATE.at => Blocker::SealedGate(DoorColor::Blue),
         (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
         (Enemy, 26 | 27) if matches!((at.col, at.row), (4 | 6, 6 | 8)) => return None,
@@ -529,7 +544,11 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         (ANTECHAMBER, 10, 3..=6) | (ANTECHAMBER, 8..=10, 7..=8) => {
             cost(9, 4) + cost(5, 6) + cost(5, 8)
         }
-        (ANTECHAMBER, _, _) if super::flyer::west_room(at) => cost(5, 6) + cost(5, 8),
+        (ANTECHAMBER, _, _)
+            if super::flyer::west_room(at) || west_defense_cache(Location { floor: id, at }) =>
+        {
+            cost(5, 6) + cost(5, 8)
+        }
         // The retired elder's alcove (8,5) exits only through that same central aisle.
         (ANTECHAMBER, 5 | 8, 5) | (ANTECHAMBER, 4..=9, 4) | (ANTECHAMBER, 9, 3) => {
             cost(5, 6) + cost(5, 8)

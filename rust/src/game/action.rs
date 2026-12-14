@@ -544,6 +544,7 @@ pub(super) fn step_with_melee(
                     super::flyer::RED,
                     high::GATE,
                     super::wizard::SOUTHEAST_GATE,
+                    super::wizard::WEST_DEFENSE_GATE,
                     super::wizard::SYMMETRY_GATE,
                     super::wizard::NW_YELLOW,
                     super::wizard::NW_BLUE,
@@ -679,6 +680,10 @@ pub(super) fn step_with_melee(
             }
             if [super::wizard::SOUTHEAST_POTION, super::wizard::WARD_POTION].contains(&site)
                 && after.health > super::stats::MAX_SAVED_STAT
+            {
+                return ActionResult::SacredRoomLimit;
+            }
+            if super::wizard::west_defense_gem(site) && after.defense > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
             }
