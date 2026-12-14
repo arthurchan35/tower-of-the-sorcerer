@@ -301,7 +301,13 @@ pub(super) fn step_with_melee(
                 .filter(|tile| !(can_phase && tile.can_phase_through())),
         )
     };
-    use super::wizard::east_seal;
+    use super::{down_flyer::northwest, wizard::east_seal};
+    if northwest::inside(site)
+        && matches!(tile, Some(Tile::Door(_) | Tile::Item(_)))
+        && !northwest::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     if (site == east_seal::YELLOW || east_seal::GUARDS.contains(&site))
         && matches!(tile, Some(Tile::Door(_) | Tile::Enemy(_)))
         && !east_seal::may_touch(tower, *player, site, rules)
@@ -552,6 +558,7 @@ pub(super) fn step_with_melee(
             let guarded = site == f43_link::LINK
                 || f43_link::open(tower, site)
                 || rooted_f41_door
+                || site == northwest::GATE
                 || [
                     super::flyer::YELLOW,
                     super::flyer::RED,
@@ -698,7 +705,7 @@ pub(super) fn step_with_melee(
             let mut after = *stats;
             apply_item(&mut after, kind);
             // This isolated cache must be escapable without borrowing its own potion.
-            let retreat_stats = if outer_potion || northeast_potion {
+            let retreat_stats = if outer_potion || northeast_potion || site == northwest::POTION {
                 &*stats
             } else {
                 &after
@@ -714,6 +721,7 @@ pub(super) fn step_with_melee(
                     super::wizard::LOWER_WEST_POTION,
                     super::magic_guard::OUTER_POTION,
                     super::down_flyer::NORTHEAST_POTION,
+                    northwest::POTION,
                 ]
                 .contains(&site))
                 && after.health > super::stats::MAX_SAVED_STAT

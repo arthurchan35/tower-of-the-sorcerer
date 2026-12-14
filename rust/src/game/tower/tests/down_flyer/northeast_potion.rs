@@ -32,7 +32,7 @@ fn before_either_high_the_separate_potion_round_trips_once() {
     assert_eq!(save(&r), expected);
     assert_eq!(
         r.tower.floor(41).get([0, 10].into()),
-        Some(&Tile::Blocker(Blocker::DormantItem(5)))
+        Some(&Tile::Item(ItemKind::Potion(200)))
     );
     r.follow("D4 L D L4 U5");
     assert_eq!(r.hero, event::F40);

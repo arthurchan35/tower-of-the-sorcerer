@@ -119,7 +119,8 @@ const F48_LOWER_WEST: &str = "tower-f01-f50-v28";
 const F41_OUTER_CACHE: &str = "tower-f01-f50-v29";
 const F45_EAST_SEAL: &str = "tower-f01-f50-v30";
 const F43_CENTER_LINK: &str = "tower-f01-f50-v31";
-pub(super) const CONTENT: &str = "tower-f01-f50-v32";
+const F41_NORTHEAST_POTION: &str = "tower-f01-f50-v32";
+pub(super) const CONTENT: &str = "tower-f01-f50-v33";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -563,7 +564,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let northeast_potion_era = self.content == CONTENT;
+        let northwest_era = self.content == CONTENT;
+        let northeast_potion_era = northwest_era || self.content == F41_NORTHEAST_POTION;
         let link_era = northeast_potion_era || self.content == F43_CENTER_LINK;
         let east_seal_era = link_era || self.content == F45_EAST_SEAL;
         let outer_era = east_seal_era || self.content == F41_OUTER_CACHE;
@@ -764,6 +766,12 @@ impl Checkpoint {
         ensure!(
             east_seal_era || !seal_claim,
             "F45 east guard corridor was sealed in this revision"
+        );
+        use down_flyer::northwest;
+        let northwest_claim = claims(northwest::inside);
+        ensure!(
+            northwest_era || !northwest_claim,
+            "F41 northwest cache was sealed in this revision"
         );
         let northeast_potion_claim = claims(|s| s == down_flyer::NORTHEAST_POTION);
         ensure!(
@@ -1529,9 +1537,12 @@ impl Checkpoint {
                 ensure!(empty(site), "invalid Notepad landmark receipt");
                 continue; // Leave each target solid until the independent approach is proven.
             }
-            if down_flyer::KEYS.contains(&site) || site == down_flyer::NORTHEAST_POTION {
-                ensure!(empty(site), "invalid F41 wing pickup delta");
-                continue; // Keep the item solid while proving the original approach below.
+            if down_flyer::KEYS.contains(&site)
+                || site == down_flyer::NORTHEAST_POTION
+                || northwest::inside(site)
+            {
+                ensure!(empty(site), "invalid F41 wing delta");
+                continue; // Keep each original target solid until its own approach is proven below.
             }
             if site == GIVER {
                 ensure!(empty(site), "invalid F3 Handbook receipt");
@@ -1921,6 +1932,18 @@ impl Checkpoint {
         }
         let f41_keys_taken = down_flyer::KEYS.map(empty);
         down_flyer::restore_keys(&mut staged, f41_keys_taken)?;
+        // Neither the leaf nor its paid door can authenticate the West High, cut or keys.
+        if northwest_claim {
+            ensure!(
+                !northwest::inside(self.hero) || empty(self.hero),
+                "uncleared F41 northwest footing"
+            );
+            northwest::restore(
+                &mut staged,
+                empty(northwest::GATE),
+                empty(northwest::POTION),
+            )?;
+        }
         if outer_claim {
             // Only the paid prefix can be empty. The outside mouth is a dead-end
             // branch point, not a root: prove it *after* the real High/cut projection.
