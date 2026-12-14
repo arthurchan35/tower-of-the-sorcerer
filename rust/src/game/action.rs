@@ -543,6 +543,7 @@ pub(super) fn step_with_melee(
                     super::flyer::YELLOW,
                     super::flyer::RED,
                     high::GATE,
+                    super::wizard::SOUTHEAST_GATE,
                     super::wizard::SYMMETRY_GATE,
                     super::wizard::NW_YELLOW,
                     super::wizard::NW_BLUE,
@@ -675,6 +676,11 @@ pub(super) fn step_with_melee(
             match super::wizard::arrival(tower, site, &after, 0, Some(to)) {
                 Ok(pulse) => after.health -= pulse,
                 Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
+            }
+            if site == super::wizard::SOUTHEAST_POTION
+                && after.health > super::stats::MAX_SAVED_STAT
+            {
+                return ActionResult::SacredRoomLimit;
             }
             if super::dragon::owns(site) && after.health > super::stats::MAX_SAVED_STAT {
                 return ActionResult::DragonRewardLimit;

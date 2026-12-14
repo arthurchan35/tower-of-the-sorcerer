@@ -111,7 +111,8 @@ const F45_ELDER: &str = "tower-f01-f50-v20";
 const F46_SYMMETRY_ELDER: &str = "tower-f01-f50-v21";
 const F41_WEST_BLUE: &str = "tower-f01-f50-v22";
 const F41_EAST_BLUE: &str = "tower-f01-f50-v23";
-pub(super) const CONTENT: &str = "tower-f01-f50-v24";
+const F43_SOUTH_BLUE: &str = "tower-f01-f50-v24";
+pub(super) const CONTENT: &str = "tower-f01-f50-v25";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -555,7 +556,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let south_blue_era = self.content == CONTENT;
+        let southeast_potion_era = self.content == CONTENT;
+        let south_blue_era = southeast_potion_era || self.content == F43_SOUTH_BLUE;
         let east_key_era = south_blue_era || self.content == F41_EAST_BLUE;
         let west_key_era = east_key_era || self.content == F41_WEST_BLUE;
         let f46_elder_era = west_key_era || self.content == F46_SYMMETRY_ELDER;
@@ -738,7 +740,12 @@ impl Checkpoint {
             },
             "Notepad receipt format does not match its revision"
         );
-        use crate::game::wizard::{SYMMETRY_GATE, symmetry_room};
+        use crate::game::wizard::{SOUTHEAST_GATE, SYMMETRY_GATE, southeast_pocket, symmetry_room};
+        let southeast_claimed = claims(southeast_pocket);
+        ensure!(
+            southeast_potion_era || !southeast_claimed,
+            "F45 southeast pocket was sealed in this revision"
+        );
         let symmetry_claimed = claims(symmetry_room);
         ensure!(
             f46_elder_era || !symmetry_claimed,
@@ -2001,6 +2008,16 @@ impl Checkpoint {
                     }
                 ),
             "unreachable F45 healing merchant"
+        );
+        // The pocket cannot vouch for its own door. Block the paid cell and
+        // prove the only outside berth from the original stair landing from F43.
+        ensure!(
+            !southeast_claimed
+                || (empty(SOUTHEAST_GATE)
+                    && staged
+                        .ordinary_berths(SOUTHEAST_GATE)
+                        .any(|s| s.at == [10, 3].into())),
+            "F45 southeast pocket without its rooted Yellow door"
         );
         // The paid mouth must have a reachable berth from F45, not an F47 return
         // or an already-retired speaker. ordinary_berths keeps the door itself blocked.

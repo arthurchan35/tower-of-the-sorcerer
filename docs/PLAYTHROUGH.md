@@ -218,7 +218,7 @@ On the 406-HP west-aisle route you are now at **(5,8), 106 HP, 2,439 gold, no ke
 
 To afford that return without developer powers, after the spare F32 blue key and F34 northern gems, step down from **F35 (5,1)** to F34. From **F34 (5,1)** go left three, down, left twice to the large potion at (0,0). The Warrior at (1,0) costs 14 HP and awards 45 gold at 145 attack/193 defense; the potion restores 500 HP. Retrace your steps before climbing. This version of the route enters F45 with **649 HP**, reaches (5,7) with **349 HP**, and returns to F43 with **49 HP**.
 
-The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row requires neither a key nor a fight. Off that route, the four Black Knights at (2,5), (2,7), (4,0) and (4,2) cannot be fought in this port. The yellow doors at (8,1) and (10,2) stay sealed even if you carry a key.
+The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row requires neither a key nor a fight. Off that route, the four Black Knights at (2,5), (2,7), (4,0) and (4,2) cannot be fought in this port. The yellow door at (8,1) stays sealed even if you carry a key.
 
 At (8,4), face north and bump the [elder at (8,5)](https://gitee.com/SuYiHanr/mo-ta/blob/4bf0b5019b12e8c0f3d784c4a7aab9b7ce3dd6d6/Assets/Scripts/Event/Level/EventLevel45Actor1.cs). He tells you how floor 44 is hidden, then leaves. His advice is recorded only if you already hold the F5 Notepad; speaking to him neither grants the Up Flyer nor unlocks floor 44. For the Up Flyer on the west side, see [the optional floor-44 route](#optional-f44-one-visit).
 
@@ -231,6 +231,8 @@ One normal run came back to **(5,10)** with the Jade Sword, **1,941 HP, 242 atta
 1. Go **down twice, right, down twice, left twice, right, down twice, right four**. You fight three of the four central Wizards, pay the central yellow door at (5,5), and defeat the Vampire Bat. At **(9,4)** the fifth Wizard takes 200 HP on arrival.
 2. Go **down** to defeat that High Wizard, then **up, right, up three, left, up** to (9,8). On the [original map](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Settings/%E5%9C%B0%E5%9B%BE%E4%BF%A1%E6%81%AF.txt), **(10,4) holds a loose yellow key**, not a door. It pays for the final door at (10,6), so only two yellow keys are needed up front. You have **455 HP, 1,067 gold and two yellow keys**. Bump left to buy: **2,455 HP, 67 gold**. Skipping the High on this same route leaves you 23 gold short.
 3. Return from (9,8) by going **down, right, down three, left five, up six**. The surviving upper Apprentice takes 100 HP: you reach (5,10) with **2,355 HP** if you bought, or **355 HP** if you declined. A living eastern High adds another 200 to this return. If a fight or pickup would leave no safe way back, the game refuses it before changing the board.
+
+**Southeast potion (optional).** From (9,8), **down, right, down four** reaches (10,3). With the eastern High defeated, spend one yellow key going **down** through (10,2). Two more steps **down** take the separate **+500 HP** potion at (10,0). Without buying healing, the 455-HP example above now has **955 HP**; **up four, left five, up six, left five** returns to F43 with **855 HP**. If the High is alive, both the trip back to (10,3) and the crossing at (9,4) can cost 200 HP. The door won't spend your key unless you can walk out *without* taking the potion.
 
 ## Floor 46: three yellow doors on the east aisle
 

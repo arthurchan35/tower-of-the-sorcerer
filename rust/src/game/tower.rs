@@ -125,7 +125,7 @@ impl Tower {
     pub(super) fn ordinary_berths(&self, site: Location) -> impl Iterator<Item = Location> {
         use super::Direction::*;
         // The physical stair to F45 skips the optional one-visit F44 chamber.
-        let below = if site == super::NotepadElder::HiddenFloor.site() {
+        let below = if site.floor == super::wizard::ANTECHAMBER {
             43
         } else {
             site.floor - 1

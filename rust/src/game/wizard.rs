@@ -23,6 +23,20 @@ pub(super) fn health_route(site: Location) -> bool {
         )
 }
 
+pub(super) const SOUTHEAST_GATE: Location = Location {
+    floor: ANTECHAMBER,
+    at: TilePos { col: 10, row: 2 },
+};
+pub(super) const SOUTHEAST_POTION: Location = Location {
+    at: TilePos { col: 10, row: 0 },
+    ..SOUTHEAST_GATE
+};
+
+/// The five cells whose only exit is the berth north of the paid Yellow.
+pub(super) fn southeast_pocket(site: Location) -> bool {
+    site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (10, 0..=2) | (9, 0..=1))
+}
+
 pub(super) const EAST_AISLE: i32 = 46;
 pub(super) const SYMMETRY_GATE: Location = Location {
     floor: EAST_AISLE,
@@ -374,7 +388,10 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     }
     Some(match (kind, id) {
         (Environment, 1)
-            if at != [5, 9].into() && !health_gate(at) && at != super::flyer::YELLOW.at =>
+            if at != [5, 9].into()
+                && !health_gate(at)
+                && at != SOUTHEAST_GATE.at
+                && at != super::flyer::YELLOW.at =>
         {
             Blocker::SealedGate(DoorColor::Yellow)
         }
@@ -479,6 +496,11 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // The F45 shop route returns through (5,6) and (5,8). From the
         // east aisle it must also re-enter (9,4) beside the fifth High.
         // Already standing on (9,4) does not replay that spell.
+        // The southeast dead end adds one crossing of (10,3). Do not count
+        // the loose potion: the hero must be free to leave without taking it.
+        (ANTECHAMBER, _, _) if southeast_pocket(Location { floor: id, at }) => {
+            cost(10, 3) + cost(9, 4) + cost(5, 6) + cost(5, 8)
+        }
         (ANTECHAMBER, 10, 3..=6) | (ANTECHAMBER, 8..=10, 7..=8) => {
             cost(9, 4) + cost(5, 6) + cost(5, 8)
         }
