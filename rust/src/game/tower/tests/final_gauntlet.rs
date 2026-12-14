@@ -125,7 +125,7 @@ fn finish(r: &mut Run) {
             assert!(matches!(r.step(Down), ActionResult::Bumped));
             assert!(r.confirm(Gauntlet(cue)).is_none());
             let contact = gauntlet::arrive(&mut r.tower, r.hero, &mut r.stats).unwrap();
-            assert_eq!(contact.changes, vec![*s]);
+            assert_eq!(contact.actor, *s);
             assert_eq!(r.tower.floor(40).get(s.at), None);
             assert_eq!(r.hero, PLATE);
         }
@@ -152,9 +152,13 @@ fn finish(r: &mut Run) {
         );
         assert!(r.tower.landing(CAPTAIN).is_none());
     }
-    let end = gauntlet::tick(&mut r.tower, r.hero, &mut r.stats, &mut clock, 0.).unwrap();
+    let Some(gauntlet::Event::Released(changes)) =
+        gauntlet::tick(&mut r.tower, r.hero, &mut r.stats, &mut clock, 0.)
+    else {
+        panic!("retreat must release the prizes")
+    };
     assert_eq!(clock, 0.);
-    assert_eq!(end.changes.len(), ROSTER.len() + 1); // original projection includes the plate
+    assert_eq!(changes.len(), ROSTER.len() + 1); // original projection includes the plate
     assert_eq!(r.stats, paid_stats);
     assert!(gauntlet::tick(&mut r.tower, r.hero, &mut r.stats, &mut clock, 10.).is_none());
     assert!(gauntlet::complete(&r.tower));
@@ -351,4 +355,48 @@ fn phasing_preserves_the_arena_and_invulnerability_never_buys_admission() {
         r.hero = loc(40, x, 2);
         assert!(matches!(r.step_with(Up, powers), ActionResult::Bumped));
     }
+}
+
+#[test]
+fn formation_admission_checks_exact_survival_penetration_and_coin_headroom() {
+    let mut r = ready();
+    r.follow("D U L U D2 L3 U2");
+    assert_eq!(r.hero, loc(40, 5, 2));
+    r.stats.health = 2346;
+    assert!(matches!(
+        r.step(Up),
+        ActionResult::GauntletRefused { hp_needed: Some(1) }
+    ));
+    assert_eq!(r.stats.red_keys, 1);
+    r.stats.health += 1;
+    r.stats.attack = 105;
+    assert!(matches!(
+        r.step(Up),
+        ActionResult::GauntletRefused { hp_needed: None }
+    ));
+    r.stats.attack = 136;
+    // Arithmetic boundary on a synthetic Coin holder, not a pre-F40 Coin route.
+    r.stats.has_lucky_coin = true;
+    r.stats.gold = crate::game::stats::MAX_SAVED_STAT - 1399;
+    assert!(matches!(r.step(Up), ActionResult::CombatRewardLimit));
+    r.stats.gold -= 1;
+    assert!(gauntlet::refusal(&r.tower, &r.stats).is_none());
+    r.stats.has_lucky_coin = false;
+    r.stats.gold = 1499;
+    r.step(Up);
+    assert_eq!((r.hero, r.stats.red_keys), (DOOR, 0));
+    r.step(Up);
+    for cue in [
+        Cue::Ghosts,
+        Cue::Warriors,
+        Cue::Swordsmen,
+        Cue::Knights,
+        Cue::Captain,
+    ] {
+        r.confirm(Gauntlet(cue)).unwrap();
+        while matches!(r.tower.gauntlet, Some(gauntlet::Active::Charging(_))) {
+            gauntlet::arrive(&mut r.tower, r.hero, &mut r.stats).unwrap();
+        }
+    }
+    assert_eq!((r.stats.health, r.stats.gold), (1, 2199));
 }

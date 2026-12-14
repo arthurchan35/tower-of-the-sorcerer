@@ -149,9 +149,22 @@ pub fn tick_player_walk(
 pub(crate) fn present_charge(
     tower: Res<crate::game::Tower>,
     clock: Res<crate::game::ChargeClock>,
+    playback: Option<Res<crate::game::melee::Playback>>,
     mut actors: Query<(&TilePos, &mut Transform), With<super::tiles::TileSprite>>,
 ) {
     use crate::game::gauntlet::ChargePath;
+    // The next charge already exists in the model. Keep this real roster actor at
+    // its endpoint until the committed contact's last frame, even after a long tick.
+    if let Some(b) = playback
+        .as_ref()
+        .and_then(|p| p.0.as_ref())
+        .filter(|b| b.gauntlet_contact())
+    {
+        if let Some((_, mut tf)) = actors.iter_mut().find(|(at, _)| **at == b.enemy.at) {
+            tf.translation = tile_to_world(b.landing).with_z(2.);
+        }
+        return;
+    }
     let Some(path) = ChargePath::current(&tower) else {
         return;
     };
