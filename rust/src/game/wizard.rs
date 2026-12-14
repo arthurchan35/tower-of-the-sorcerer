@@ -6,7 +6,7 @@ pub(super) mod north_room;
 
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
-    TilePos, Tower,
+    TilePos, Tower, down_flyer::southeast,
 };
 use crate::data::ResourceKind;
 use anyhow::{Result, ensure};
@@ -370,7 +370,11 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     if floor == super::magic_guard::FLOOR {
         // Keep all unimplemented wings sealed; only these original placements are live.
         let xy = (at.col, at.row);
+        let site = Location { floor, at };
         return Some(match (kind, id) {
+            (Enemy, 29) if site == southeast::BAT => return None,
+            (Environment, 1) if southeast::GATES.contains(&site) => return None,
+            (Item, 6) if site == southeast::POTION => return None,
             (Environment, 1) | (Item, 6)
                 if super::magic_guard::outer_cache(Location { floor, at }) =>
             {
@@ -558,6 +562,8 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         }
         (super::magic_guard::FLOOR, 2, 10) | (super::magic_guard::FLOOR, 3, 9..=10) => cost(2, 9),
         (super::magic_guard::FLOOR, 8, 4) | (super::magic_guard::FLOOR, 9, 5..=6) => cost(8, 5),
+        // Both Bat berths lead home through the same Apprentice pulse, never two.
+        _ if southeast::inside(Location { floor: id, at }) => cost(8, 5),
         (super::magic_guard::FLOOR, 8, 8 | 10) | (super::magic_guard::FLOOR, 7, 10) => {
             cost(8, 9) + cost(9, 6) + cost(8, 5)
         }
@@ -671,6 +677,7 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
     .contains(&to)
         || super::magic_guard::outer_cache(to)
         || super::down_flyer::northwest::inside(to)
+        || southeast::inside(to)
     {
         let floor = tower.floor(to.floor);
         // With the southern aisle closed the only stair crosses the paired ward.
