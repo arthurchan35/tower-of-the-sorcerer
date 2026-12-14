@@ -677,7 +677,7 @@ pub(super) fn step_with_melee(
                 Ok(pulse) => after.health -= pulse,
                 Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
             }
-            if site == super::wizard::SOUTHEAST_POTION
+            if [super::wizard::SOUTHEAST_POTION, super::wizard::WARD_POTION].contains(&site)
                 && after.health > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
@@ -811,7 +811,10 @@ pub(super) fn step_with_melee(
                     if target == super::dragon::CENTER {
                         return ActionResult::DragonRewardLimit;
                     }
-                    if stats.has_lucky_coin || super::east_wing::inside(target) {
+                    if stats.has_lucky_coin
+                        || super::east_wing::inside(target)
+                        || target == super::wizard::WARD_HIGH
+                    {
                         return ActionResult::CombatRewardLimit;
                     }
                 }

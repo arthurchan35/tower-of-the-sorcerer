@@ -321,13 +321,16 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
             .iter()
             .filter(|(_, t)| matches!(t, Tile::Enemy(_)))
             .count(),
-        1
+        2
     );
     let mut open = HashSet::new();
     let mut pending = vec![start];
     while let Some(at) = pending.pop() {
         if at.in_bounds()
-            && matches!(floor.get(at), None | Some(Tile::Door(_) | Tile::Enemy(_)))
+            && matches!(
+                floor.get(at),
+                None | Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(ItemKind::Potion(200)))
+            )
             && open.insert(at)
         {
             pending.extend([Up, Down, Left, Right].map(|d| at.step(d)));
@@ -336,6 +339,7 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
     let expected = (1..=9)
         .map(|y| [10, y].into())
         .chain([0, 1, 2, 4, 5, 7, 9, 10].map(|y| [9, y].into()))
+        .chain([[8, 5], [7, 5], [6, 5], [6, 4], [7, 4]].map(TilePos::from))
         .chain([[8, 0], [7, 0], [7, 1], [6, 0], [6, 1], [6, 2]].map(TilePos::from))
         .chain((3..=7).map(|x| [x, 9].into()))
         .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))

@@ -307,6 +307,7 @@ mod central_guards;
 mod east_approach;
 mod east_entry;
 mod eastern_aisle;
+mod eastern_ward;
 mod high_wizard;
 mod north_shortcut;
 mod northwest;
