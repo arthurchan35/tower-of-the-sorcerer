@@ -8,7 +8,7 @@ use crate::game::{CombatOutcome::PlayerWins, Shield, resolve_combat};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn entrance() -> Run {
+pub(super) fn entrance() -> Run {
     static SLOT: OnceLock<Value> = OnceLock::new();
     load(
         SLOT.get_or_init(|| {

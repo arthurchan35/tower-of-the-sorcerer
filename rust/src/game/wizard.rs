@@ -734,7 +734,45 @@ pub(super) fn arrival(
     }
 }
 
+/// A paid F43 link can reverse the only route past its surviving Apprentice.
+/// Keep the original spell charge, then require a real, already-open exit.
+pub(super) fn admit(
+    tower: &Tower,
+    to: Location,
+    stats: &PlayerStats,
+    combat_loss: i32,
+    removed: Option<TilePos>,
+) -> Result<i32, super::ActionResult> {
+    let hit = arrival(tower, to, stats, combat_loss, removed)
+        .map_err(|hp_needed| super::ActionResult::WizardRefused { hp_needed })?;
+    use super::tower::f43_link;
+    if f43_link::open(tower, to) || (to == f43_link::LINK && removed == Some(to.at)) {
+        let reserve = f43_link::return_cost(
+            tower,
+            to.at,
+            removed,
+            stats.shield == Some(Shield::SacredShield),
+        )
+        .ok_or(super::ActionResult::Bumped)?;
+        let hp_needed = 1 + reserve - (stats.health - combat_loss - hit);
+        if hp_needed > 0 {
+            return Err(super::ActionResult::WizardRefused { hp_needed });
+        }
+    }
+    Ok(hit)
+}
+
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
+    use super::tower::f43_link;
+    if f43_link::open(tower, hero) {
+        return f43_link::return_cost(
+            tower,
+            hero.at,
+            None,
+            stats.shield == Some(Shield::SacredShield),
+        )
+        .is_some_and(|cost| stats.health > cost);
+    }
     !has_spells(hero.floor)
         || stats.shield == Some(Shield::SacredShield)
         || stats.health >= minimum_after(tower, hero, None)

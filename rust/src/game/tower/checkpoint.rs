@@ -117,7 +117,8 @@ const F46_WARD_ALCOVE: &str = "tower-f01-f50-v26";
 const F45_WEST_DEFENSE: &str = "tower-f01-f50-v27";
 const F48_LOWER_WEST: &str = "tower-f01-f50-v28";
 const F41_OUTER_CACHE: &str = "tower-f01-f50-v29";
-pub(super) const CONTENT: &str = "tower-f01-f50-v30";
+const F45_EAST_SEAL: &str = "tower-f01-f50-v30";
+pub(super) const CONTENT: &str = "tower-f01-f50-v31";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -561,7 +562,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let east_seal_era = self.content == CONTENT;
+        let link_era = self.content == CONTENT;
+        let east_seal_era = link_era || self.content == F45_EAST_SEAL;
         let outer_era = east_seal_era || self.content == F41_OUTER_CACHE;
         let lower_west_era = outer_era || self.content == F48_LOWER_WEST;
         let west_defense_era = lower_west_era || self.content == F45_WEST_DEFENSE;
@@ -833,6 +835,11 @@ impl Checkpoint {
         ensure!(
             early_yellow_era || !claims(|s| s == EARLY_YELLOW_MERCHANT),
             "F7 merchant was inactive in this revision"
+        );
+        let link_claimed = claims(|s| s == super::f43_link::LINK);
+        ensure!(
+            link_era || !link_claimed,
+            "F43 center link was sealed in this revision"
         );
         let center_claimed = claims(foothold::f43_center_cache);
         ensure!(
@@ -1143,8 +1150,7 @@ impl Checkpoint {
         // Refund and potion are optional pickups, never substitutes for a
         // paid gate. The existing rooted walk and both key ledgers check the rest.
         ensure!(
-            (!rim_claimed || empty(foothold::F43_RIM_GATE))
-                && (!lower_rim_claimed || empty(foothold::F43_LOWER_GATE)),
+            !lower_rim_claimed || empty(foothold::F43_LOWER_GATE),
             "F43 east rim reached without its paid yellow gate"
         );
         // The rooted walk below also requires the defeated Knight to reach
@@ -1152,10 +1158,6 @@ impl Checkpoint {
         ensure!(
             !south_claimed || empty(foothold::F43_SOUTH_GATE),
             "F43 south cache reached without its paid yellow gate"
-        );
-        ensure!(
-            !center_claimed || empty(foothold::F43_CENTER_GATE),
-            "F43 center cache reached without its paid yellow gate"
         );
         ensure!(
             self.stats.has_lucky_coin == empty(lucky_coin::ITEM)
@@ -2067,6 +2069,27 @@ impl Checkpoint {
                     }
                 ),
             "unreachable F45 healing merchant"
+        );
+        // With the link held shut, certify the paying side from F42, not
+        // the saved pose or a return from F45. Only that witnessed side
+        // can replace the old entrance proof for the *opposite* room.
+        let link_paid = empty(super::f43_link::LINK);
+        let roots = if link_paid {
+            super::f43_link::approaches(&staged)
+        } else {
+            Default::default()
+        };
+        ensure!(
+            !link_paid || roots.west || roots.east,
+            "F43 link has no rooted payer"
+        );
+        ensure!(
+            !rim_claimed || empty(foothold::F43_RIM_GATE) || roots.west,
+            "F43 east rim reached without a paid approach"
+        );
+        ensure!(
+            !center_claimed || empty(foothold::F43_CENTER_GATE) || roots.east,
+            "F43 center cache reached without a paid approach"
         );
         // Block the lower door during the flood: only a walk from the original
         // F47 up-stair landing through the cleared upper gallery can prove payment.
