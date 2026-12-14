@@ -660,3 +660,5 @@ mod blue_keys;
 mod outer_cache;
 
 mod northeast_potion;
+
+mod northwest_cache;

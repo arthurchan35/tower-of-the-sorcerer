@@ -375,6 +375,14 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         floor.get([10, 10].into()),
         Some(&Tile::Item(ItemKind::Potion(200)))
     );
+    assert_eq!(
+        floor.get([0, 9].into()),
+        Some(&Tile::Door(DoorColor::Yellow))
+    );
+    assert_eq!(
+        floor.get([0, 10].into()),
+        Some(&Tile::Item(ItemKind::Potion(200)))
+    );
     let expected = (1..=9)
         .map(|y| TilePos::new(5, y))
         .chain([[4, 7], [6, 7], [4, 5]].map(Into::into))
@@ -383,6 +391,7 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         .chain((0..=2).map(|y| TilePos::new(2, y)))
         .chain((0..=5).map(|y| TilePos::new(3, y)))
         .chain((7..=10).map(|y| TilePos::new(2, y)))
+        .chain((9..=10).map(|y| TilePos::new(0, y))) // paid northwest inner dead end
         .chain((6..=9).map(|x| TilePos::new(x, 5)))
         .chain((7..=10).map(|y| TilePos::new(10, y))) // east wing ends at the small potion
         .chain([[1, 9], [3, 9], [3, 10], [8, 4], [8, 6], [9, 6], [10, 6]].map(Into::into))
@@ -399,6 +408,10 @@ fn the_92_source_rows_preserve_the_initial_routes_and_both_loose_blue_keys() {
         [3, 10],
         [7, 10],
         [10, 10],
+        [0, 10],
+        [0, 9],
+        [0, 8],
+        [0, 7],
         [0, 3],
         [0, 2],
         [0, 1],

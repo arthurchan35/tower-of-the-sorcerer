@@ -7,6 +7,8 @@ use super::{
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
+pub(super) mod northwest;
+
 const fn site(col: i32, row: i32) -> Location {
     Location {
         floor: 41,
@@ -143,6 +145,12 @@ fn east_wing_paid(t: &Tower) -> bool {
     EAST_WING_DOORS.into_iter().all(|s| clear(t, s))
 }
 
+fn west_wing_open(t: &Tower) -> bool {
+    [site(4, 5), site(2, 7), site(2, 6)]
+        .into_iter()
+        .all(|s| clear(t, s))
+}
+
 /// Both loose keys keep the original item solid until the paid approach is proven.
 pub(super) fn may_take_key(t: &Tower, from: Location, key: Location, r: TurnRules) -> bool {
     let legal_berth = match key {
@@ -159,9 +167,7 @@ pub(super) fn may_take_key(t: &Tower, from: Location, key: Location, r: TurnRule
     };
     legal_berth
         && t.floor(key.floor).get(key.at) == Some(&Tile::Item(ItemKind::BlueKey))
-        && [site(4, 5), site(2, 7), site(2, 6)]
-            .into_iter()
-            .all(|s| clear(t, s))
+        && west_wing_open(t)
         && may_touch(t, from, r)
 }
 

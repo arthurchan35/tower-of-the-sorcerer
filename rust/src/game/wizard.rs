@@ -375,6 +375,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             {
                 return None;
             }
+            (Environment, 1) if at == super::down_flyer::northwest::GATE.at => return None,
             (Environment, 1) if !matches!(xy, (5, 2..=4) | (3, 3) | (2, 7) | (10, 7..=9)) => {
                 Blocker::SealedGate(DoorColor::Yellow)
             }
@@ -382,7 +383,15 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2 | 8, 6) | (1, 9) | (0, 5) | (1 | 2, 4)) => {
                 Blocker::DormantEnemy(id)
             }
-            (Item, 5) if at == super::down_flyer::NORTHEAST_POTION.at => return None,
+            (Item, 5)
+                if [
+                    super::down_flyer::NORTHEAST_POTION.at,
+                    super::down_flyer::northwest::POTION.at,
+                ]
+                .contains(&at) =>
+            {
+                return None;
+            }
             (Item, 2) if super::down_flyer::KEYS.contains(&Location { floor, at }) => return None,
             (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
             _ => return None,
@@ -658,6 +667,7 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
     ]
     .contains(&to)
         || super::magic_guard::outer_cache(to)
+        || super::down_flyer::northwest::inside(to)
     {
         let floor = tower.floor(to.floor);
         // With the southern aisle closed the only stair crosses the paired ward.
