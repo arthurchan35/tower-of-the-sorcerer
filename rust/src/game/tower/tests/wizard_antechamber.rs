@@ -309,7 +309,9 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
                 None | Some(
                     Tile::Door(_)
                         | Tile::Enemy(_)
-                        | Tile::Item(ItemKind::YellowKey | ItemKind::UpFlyer)
+                        | Tile::Item(
+                            ItemKind::YellowKey | ItemKind::UpFlyer | ItemKind::LARGE_POTION
+                        )
                 )
             )
             || !reached.insert(at)
@@ -325,6 +327,12 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [5, 5].into(),
             [9, 3].into(),
             [10, 3].into(),
+            // Exactly the separately paid southeast corner; (8,1) is still sealed.
+            [10, 2].into(),
+            [10, 1].into(),
+            [10, 0].into(),
+            [9, 1].into(),
+            [9, 0].into(),
             [10, 5].into(),
             [10, 6].into(),
         ])
