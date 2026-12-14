@@ -122,7 +122,8 @@ const F45_EAST_SEAL: &str = "tower-f01-f50-v30";
 const F43_CENTER_LINK: &str = "tower-f01-f50-v31";
 const F41_NORTHEAST_POTION: &str = "tower-f01-f50-v32";
 const F41_NORTHWEST_CACHE: &str = "tower-f01-f50-v33";
-pub(super) const CONTENT: &str = "tower-f01-f50-v34";
+const F46_NORTHWEST_ROOM: &str = "tower-f01-f50-v34";
+pub(super) const CONTENT: &str = "tower-f01-f50-v35";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -570,7 +571,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let wizard_room_era = self.content == CONTENT;
+        let bat_cache_era = self.content == CONTENT;
+        let wizard_room_era = bat_cache_era || self.content == F46_NORTHWEST_ROOM;
         let northwest_era = wizard_room_era || self.content == F41_NORTHWEST_CACHE;
         let northeast_potion_era = northwest_era || self.content == F41_NORTHEAST_POTION;
         let link_era = northeast_potion_era || self.content == F43_CENTER_LINK;
@@ -779,7 +781,12 @@ impl Checkpoint {
             wizard_room_era || !wizard_room_claim,
             "F46 northwest room was sealed in this revision"
         );
-        use down_flyer::northwest;
+        use down_flyer::{northwest, southeast};
+        let bat_cache_claim = claims(southeast::inside);
+        ensure!(
+            bat_cache_era || !bat_cache_claim,
+            "F41 southeast cache was sealed in this revision"
+        );
         let northwest_claim = claims(northwest::inside);
         ensure!(
             northwest_era || !northwest_claim,
@@ -1119,6 +1126,11 @@ impl Checkpoint {
         );
         let mut changes = BTreeMap::new();
         for d in &self.cells {
+            ensure!(
+                !southeast::inside(d.site)
+                    || southeast::TARGETS.contains(&d.site) && d.value == Cell::Empty,
+                "invalid F41 southeast cell"
+            );
             ensure!(
                 !north_room::inside(d.site)
                     || ([
@@ -1568,6 +1580,7 @@ impl Checkpoint {
             if down_flyer::KEYS.contains(&site)
                 || site == down_flyer::NORTHEAST_POTION
                 || northwest::inside(site)
+                || southeast::inside(site)
             {
                 ensure!(empty(site), "invalid F41 wing delta");
                 continue; // Keep each original target solid until its own approach is proven below.
@@ -1970,6 +1983,13 @@ impl Checkpoint {
                 &mut staged,
                 empty(northwest::GATE),
                 empty(northwest::POTION),
+            )?;
+        }
+        if bat_cache_claim {
+            southeast::restore(
+                &mut staged,
+                southeast::TARGETS.map(empty),
+                self.stats.attack,
             )?;
         }
         if outer_claim {

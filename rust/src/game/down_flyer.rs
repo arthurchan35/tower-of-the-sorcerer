@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
 pub(super) mod northwest;
+pub(super) mod southeast;
 
 const fn site(col: i32, row: i32) -> Location {
     Location {

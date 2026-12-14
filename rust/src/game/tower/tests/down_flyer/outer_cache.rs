@@ -68,17 +68,14 @@ fn unassisted_roots_and_exactly_four_source_tiles() {
         assert!(matches!(r.step_with(Down, mode), ActionResult::Bumped));
     }
     assert_eq!(save(&r), before);
-    for x in [0, 10] {
-        for y in 0..=3 {
-            let v = r.tower.floor(41).get([x, y].into()).unwrap();
-            match (x, y) {
-                (0, 0) => assert_eq!(v, &Tile::Item(ItemKind::Potion(500))),
-                (0, _) => assert_eq!(v, &Tile::Door(DoorColor::Yellow)),
-                (10, 0) => assert_eq!(v, &Tile::Blocker(Blocker::DormantItem(6))),
-                _ => assert_eq!(v, &Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow))),
-            }
-            assert_eq!(r.tower.floor(41).get([1, y].into()), Some(&Tile::Wall));
+    for y in 0..=3 {
+        let v = r.tower.floor(41).get([0, y].into()).unwrap();
+        if y == 0 {
+            assert_eq!(v, &Tile::Item(ItemKind::Potion(500)));
+        } else {
+            assert_eq!(v, &Tile::Door(DoorColor::Yellow));
         }
+        assert_eq!(r.tower.floor(41).get([1, y].into()), Some(&Tile::Wall));
     }
     for (s, orig) in [
         (loc(41, 5, 8), Tile::Wall),

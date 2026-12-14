@@ -304,7 +304,16 @@ pub(super) fn step_with_melee(
                 .filter(|tile| !(can_phase && tile.can_phase_through())),
         )
     };
-    use super::{down_flyer::northwest, wizard::east_seal};
+    use super::{
+        down_flyer::{northwest, southeast},
+        wizard::east_seal,
+    };
+    if southeast::inside(site)
+        && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
+        && !southeast::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     if northwest::inside(site)
         && matches!(tile, Some(Tile::Door(_) | Tile::Item(_)))
         && !northwest::may_touch(tower, *player, site, rules)
@@ -562,6 +571,7 @@ pub(super) fn step_with_melee(
             let guarded = site == f43_link::LINK
                 || f43_link::open(tower, site)
                 || rooted_f41_door
+                || southeast::GATES.contains(&site)
                 || site == northwest::GATE
                 || site == north_room::GATE
                 || [
@@ -712,7 +722,7 @@ pub(super) fn step_with_melee(
             // This isolated cache must be escapable without borrowing its own potion.
             let retreat_stats = if outer_potion
                 || northeast_potion
-                || [northwest::POTION, north_room::POTION].contains(&site)
+                || [northwest::POTION, southeast::POTION, north_room::POTION].contains(&site)
             {
                 &*stats
             } else {
@@ -730,6 +740,7 @@ pub(super) fn step_with_melee(
                     super::magic_guard::OUTER_POTION,
                     super::down_flyer::NORTHEAST_POTION,
                     northwest::POTION,
+                    southeast::POTION,
                     north_room::POTION,
                 ]
                 .contains(&site))
@@ -877,6 +888,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
+                        || target == southeast::BAT
                         || f43_link::open(tower, target)
                         || super::east_wing::inside(target)
                         || north_room::inside(target)
