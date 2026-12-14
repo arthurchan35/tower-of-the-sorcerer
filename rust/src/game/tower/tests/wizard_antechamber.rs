@@ -341,6 +341,12 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [10, 0].into(),
             [9, 1].into(),
             [9, 0].into(),
+            // Both ID31s can be fought from the paid east plate. This initial
+            // geometry survey does not project the guard seal's victory yet.
+            [8, 1].into(),
+            [7, 1].into(),
+            [7, 0].into(),
+            [7, 2].into(),
             [10, 5].into(),
             [10, 6].into(),
         ])

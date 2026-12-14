@@ -54,6 +54,9 @@ pub(super) fn on_arrival(tower: &Tower, at: Location, stats: &mut PlayerStats) -
         return None;
     }
     let live = match at.floor {
+        _ if at == super::wizard::east_seal::PLATE => {
+            super::wizard::east_seal::live_pair(tower.floor(at.floor), None)
+        }
         FLOOR if at.at == MIDPOINT => f41_pair(tower.floor(FLOOR)),
         super::east_wing::FLOOR if at.at == super::east_wing::MIDPOINT => {
             super::east_wing::live_pair(tower.floor(at.floor), None)

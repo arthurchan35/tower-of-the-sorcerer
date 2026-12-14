@@ -306,6 +306,7 @@ mod center_cache;
 mod central_guards;
 mod east_approach;
 mod east_entry;
+mod east_guard_seal;
 mod eastern_aisle;
 mod eastern_ward;
 mod high_wizard;
