@@ -4,7 +4,7 @@ use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, T
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
 use super::tower::{Location, Tower, f43_link};
-use super::wizard::high;
+use super::wizard::{high, north_room};
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
 /// The normal rules are the only public configuration in the standard build.
@@ -266,6 +266,9 @@ pub(super) fn step_with_melee(
         return ActionResult::Bumped;
     }
 
+    if north_room::inside(site) && !north_room::may_step(tower, *player, site, rules) {
+        return ActionResult::Bumped;
+    }
     // Phasing treats a solid tile as open ground for this step only.
     let can_phase = rules.no_clip
         && !vampire::blocks_phasing(tower.vampire, *player, site)
@@ -349,7 +352,8 @@ pub(super) fn step_with_melee(
                     changes: [high::ANCHOR, high::PIN],
                 }
             } else if pulse > 0
-                && let Some(changes) = super::down_flyer::flee(tower, site)
+                && let Some(changes) =
+                    north_room::flee(tower, site).or_else(|| super::down_flyer::flee(tower, site))
             {
                 ActionResult::WizardRetreated {
                     hp_lost: pulse,
@@ -559,6 +563,7 @@ pub(super) fn step_with_melee(
                 || f43_link::open(tower, site)
                 || rooted_f41_door
                 || site == northwest::GATE
+                || site == north_room::GATE
                 || [
                     super::flyer::YELLOW,
                     super::flyer::RED,
@@ -599,7 +604,7 @@ pub(super) fn step_with_melee(
                 // The reference Door cancels the opening move. At this
                 // warded mouth the distinction matters: payment is not an
                 // arrival, and the next actual step pays the live spell.
-                if site != super::wizard::WEST_YELLOW {
+                if ![super::wizard::WEST_YELLOW, north_room::GATE].contains(&site) {
                     player.at = to;
                 }
                 if flyer_door
@@ -705,7 +710,10 @@ pub(super) fn step_with_melee(
             let mut after = *stats;
             apply_item(&mut after, kind);
             // This isolated cache must be escapable without borrowing its own potion.
-            let retreat_stats = if outer_potion || northeast_potion || site == northwest::POTION {
+            let retreat_stats = if outer_potion
+                || northeast_potion
+                || [northwest::POTION, north_room::POTION].contains(&site)
+            {
                 &*stats
             } else {
                 &after
@@ -722,10 +730,14 @@ pub(super) fn step_with_melee(
                     super::magic_guard::OUTER_POTION,
                     super::down_flyer::NORTHEAST_POTION,
                     northwest::POTION,
+                    north_room::POTION,
                 ]
                 .contains(&site))
                 && after.health > super::stats::MAX_SAVED_STAT
             {
+                return ActionResult::SacredRoomLimit;
+            }
+            if site == north_room::GEM && after.attack > super::stats::MAX_SAVED_STAT {
                 return ActionResult::SacredRoomLimit;
             }
             if (f43_link::open(tower, site)
@@ -867,6 +879,7 @@ pub(super) fn step_with_melee(
                     if stats.has_lucky_coin
                         || f43_link::open(tower, target)
                         || super::east_wing::inside(target)
+                        || north_room::inside(target)
                         || target == super::wizard::WARD_HIGH
                         || east_seal::GUARDS.contains(&target)
                         || target == super::wizard::LOWER_WEST_KNIGHT

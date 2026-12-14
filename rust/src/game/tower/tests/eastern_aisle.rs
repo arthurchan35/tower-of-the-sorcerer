@@ -287,7 +287,7 @@ fn both_older_headers_stop_at_45_and_balanced_deltas_still_need_a_real_approach(
 }
 
 #[test]
-fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() {
+fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
     let map = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
     let rows: Vec<_> = map.into_iter().filter(|r| r.level == 46).collect();
     assert_eq!(rows.len(), 73);
@@ -316,12 +316,25 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
             stats: stats[&26]
         })
     );
+    let live: HashSet<_> = floor
+        .iter()
+        .filter_map(|(at, t)| match t {
+            Tile::Enemy(e) => Some((at, e.id)),
+            _ => None,
+        })
+        .collect();
     assert_eq!(
-        floor
-            .iter()
-            .filter(|(_, t)| matches!(t, Tile::Enemy(_)))
-            .count(),
-        2
+        live,
+        HashSet::from([
+            ([9, 2].into(), 26),
+            ([7, 4].into(), 27),
+            ([1, 7].into(), 26),
+            ([1, 10].into(), 27),
+        ])
+    );
+    assert_eq!(
+        floor.get([2, 7].into()),
+        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
     );
     let mut open = HashSet::new();
     let mut pending = vec![start];
@@ -329,7 +342,11 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
         if at.in_bounds()
             && matches!(
                 floor.get(at),
-                None | Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(ItemKind::Potion(200)))
+                None | Some(
+                    Tile::Door(_)
+                        | Tile::Enemy(_)
+                        | Tile::Item(ItemKind::Potion(200) | ItemKind::AttackGem(3))
+                )
             )
             && open.insert(at)
         {
@@ -343,6 +360,8 @@ fn the_73_authored_rows_leave_only_the_eastern_aisle_and_its_pockets_playable() 
         .chain([[8, 0], [7, 0], [7, 1], [6, 0], [6, 1], [6, 2]].map(TilePos::from))
         .chain((3..=7).map(|x| [x, 9].into()))
         .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))
+        .chain([[2, 10].into()])
+        .chain((7..=10).flat_map(|y| [0, 1].map(|x| [x, y].into())))
         .collect();
     assert_eq!(open, expected);
     let wall = rows
