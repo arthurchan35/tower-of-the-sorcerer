@@ -311,6 +311,7 @@ mod eastern_aisle;
 mod eastern_ward;
 mod high_wizard;
 mod north_shortcut;
+mod north_wizard_room;
 mod northwest;
 mod south_cache;
 mod south_passage;

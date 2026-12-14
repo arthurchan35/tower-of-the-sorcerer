@@ -2,6 +2,7 @@
 //! Their boards, activated gates and safe return paths are different.
 pub(super) mod east_seal;
 pub(super) mod high;
+pub(super) mod north_room;
 
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
@@ -460,6 +461,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         return Some(match (kind, id) {
             (Environment, 1)
                 if at != WARD_GATE.at
+                    && at != north_room::GATE.at
                     && at != SYMMETRY_GATE.at
                     && !matches!((at.col, at.row), (10, 8 | 6 | 3)) =>
             {
@@ -468,9 +470,10 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             (Environment, 2) if at != super::jar::GOLDEN_GATE.at => {
                 Blocker::SealedGate(DoorColor::Blue)
             }
-            (Enemy, 26) if at == [9, 2].into() => return None,
-            (Enemy, high::ID) if at == WARD_HIGH.at => return None,
-            (Item, 5) if at == WARD_POTION.at => return None,
+            (Enemy, 26) if at == [9, 2].into() || at == north_room::APPRENTICE.at => return None,
+            (Enemy, high::ID) if at == WARD_HIGH.at || at == north_room::ANCHOR.at => return None,
+            (Item, 5) if at == WARD_POTION.at || at == north_room::POTION.at => return None,
+            (Item, 7) if at == north_room::GEM.at => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,
@@ -517,19 +520,19 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
 
 /// Count live Master3/4 spells on a successful arrival, before any caster retreats.
 pub(super) fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
+    pulse_with(at, |p| {
+        floor.get(p).copied().filter(|_| Some(p) != defeated)
+    })
+}
+
+fn pulse_with(at: TilePos, tile: impl Fn(TilePos) -> Option<Tile>) -> i32 {
     use Direction::{Down, Left, Right, Up};
     [Left, Right, Up, Down]
         .into_iter()
-        .map(|dir| {
-            let next = at.step(dir);
-            if Some(next) == defeated {
-                return 0;
-            }
-            match floor.get(next) {
-                Some(Tile::Enemy(e)) if e.id == 26 => 100,
-                Some(Tile::Enemy(e) | Tile::ConcealedEnemy(e)) if e.id == 27 => 200,
-                _ => 0,
-            }
+        .map(|dir| match tile(at.step(dir)) {
+            Some(Tile::Enemy(e)) if e.id == 26 => 100,
+            Some(Tile::Enemy(e) | Tile::ConcealedEnemy(e)) if e.id == 27 => 200,
+            _ => 0,
         })
         .sum()
 }
@@ -761,6 +764,9 @@ pub(super) fn admit(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, super::ActionResult> {
+    if north_room::inside(to) {
+        return north_room::admit(tower, to, stats, combat_loss, removed);
+    }
     let hit = arrival(tower, to, stats, combat_loss, removed)
         .map_err(|hp_needed| super::ActionResult::WizardRefused { hp_needed })?;
     use super::tower::f43_link;
@@ -782,6 +788,9 @@ pub(super) fn admit(
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     use super::tower::f43_link;
+    if north_room::inside(hero) {
+        return north_room::can_retreat(tower, hero, stats);
+    }
     if f43_link::open(tower, hero) {
         return f43_link::return_cost(
             tower,

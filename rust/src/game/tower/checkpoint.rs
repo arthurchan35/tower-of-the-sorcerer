@@ -20,7 +20,8 @@ use crate::game::{
 };
 use crate::game::{
     archmage, captives, clock, demon, down_flyer, dragon, earthquake, flyer, freeze, holy_water,
-    late_thief, lucky_coin, portal_corridor, puppet, scepter, wizard::high,
+    late_thief, lucky_coin, portal_corridor, puppet, scepter,
+    wizard::{high, north_room},
 };
 
 const SCHEMA: u32 = 1;
@@ -120,7 +121,8 @@ const F41_OUTER_CACHE: &str = "tower-f01-f50-v29";
 const F45_EAST_SEAL: &str = "tower-f01-f50-v30";
 const F43_CENTER_LINK: &str = "tower-f01-f50-v31";
 const F41_NORTHEAST_POTION: &str = "tower-f01-f50-v32";
-pub(super) const CONTENT: &str = "tower-f01-f50-v33";
+const F41_NORTHWEST_CACHE: &str = "tower-f01-f50-v33";
+pub(super) const CONTENT: &str = "tower-f01-f50-v34";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -144,6 +146,8 @@ pub(crate) struct Checkpoint {
     red_key_purchase: Option<RedKeyPurchase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bomb_use: Option<high::BombUse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    f46_northwest_high: Option<north_room::High>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     demon: Option<demon::Stable>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -474,6 +478,7 @@ impl Checkpoint {
                 || archmage::owns(site)
                 || clock::owns(site)
                 || down_flyer::owns(site)
+                || [north_room::ANCHOR, north_room::PIN].contains(&site)
                 || portal_corridor::owns(site)
             {
                 continue;
@@ -512,6 +517,7 @@ impl Checkpoint {
             f4_guard_note: None,
             journal: (tower.journal.entries().len() > 0).then(|| tower.journal.clone()),
             bomb_use: tower.bomb_use,
+            f46_northwest_high: north_room::capture(tower.floor(north_room::GATE.floor))?,
             demon,
             prison_blessing: tower.prison_blessing,
             dragon: dragon::capture(tower),
@@ -564,7 +570,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let northwest_era = self.content == CONTENT;
+        let wizard_room_era = self.content == CONTENT;
+        let northwest_era = wizard_room_era || self.content == F41_NORTHWEST_CACHE;
         let northeast_potion_era = northwest_era || self.content == F41_NORTHEAST_POTION;
         let link_era = northeast_potion_era || self.content == F43_CENTER_LINK;
         let east_seal_era = link_era || self.content == F45_EAST_SEAL;
@@ -766,6 +773,11 @@ impl Checkpoint {
         ensure!(
             east_seal_era || !seal_claim,
             "F45 east guard corridor was sealed in this revision"
+        );
+        let wizard_room_claim = claims(north_room::inside) || self.f46_northwest_high.is_some();
+        ensure!(
+            wizard_room_era || !wizard_room_claim,
+            "F46 northwest room was sealed in this revision"
         );
         use down_flyer::northwest;
         let northwest_claim = claims(northwest::inside);
@@ -1107,6 +1119,18 @@ impl Checkpoint {
         );
         let mut changes = BTreeMap::new();
         for d in &self.cells {
+            ensure!(
+                !north_room::inside(d.site)
+                    || ([
+                        north_room::GATE,
+                        north_room::APPRENTICE,
+                        north_room::POTION,
+                        north_room::GEM
+                    ]
+                    .contains(&d.site)
+                        && d.value == Cell::Empty),
+                "F46 northwest cells require their original role; High position is typed"
+            );
             ensure!(
                 d.site.floor != finale::FLOOR,
                 "F50 is projected by its story, not map deltas"
@@ -1531,6 +1555,10 @@ impl Checkpoint {
                 None => expected == baseline.floor(site.floor).get(site.at),
             };
             if matches {
+                continue;
+            }
+            // Replay each F46 target while solid, after proving the entry below.
+            if north_room::inside(site) {
                 continue;
             }
             if notepad::SITES.iter().any(|(landmark, _)| *landmark == site) {
@@ -2171,6 +2199,16 @@ impl Checkpoint {
                     && empty(east_seal::SEAL) == east_seal::GUARDS.iter().all(|&s| empty(s))),
             "F45 east seal requires both rooted Yellow payments and exactly its own two guard victories"
         );
+        if wizard_room_claim {
+            north_room::restore(
+                &mut staged,
+                self.f46_northwest_high,
+                empty(north_room::GATE),
+                [north_room::APPRENTICE, north_room::POTION, north_room::GEM].map(empty),
+                self.hero,
+                &self.stats,
+            )?;
+        }
         // With the new door held shut only its outside berth can vouch for payment.
         ensure!(
             !ward_claimed
