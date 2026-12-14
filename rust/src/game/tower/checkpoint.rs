@@ -113,7 +113,8 @@ const F41_WEST_BLUE: &str = "tower-f01-f50-v22";
 const F41_EAST_BLUE: &str = "tower-f01-f50-v23";
 const F43_SOUTH_BLUE: &str = "tower-f01-f50-v24";
 const F45_SOUTHEAST_POTION: &str = "tower-f01-f50-v25";
-pub(super) const CONTENT: &str = "tower-f01-f50-v26";
+const F46_WARD_ALCOVE: &str = "tower-f01-f50-v26";
+pub(super) const CONTENT: &str = "tower-f01-f50-v27";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -557,7 +558,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let ward_alcove_era = self.content == CONTENT;
+        let west_defense_era = self.content == CONTENT;
+        let ward_alcove_era = west_defense_era || self.content == F46_WARD_ALCOVE;
         let southeast_potion_era = ward_alcove_era || self.content == F45_SOUTHEAST_POTION;
         let south_blue_era = southeast_potion_era || self.content == F43_SOUTH_BLUE;
         let east_key_era = south_blue_era || self.content == F41_EAST_BLUE;
@@ -743,8 +745,14 @@ impl Checkpoint {
             "Notepad receipt format does not match its revision"
         );
         use crate::game::wizard::{
-            SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE, southeast_pocket, symmetry_room, ward_alcove,
+            SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE, WEST_DEFENSE_GATE, southeast_pocket,
+            symmetry_room, ward_alcove, west_defense_cache,
         };
+        let defense_claimed = claims(west_defense_cache);
+        ensure!(
+            west_defense_era || !defense_claimed,
+            "F45 west defense cache was sealed in this revision"
+        );
         let ward_claimed = claims(ward_alcove);
         ensure!(
             ward_alcove_era || !ward_claimed,
@@ -2017,6 +2025,16 @@ impl Checkpoint {
                     }
                 ),
             "unreachable F45 healing merchant"
+        );
+        // Only the west aisle beyond its paid Yellow reaches the lower Blue.
+        // Neither the Flyer/Red room nor either wizard-floor return stair is a root.
+        ensure!(
+            !defense_claimed
+                || (empty(WEST_DEFENSE_GATE)
+                    && staged
+                        .ordinary_berths(WEST_DEFENSE_GATE)
+                        .any(|s| s.at == [0, 4].into())),
+            "F45 west defense cache without its rooted Blue door"
         );
         // The pocket cannot vouch for its own door. Block the paid cell and
         // prove the only outside berth from the original stair landing from F43.

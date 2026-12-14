@@ -315,6 +315,7 @@ mod south_cache;
 mod south_passage;
 mod southeast_potion;
 mod stair_approach;
+mod west_defense_cache;
 mod west_pocket;
 mod west_supplies;
 mod wizard_antechamber;
