@@ -109,6 +109,32 @@ pub(super) const WEST_YELLOW: Location = Location {
     at: TilePos { col: 3, row: 5 },
 };
 
+pub(super) const WEST_APPRENTICE: Location = Location {
+    at: TilePos { col: 3, row: 4 },
+    ..WEST_YELLOW
+};
+pub(super) const LOWER_WEST_GATE: Location = Location {
+    at: TilePos { col: 3, row: 2 },
+    ..WEST_YELLOW
+};
+pub(super) const LOWER_WEST_KNIGHT: Location = Location {
+    at: TilePos { col: 3, row: 1 },
+    ..WEST_YELLOW
+};
+pub(super) const LOWER_WEST_GEM: Location = Location {
+    at: TilePos { col: 2, row: 0 },
+    ..WEST_YELLOW
+};
+pub(super) const LOWER_WEST_POTION: Location = Location {
+    at: TilePos { col: 4, row: 0 },
+    ..WEST_YELLOW
+};
+
+/// The second Yellow is the sole mouth; keep the historical west-pocket footprint intact.
+pub(super) fn lower_west_footprint(at: TilePos) -> bool {
+    matches!((at.col, at.row), (3, 2) | (2..=4, 0..=1))
+}
+
 /// The Slime ledge, paid mouth, and the first Apprentice gallery on F48.
 /// All are on the west side of the central guard midpoint.
 pub(super) fn west_footprint(at: TilePos) -> bool {
@@ -125,6 +151,7 @@ pub(super) fn stair_approach(at: TilePos) -> bool {
 fn west_of_midpoint(at: TilePos) -> bool {
     matches!((at.col, at.row), (5, 7) | (4, 6..=8) | (3, 6))
         || west_footprint(at)
+        || lower_west_footprint(at)
         || stair_approach(at)
 }
 
@@ -133,6 +160,7 @@ fn north_of_east_spell(at: TilePos) -> bool {
         || at == NORTH_SHORTCUT.at
         || central_footprint(at)
         || west_footprint(at)
+        || lower_west_footprint(at)
         || stair_approach(at)
 }
 
@@ -364,19 +392,28 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
     }
     if floor == EAST_ENTRY {
         return Some(match (kind, id) {
-            (Environment, 1) if at != WEST_YELLOW.at => Blocker::SealedGate(DoorColor::Yellow),
+            (Environment, 1) if at != WEST_YELLOW.at && at != LOWER_WEST_GATE.at => {
+                Blocker::SealedGate(DoorColor::Yellow)
+            }
             (Environment, 2) if at != POTION_GATE.at && at != NORTH_SHORTCUT.at => {
                 Blocker::SealedGate(DoorColor::Blue)
             }
             (Environment, 4) => Blocker::MagicDoor,
             (Actor, 45) => Blocker::OldMan,
-            (Enemy, 26) if matches!((at.col, at.row), (3 | 9, 4) | (0, 2)) => return None,
+            (Enemy, 26)
+                if at == WEST_APPRENTICE.at || matches!((at.col, at.row), (9, 4) | (0, 2)) =>
+            {
+                return None;
+            }
             (Enemy, 28) if at == [2, 6].into() => return None,
             (Enemy, 29) if at == [0, 4].into() => return None,
+            (Enemy, 30) if at == LOWER_WEST_KNIGHT.at => return None,
             (Enemy, 31) if matches!((at.col, at.row), (6 | 8, 6 | 8)) => return None,
             (Enemy, _) => Blocker::DormantEnemy(id),
             (Item, 5) if matches!((at.col, at.row), (6..=8, 10) | (4, 3)) => return None,
             (Item, 7) if at == [2, 3].into() => return None,
+            (Item, 8) if at == LOWER_WEST_GEM.at => return None,
+            (Item, 6) if at == LOWER_WEST_POTION.at => return None,
             (Item, 30) if at == super::pickaxe_cache::SWORD.at => return None,
             (Item, _) => Blocker::DormantItem(id),
             _ => return None,

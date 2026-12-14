@@ -454,6 +454,8 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
         .chain([[0, 6], [1, 6], [2, 6], [0, 5], [3, 5]].map(Into::into))
         .chain((1..=4).map(|y| [0, y].into()))
         .chain((2..=4).flat_map(|x| (3..=4).map(move |y| [x, y].into())))
+        .chain([[3, 2]].map(Into::into))
+        .chain((2..=4).flat_map(|x| (0..=1).map(move |y| [x, y].into())))
         .collect();
     assert_eq!(seen, expected);
     let mut bad = rows.clone();

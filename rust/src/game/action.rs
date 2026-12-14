@@ -551,6 +551,7 @@ pub(super) fn step_with_melee(
                     super::wizard::POTION_GATE,
                     super::wizard::NORTH_SHORTCUT,
                     super::wizard::WEST_YELLOW,
+                    super::wizard::LOWER_WEST_GATE,
                     super::wizard::RED_GATE,
                 ]
                 .contains(&site)
@@ -678,12 +679,18 @@ pub(super) fn step_with_melee(
                 Ok(pulse) => after.health -= pulse,
                 Err(hp_needed) => return ActionResult::WizardRefused { hp_needed },
             }
-            if [super::wizard::SOUTHEAST_POTION, super::wizard::WARD_POTION].contains(&site)
+            if [
+                super::wizard::SOUTHEAST_POTION,
+                super::wizard::WARD_POTION,
+                super::wizard::LOWER_WEST_POTION,
+            ]
+            .contains(&site)
                 && after.health > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
             }
-            if super::wizard::west_defense_gem(site) && after.defense > super::stats::MAX_SAVED_STAT
+            if (super::wizard::west_defense_gem(site) || site == super::wizard::LOWER_WEST_GEM)
+                && after.defense > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
             }
@@ -819,6 +826,7 @@ pub(super) fn step_with_melee(
                     if stats.has_lucky_coin
                         || super::east_wing::inside(target)
                         || target == super::wizard::WARD_HIGH
+                        || target == super::wizard::LOWER_WEST_KNIGHT
                     {
                         return ActionResult::CombatRewardLimit;
                     }
