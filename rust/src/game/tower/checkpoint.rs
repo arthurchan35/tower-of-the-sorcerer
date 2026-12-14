@@ -116,7 +116,8 @@ const F45_SOUTHEAST_POTION: &str = "tower-f01-f50-v25";
 const F46_WARD_ALCOVE: &str = "tower-f01-f50-v26";
 const F45_WEST_DEFENSE: &str = "tower-f01-f50-v27";
 const F48_LOWER_WEST: &str = "tower-f01-f50-v28";
-pub(super) const CONTENT: &str = "tower-f01-f50-v29";
+const F41_OUTER_CACHE: &str = "tower-f01-f50-v29";
+pub(super) const CONTENT: &str = "tower-f01-f50-v30";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -560,7 +561,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let outer_era = self.content == CONTENT;
+        let east_seal_era = self.content == CONTENT;
+        let outer_era = east_seal_era || self.content == F41_OUTER_CACHE;
         let lower_west_era = outer_era || self.content == F48_LOWER_WEST;
         let west_defense_era = lower_west_era || self.content == F45_WEST_DEFENSE;
         let ward_alcove_era = west_defense_era || self.content == F46_WARD_ALCOVE;
@@ -748,11 +750,17 @@ impl Checkpoint {
             },
             "Notepad receipt format does not match its revision"
         );
+        use crate::game::wizard::east_seal;
         use crate::game::wizard::{
             LOWER_WEST_GATE, LOWER_WEST_KNIGHT, SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE,
             WEST_APPRENTICE, WEST_DEFENSE_GATE, WEST_YELLOW, lower_west_footprint,
             southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
         };
+        let seal_claim = claims(east_seal::inside);
+        ensure!(
+            east_seal_era || !seal_claim,
+            "F45 east guard corridor was sealed in this revision"
+        );
         let outer_claim = claims(magic_guard::outer_cache);
         ensure!(
             outer_era || !outer_claim,
@@ -2093,6 +2101,13 @@ impl Checkpoint {
                         .ordinary_berths(SOUTHEAST_GATE)
                         .any(|s| s.at == [10, 3].into())),
             "F45 southeast pocket without its rooted Yellow door"
+        );
+        ensure!(
+            !seal_claim
+                || (empty(east_seal::YELLOW)
+                    && east_seal::rooted(&staged)
+                    && empty(east_seal::SEAL) == east_seal::GUARDS.iter().all(|&s| empty(s))),
+            "F45 east seal requires both rooted Yellow payments and exactly its own two guard victories"
         );
         // With the new door held shut only its outside berth can vouch for payment.
         ensure!(

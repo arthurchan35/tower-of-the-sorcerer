@@ -236,6 +236,8 @@ One normal run came back to **(5,10)** with the Jade Sword, **1,941 HP, 242 atta
 
 **Southeast potion (optional).** From (9,8), **down, right, down four** reaches (10,3). With the eastern High defeated, spend one yellow key going **down** through (10,2). Two more steps **down** take the separate **+500 HP** potion at (10,0). Without buying healing, the 455-HP example above now has **955 HP**; **up four, left five, up six, left five** returns to F43 with **855 HP**. If the High is alive, both the trip back to (10,3) and the crossing at (9,4) can cost 200 HP. The door won't spend your key unless you can walk out *without* taking the potion.
 
+**East guard seal (optional).** From the southeast potion, go **up, left** to (9,1). Left spends another yellow key; left again enters (7,1). Every fresh arrival there halves your remaining HP (rounded down) while both [Magic Guards](https://gitee.com/SuYiHanr/mo-ta/blob/4bf0b5019b12e8c0f3d784c4a7aab9b7ce3dd6d6/Assets/Scripts/Controller/Enemies/MasterGuardController.cs) live, unless you wear the Sacred Shield. Fight north or south: defeating either stops the ward; defeating both opens (6,1). The other seal at (3,1) stays shut. There is no prize or shortcut beyond the first seal: return east through the doors you paid. Content v30 saves either guard victory separately; earlier saves start this corridor unopened.
+
 ## Floor 46: three yellow doors on the east aisle
 
 From **(10,9)** walk south on the eastern edge. The yellow doors at **(10,8), (10,6) and (10,3)** cost one key each. With only the one key left from the F43 west aisle, you can reach (10,7), then walk north three times to return to **F45 (9,10)**. Paid doors stay open. No fight or dialogue is required.

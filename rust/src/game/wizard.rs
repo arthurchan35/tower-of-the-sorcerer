@@ -1,5 +1,6 @@
 //! Wizard rooms share one cardinal arrival spell, including when a pickup opens a retreat.
 //! Their boards, activated gates and safe return paths are different.
+pub(super) mod east_seal;
 pub(super) mod high;
 
 use super::{
@@ -470,6 +471,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
             if at != [5, 9].into()
                 && !health_gate(at)
                 && at != SOUTHEAST_GATE.at
+                && at != east_seal::YELLOW.at
                 && at != super::flyer::YELLOW.at =>
         {
             Blocker::SealedGate(DoorColor::Yellow)
@@ -477,6 +479,9 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         (Environment, 2) if at != WEST_DEFENSE_GATE.at => Blocker::SealedGate(DoorColor::Blue),
         (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
+        (Enemy, east_seal::ID) if east_seal::GUARDS.contains(&Location { floor, at }) => {
+            return None;
+        }
         (Enemy, 26 | 27) if matches!((at.col, at.row), (4 | 6, 6 | 8)) => return None,
         (Enemy, id) if matches!((id, at.col, at.row), (29, 6, 4) | (27, 9, 3) | (28, 10, 7)) => {
             return None;
@@ -583,7 +588,10 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // Already standing on (9,4) does not replay that spell.
         // The southeast dead end adds one crossing of (10,3). Do not count
         // the loose potion: the hero must be free to leave without taking it.
-        (ANTECHAMBER, _, _) if southeast_pocket(Location { floor: id, at }) => {
+        (ANTECHAMBER, _, _)
+            if southeast_pocket(Location { floor: id, at })
+                || east_seal::inside(Location { floor: id, at }) =>
+        {
             cost(10, 3) + cost(9, 4) + cost(5, 6) + cost(5, 8)
         }
         (ANTECHAMBER, 10, 3..=6) | (ANTECHAMBER, 8..=10, 7..=8) => {
@@ -706,6 +714,7 @@ pub(super) fn arrival(
     let floor = tower.floor(to.floor);
     let incoming = pulse(floor, to.at, removed);
     let halves = match (to.floor, to.at) {
+        _ if to == east_seal::PLATE => east_seal::live_pair(floor, removed),
         (EAST_ENTRY, super::magic_guard::CENTRAL_MIDPOINT) => {
             super::magic_guard::central_pair(floor, removed)
         }

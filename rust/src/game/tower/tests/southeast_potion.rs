@@ -60,14 +60,11 @@ fn the_key_opens_only_the_east_mouth_and_leaves_the_ground_potion_optional() {
     assert_eq!(save(&r), expected);
     r.follow("U D D L");
     assert_eq!(r.hero, loc(45, 9, 1));
-    let curb = save(&r);
-    assert!(matches!(
-        r.step(Left),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
-    assert_eq!(save(&r), curb);
+    // The old payment does not buy the new east guard corridor.
+    assert_eq!(
+        r.tower.floor(45).get([8, 1].into()),
+        Some(&Tile::Door(DoorColor::Yellow))
+    );
     r.follow("D");
     restore(&mut r);
     assert_eq!(r.hero, loc(45, 9, 0));

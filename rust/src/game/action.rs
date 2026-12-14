@@ -301,6 +301,13 @@ pub(super) fn step_with_melee(
                 .filter(|tile| !(can_phase && tile.can_phase_through())),
         )
     };
+    use super::wizard::east_seal;
+    if (site == east_seal::YELLOW || east_seal::GUARDS.contains(&site))
+        && matches!(tile, Some(Tile::Door(_) | Tile::Enemy(_)))
+        && !east_seal::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     if super::east_wing::inside(site)
         && matches!(tile, Some(Tile::Door(_) | Tile::Enemy(_) | Tile::Item(_)))
         && !super::east_wing::may_touch(tower, *player, site, rules)
@@ -545,6 +552,7 @@ pub(super) fn step_with_melee(
                     super::flyer::RED,
                     high::GATE,
                     super::wizard::SOUTHEAST_GATE,
+                    east_seal::YELLOW,
                     super::wizard::WEST_DEFENSE_GATE,
                     super::wizard::SYMMETRY_GATE,
                     super::wizard::NW_YELLOW,
@@ -834,6 +842,7 @@ pub(super) fn step_with_melee(
                     if stats.has_lucky_coin
                         || super::east_wing::inside(target)
                         || target == super::wizard::WARD_HIGH
+                        || east_seal::GUARDS.contains(&target)
                         || target == super::wizard::LOWER_WEST_KNIGHT
                     {
                         return ActionResult::CombatRewardLimit;

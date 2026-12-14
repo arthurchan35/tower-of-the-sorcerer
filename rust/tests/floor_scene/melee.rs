@@ -388,3 +388,66 @@ fn octopus_keeps_one_center_sprite_but_the_hero_strikes_from_the_arm_that_was_to
         assert_eq!(read_hp(w), ("HERO\nHP 909".into(), String::new()));
     }
 }
+
+#[test]
+fn f45_east_seal_stays_drawn_through_both_fights_until_the_second_finishes() {
+    use KeyCode::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
+    use tower_of_the_sorcerer::game::save_slot::SaveSlot;
+    let slot = manual::Slot::new("f45-guard-presentation");
+    std::fs::write(
+        &slot.0,
+        include_bytes!("../fixtures/f45-east-approach-v25.json"),
+    )
+    .unwrap();
+    let mut app = game_with_melee(true);
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    press(&mut app, &[KeyCode::F9]);
+    // Fund both victories with the existing healer, not modified HP or equipment.
+    for (key, count) in [(U, 8), (L, 2)] {
+        for _ in 0..count {
+            press(&mut app, &[key]);
+        }
+    }
+    app.update();
+    press(&mut app, &[KeyCode::Enter]);
+    app.update();
+    for (key, count) in [(R, 1), (D, 7), (L, 3)] {
+        for _ in 0..count {
+            press(&mut app, &[key]);
+        }
+    }
+    let hero = singleton::<With<Player>>(app.world_mut());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[7, 1].into()));
+    assert_eq!(app.world().get::<PlayerStats>(hero).unwrap().health, 1477);
+    let east = [6, 1].into();
+    let west = [3, 1].into();
+    let before = tile_entities(app.world_mut());
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        Duration::from_secs(1),
+    ));
+    for (number, key) in [KeyCode::ArrowUp, KeyCode::ArrowDown]
+        .into_iter()
+        .enumerate()
+    {
+        if number == 1 {
+            press(&mut app, &[KeyCode::ArrowDown]);
+        }
+        press(&mut app, &[key]);
+        assert_eq!(read_hp(app.world_mut()).1, "FOE\nHP 230");
+        for expected in [
+            "Hero hits foe: -142",
+            "Foe hits hero: -196",
+            "Hero hits foe: -88",
+        ] {
+            app.update();
+            assert!(footer(app.world_mut()).unwrap().starts_with(expected));
+            let drawn = tile_entities(app.world_mut());
+            assert_eq!((drawn[&east], drawn[&west]), (before[&east], before[&west]));
+        }
+        app.update();
+        assert!(footer(app.world_mut()).is_none());
+        let drawn = tile_entities(app.world_mut());
+        assert_eq!(drawn.contains_key(&east), number == 0);
+        assert_eq!(drawn[&west], before[&west]);
+    }
+}
