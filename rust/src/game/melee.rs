@@ -34,11 +34,12 @@ pub(super) enum Ending {
     FinalCredits,
     DemonLaugh,
     VampireDisbelief,
+    KnightRetreat,
 }
 
 pub(crate) struct Battle {
     ending: Ending,
-    /// The sole tile that owns the defeated enemy, not necessarily where the hero landed.
+    /// The foe's presentation anchor. The passing Captain is scenery rather than a tile.
     pub enemy: Location,
     pub landing: TilePos,
     plan: StrikePlan,
@@ -70,6 +71,10 @@ impl Battle {
             summary,
             slot_error: false,
         }
+    }
+
+    pub(crate) fn passing_knight(&self) -> bool {
+        self.ending == Ending::KnightRetreat
     }
 
     pub(crate) fn ready(&self) -> bool {
@@ -110,10 +115,14 @@ impl Battle {
         status: &mut StatusMessage,
         next: &mut NextState<AppState>,
     ) {
-        super::reveal_defeat(self.enemy, self.gate, tiles, dragon_gate);
+        // The passing Captain survives and retreats. There is no defeated map tile.
+        if !self.passing_knight() {
+            super::reveal_defeat(self.enemy, self.gate, tiles, dragon_gate);
+        }
         status.0 = self.summary;
         let beat = match self.ending {
             Ending::Field => return,
+            Ending::KnightRetreat => StoryBeat::KnightRetreat,
             Ending::FinalCredits => StoryBeat::Finale(finale::CREDITS),
             Ending::DemonLaugh => StoryBeat::Demon(DemonCue::Laugh),
             Ending::VampireDisbelief => {

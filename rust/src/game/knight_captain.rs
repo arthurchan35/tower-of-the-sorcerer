@@ -2,6 +2,7 @@
 //! persists; the Captain's legs and two lines never occupy collision cells.
 use std::time::Duration;
 
+use super::combat::{StrikePlan, resolve_with_strikes};
 use super::story::{Confirmation, StoryBeat};
 use super::{
     ActionResult, CombatOutcome, EnemyTile, Location, PlayerStats, TilePos, Tower, TurnRules,
@@ -130,13 +131,19 @@ pub(super) fn confirm(
         next: None,
     })
 }
+pub(super) struct MotionEvent {
+    pub next: Option<StoryBeat>,
+    pub status: String,
+    pub duel: Option<StrikePlan>,
+}
+
 /// The turn simulation, not the sprite, owns the clock. Each leg presents its
 /// endpoint for an update; a long frame cannot skip a corner or the duel.
 pub(super) fn tick(
     tower: &mut Tower,
     stats: &mut PlayerStats,
     dt: Duration,
-) -> Option<Confirmation> {
+) -> Option<MotionEvent> {
     let encounter = &mut tower.knight_captain;
     let phase = encounter.phase.as_mut()?;
     let (t, duration) = match phase {
@@ -150,18 +157,23 @@ pub(super) fn tick(
         *t = t.saturating_add(dt).min(duration);
         return None;
     }
+    let mut duel = None;
     let (next, status) = match *phase {
         Phase::Approach(_) => (Some(Phase::Taunt), "Press Enter to continue.".into()),
         Phase::Charge(_, rules) => {
+            let (outcome, strikes) = resolve_with_strikes(stats, &encounter.enemy, rules);
             let CombatOutcome::PlayerWins {
                 gold_gained,
                 hp_lost,
-            } = resolve_combat(stats, &encounter.enemy, rules)
+            } = outcome
             else {
                 return None;
             };
             stats.health -= hp_lost;
             stats.gold += gold_gained;
+            if !rules.invulnerable && !rules.no_clip {
+                duel = strikes;
+            }
             (
                 Some(Phase::Retreat),
                 format!("Knight Captain: -{hp_lost} HP, +{gold_gained} gold."),
@@ -175,8 +187,8 @@ pub(super) fn tick(
         _ => return None,
     };
     encounter.phase = next;
-    Some(Confirmation {
-        changes: vec![],
+    Some(MotionEvent {
+        duel,
         status,
         next: encounter.modal(),
     })

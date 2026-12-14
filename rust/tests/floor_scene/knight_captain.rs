@@ -175,3 +175,143 @@ fn a_stale_confirmation_neither_awards_a_fight_nor_leaves_input_stuck_in_dialogu
     app.update();
     assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(5, 1)));
 }
+
+#[test]
+fn charged_duel_uses_the_passing_sprite_then_returns_it_alive_for_the_unread_rematch() {
+    use tower_of_the_sorcerer::{
+        game::TileChanged,
+        render::{animation::PassingKnight, hud::PaneHp},
+    };
+    let mut app = game_with_melee(true);
+    let hero = singleton::<With<Player>>(app.world_mut());
+    let start = TilePos::new(5, 0);
+    let contact = TilePos::new(5, 1);
+    let initial = PlayerStats {
+        health: 1839,
+        attack: 84,
+        defense: 135,
+        gold: 721,
+        ..Default::default()
+    };
+    app.insert_resource(CurrentFloor(32));
+    app.world_mut().entity_mut(hero).insert((start, initial));
+    app.update();
+    let [hero_hp, foe_hp] = [PaneHp::Hero, PaneHp::Foe].map(|side| {
+        let w = app.world_mut();
+        w.query::<(Entity, &PaneHp)>()
+            .iter(w)
+            .find(|(_, p)| **p == side)
+            .unwrap()
+            .0
+    });
+    app.world_mut()
+        .write_message(TurnIntent::Move(Direction::Up));
+    app.update();
+    for _ in 0..90 {
+        app.update();
+    }
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Dialogue(KnightCharge)
+    );
+    let actor = singleton::<With<PassingKnight>>(app.world_mut());
+    assert!(app.world().get::<TilePos>(actor).is_none());
+    let mut changes = app
+        .world()
+        .resource::<Messages<TileChanged>>()
+        .get_cursor_current();
+    app.world_mut().write_message(TurnIntent::Confirm);
+    let mut states = vec![];
+    let mut endpoint_before_resolution = false;
+    for _ in 0..300 {
+        app.update();
+        let w = app.world();
+        assert_eq!(
+            changes.read(w.resource::<Messages<TileChanged>>()).count(),
+            0,
+            "the passing Captain is neither a tile nor a defeat"
+        );
+        let foe_text = w.get::<Text>(foe_hp).unwrap().as_str();
+        let committed = w.get::<PlayerStats>(hero).unwrap();
+        if committed == &initial {
+            assert!(states.is_empty() && foe_text.is_empty());
+            endpoint_before_resolution |=
+                w.get::<Transform>(actor).unwrap().translation == tile_to_world(contact).with_z(2.);
+        } else {
+            assert_eq!((committed.health, committed.gold), (1794, 821));
+        }
+        if let Some(foe) = foe_text.strip_prefix("FOE\nHP ") {
+            let h = w
+                .get::<Text>(hero_hp)
+                .unwrap()
+                .strip_prefix("HERO\nHP ")
+                .unwrap();
+            let pair = (h.parse::<i32>().unwrap(), foe.parse::<i32>().unwrap());
+            if states.last() != Some(&pair) {
+                states.push(pair);
+            }
+            let hero_visible = states.len() % 2 == 0;
+            for (id, visible) in [(hero, hero_visible), (actor, !hero_visible)] {
+                assert_eq!(
+                    w.get::<Visibility>(id),
+                    Some(if visible {
+                        &Visibility::Inherited
+                    } else {
+                        &Visibility::Hidden
+                    })
+                );
+            }
+            assert_eq!(
+                w.get::<Transform>(actor).unwrap().translation,
+                tile_to_world(contact).with_z(2.)
+            );
+        }
+        if **w.resource::<State<AppState>>() == AppState::Dialogue(KnightRetreat) {
+            break;
+        }
+    }
+    assert!(endpoint_before_resolution);
+    assert_eq!(
+        states,
+        [
+            (1839, 120),
+            (1839, 86),
+            (1824, 86),
+            (1824, 52),
+            (1809, 52),
+            (1809, 18),
+            (1794, 18),
+            (1794, 0)
+        ]
+    );
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Dialogue(KnightRetreat)
+    );
+    assert_eq!(singleton::<With<PassingKnight>>(app.world_mut()), actor);
+    for id in [hero, actor] {
+        assert_eq!(
+            app.world().get::<Visibility>(id),
+            Some(&Visibility::Inherited)
+        );
+    }
+    assert!(app.world().get::<Text>(foe_hp).unwrap().is_empty());
+    assert!(!tile_entities(app.world_mut()).contains_key(&contact));
+    for _ in 0..15 {
+        app.update();
+    }
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Dialogue(KnightRetreat)
+    );
+    app.world_mut().write_message(TurnIntent::Confirm);
+    for _ in 0..150 {
+        app.update();
+    }
+    assert!(app.world().get_entity(actor).is_err());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&contact));
+    assert_eq!(
+        **app.world().resource::<State<AppState>>(),
+        AppState::Playing
+    );
+}

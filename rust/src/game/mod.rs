@@ -204,6 +204,12 @@ fn advance_turn(
             .as_ref()
             .is_some_and(|k| k.just_pressed(KeyCode::F5) || k.just_pressed(KeyCode::F9))
         {
+            if let Some(b) = &mut playback.0
+                && b.passing_knight()
+            {
+                // Show the scene's existing pre-I/O refusal alongside the hit, not instead of it.
+                b.slot_error = true;
+            }
             return;
         }
         match melee::Playback::tick(playback.reborrow(), feedback.real_time.elapsed(), skip) {
@@ -259,6 +265,7 @@ fn advance_turn(
                 story::StoryBeat::Finale(finale::CREDITS)
                     | story::StoryBeat::Demon(DemonCue::Laugh | DemonCue::Farewell)
                     | story::StoryBeat::VampireVictory(_)
+                    | story::StoryBeat::KnightRetreat
             )
         );
     if feedback.state.is_changed()
@@ -328,6 +335,18 @@ fn advance_turn(
         if !feedback.state.is_changed()
             && let Some(event) = knight_captain::tick(&mut tower, &mut stats, feedback.time.delta())
         {
+            if let (Some(playback), Some(plan)) = (feedback.melee.as_mut(), event.duel) {
+                playback.0 = Some(melee::Battle::new(
+                    location,
+                    location.at,
+                    plan,
+                    melee::Ending::KnightRetreat,
+                    None,
+                    event.status,
+                    feedback.real_time.elapsed(),
+                ));
+                return;
+            }
             feedback.status.0 = event.status;
             feedback
                 .next_state
