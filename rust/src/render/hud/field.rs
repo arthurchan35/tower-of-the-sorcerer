@@ -397,6 +397,7 @@ pub(in crate::render) fn show_drawer(
 pub(in crate::render) fn portraits(
     hero: Query<(Ref<PlayerStats>, &Sprite), With<Player>>,
     tiles: Query<(&TilePos, &Sprite), With<TileSprite>>,
+    knight: Query<&Sprite, With<crate::render::animation::PassingKnight>>,
     playback: Option<Res<Playback>>,
     current: Res<CurrentFloor>,
     mut images: Query<(&Portrait, &mut ImageNode, &mut Visibility)>,
@@ -411,6 +412,9 @@ pub(in crate::render) fn portraits(
         .filter(|b| b.enemy.floor == current.0);
     let hp = active.map(|b| b.displayed_hp());
     let foe = active.and_then(|b| {
+        if b.passing_knight() {
+            return knight.single().ok();
+        }
         tiles
             .iter()
             .find(|(at, _)| **at == b.enemy.at)

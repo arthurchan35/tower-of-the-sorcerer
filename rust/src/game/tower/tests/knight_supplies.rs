@@ -364,3 +364,32 @@ fn exact_leg_clocks_hold_their_endpoints_without_spending_or_skipping_the_corner
     assert!(time(&mut r, 0).is_none());
     assert_eq!((r.stats.health, r.stats.gold), (1794, 821));
 }
+
+#[test]
+fn scheduled_contact_uses_actual_hit_count_even_for_one_blow_or_harmless_counters() {
+    use crate::game::knight_captain::tick;
+    use std::time::Duration;
+    for (attack, defense, health, hits, after) in [
+        (84, 135, 46, 7, 1),
+        (84, 150, 46, 7, 46),
+        (170, 135, 1, 1, 1),
+    ] {
+        let mut r = load(floor30_slot()).unwrap();
+        r.follow("U D9");
+        (r.stats.attack, r.stats.defense, r.stats.health) = (attack, defense, health);
+        let gold = r.stats.gold;
+        assert!(matches!(r.step(Up), ActionResult::KnightApproach));
+        wait_for_knight(&mut r);
+        r.confirm(KnightCharge).unwrap();
+        assert!(tick(&mut r.tower, &mut r.stats, Duration::MAX).is_none());
+        let event = tick(&mut r.tower, &mut r.stats, Duration::MAX).unwrap();
+        let plan = event.duel.unwrap();
+        assert_eq!(event.next, Some(KnightRetreat));
+        assert_eq!(plan.initial_hp(), (health, 120));
+        assert_eq!(plan.len(), hits);
+        let last = plan.strike(hits - 1).unwrap();
+        assert_eq!((last.hero_hp, last.foe_hp), (after, 0));
+        assert!(tick(&mut r.tower, &mut r.stats, Duration::MAX).is_none());
+        assert_eq!((r.stats.health, r.stats.gold), (after, gold + 100));
+    }
+}
