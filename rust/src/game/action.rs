@@ -3,7 +3,7 @@ use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
-use super::tower::{Location, Tower, f43_high, f43_knights, f43_link};
+use super::tower::{Location, Tower, f43_high, f43_knights, f43_link, f47_treasury};
 use super::wizard::{high, north_room};
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
@@ -266,7 +266,9 @@ pub(super) fn step_with_melee(
         return ActionResult::Bumped;
     }
 
-    if north_room::inside(site) && !north_room::may_step(tower, *player, site, rules) {
+    if (north_room::inside(site) && !north_room::may_step(tower, *player, site, rules))
+        || (f47_treasury::inside(site) && !f47_treasury::may_enter(tower, *player, site, rules))
+    {
         return ActionResult::Bumped;
     }
     // Phasing treats a solid tile as open ground for this step only.
@@ -610,6 +612,7 @@ pub(super) fn step_with_melee(
                 || southeast::GATES.contains(&site)
                 || site == northwest::GATE
                 || site == north_room::GATE
+                || [f47_treasury::YELLOW, f47_treasury::BLUE].contains(&site)
                 || [
                     super::flyer::YELLOW,
                     super::flyer::RED,
@@ -761,6 +764,7 @@ pub(super) fn step_with_melee(
                 return ActionResult::Bumped;
             }
             if wing_key
+                || [f47_treasury::BLUE_KEY, f47_treasury::YELLOW_KEY].contains(&site)
                 || inner_east::KEYS.contains(&site)
                 || super::east_wing::inside(site)
                 || f43_link::open(tower, site)
@@ -812,13 +816,15 @@ pub(super) fn step_with_melee(
             {
                 return ActionResult::SacredRoomLimit;
             }
-            if (site == north_room::GEM || west_attack::GEMS.contains(&site))
+            if ([north_room::GEM, f47_treasury::ATTACK].contains(&site)
+                || west_attack::GEMS.contains(&site))
                 && after.attack > super::stats::MAX_SAVED_STAT
             {
                 return ActionResult::SacredRoomLimit;
             }
             if (f43_link::open(tower, site)
                 || site == inner_east::GEM
+                || site == f47_treasury::DEFENSE
                 || super::wizard::west_defense_gem(site)
                 || site == super::wizard::LOWER_WEST_GEM)
                 && after.defense > super::stats::MAX_SAVED_STAT
@@ -957,6 +963,7 @@ pub(super) fn step_with_melee(
                     if stats.has_lucky_coin
                         || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
+                        || [f47_treasury::BAT, f47_treasury::APPRENTICE].contains(&target)
                         || target == west_attack::KNIGHT
                         || west_seal::GUARDS.contains(&target)
                         || target == inner_east::SLIME

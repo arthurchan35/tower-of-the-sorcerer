@@ -8,6 +8,7 @@ pub(super) mod checkpoint;
 pub(super) mod f43_high;
 pub(super) mod f43_knights;
 pub(super) mod f43_link;
+pub(super) mod f47_treasury;
 mod foothold;
 mod layers;
 

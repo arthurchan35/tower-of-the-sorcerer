@@ -1,0 +1,122 @@
+//! Witness a possible earlier route, not an exact history of every key.
+use super::{PRIOR_YELLOWS, on};
+use crate::game::{Direction, DoorColor, GRID_SIZE, Tile, TilePos, Tower, tower::f43_high};
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+/// Money that could have been in hand *before* the two new refunds. Ordinary
+/// later spending is valid. F41's three inner Yellows contribute only n−1
+/// and require their older East Blue if they are actually needed for this proof.
+pub(in crate::game::tower) fn funded(
+    y: i64,
+    inner: i64,
+    independent_blue: i64,
+    old_prison: bool,
+    paid_blue: bool,
+    additional_y: i64,
+    additional_b: i64,
+) -> bool {
+    let yellow_cost = PRIOR_YELLOWS.len() as i64 + 1 + additional_y;
+    let blue_cost = 1 + i64::from(paid_blue) + i64::from(old_prison) + additional_b;
+    if independent_blue < blue_cost {
+        return false;
+    }
+    if y >= yellow_cost {
+        return true;
+    }
+    // West→East Blue x2 is a real net-zero transfer, not new supply. It
+    // requires five other Yellows on F41; with y already short, spending
+    // five to get at most two extra Yellows cannot improve this witness.
+    inner > 0 && independent_blue > blue_cost && y + inner > yellow_cost
+}
+
+/// F43's west Blue is a direct free aisle after payment. Its alternative may
+/// be the west High crossing or a longer east/center route. Hold all Blues
+/// solid and price only real cleared Yellow doors (the final (0,3) is already
+/// in our fixed prefix). Both routes use a genuine F42 landing, never F45.
+pub(in crate::game::tower) fn no_blue_crossing(t: &Tower, base: &Tower, power: i32) -> Option<i64> {
+    let root = t.early_landing(42, 43)?.at;
+    let floor = t.floor(43);
+    let original = base.floor(43);
+    let mut best = [[i64::MAX; GRID_SIZE as usize]; GRID_SIZE as usize];
+    best[root.row as usize][root.col as usize] = 0;
+    let mut todo = BinaryHeap::from([Reverse((0, root))]);
+    while let Some(Reverse((cost, p))) = todo.pop() {
+        if p == TilePos::new(0, 1) {
+            return Some(cost);
+        }
+        if best[p.row as usize][p.col as usize] != cost {
+            continue;
+        }
+        for d in [
+            Direction::Up,
+            Direction::Down,
+            Direction::Right,
+            Direction::Left,
+        ] {
+            let q = p.step(d);
+            if !q.in_bounds() || floor.get(q).is_some() {
+                continue;
+            }
+            let extra = match original.get(q) {
+                Some(Tile::Door(DoorColor::Blue | DoorColor::Red)) => continue,
+                Some(Tile::Door(DoorColor::Yellow)) if q != TilePos::new(0, 3) => 1,
+                Some(Tile::Enemy(e)) if power <= e.stats.defense => continue,
+                _ => 0,
+            };
+            // A live west High has always blocked some square of this
+            // one-wide north/south rail. A displaced body isn't a free gate.
+            if q == f43_high::ANCHOR.at
+                && [f43_high::NORTH, f43_high::SOUTH]
+                    .into_iter()
+                    .any(|s| matches!(floor.get(s.at),Some(Tile::Enemy(e)) if e.id==27))
+            {
+                continue;
+            }
+            let next = cost + extra;
+            let min = &mut best[q.row as usize][q.col as usize];
+            if next < *min {
+                *min = next;
+                todo.push(Reverse((next, q)));
+            }
+        }
+    }
+    None
+}
+
+pub(in crate::game::tower) struct Credit {
+    pub independent_y: i64,
+    pub inner_y: i64,
+    pub independent_b: i64,
+    pub prison_blue: bool,
+    pub room_blue: bool,
+}
+/// Count F41 refunds only when their old guard was damageable without using
+/// the late gem. They may otherwise have been picked up after the new room.
+pub(in crate::game::tower) fn witness(
+    t: &Tower,
+    base: &Tower,
+    c: Credit,
+    pre_gem: i32,
+    pre_jade: i32,
+) -> bool {
+    let inner = if matches!(base.floor(41).get(crate::game::down_flyer::inner_east::SLIME.at),Some(Tile::Enemy(e)) if pre_gem>e.stats.defense)
+    {
+        c.inner_y
+    } else {
+        0
+    };
+    let fits = |y, b| {
+        funded(
+            c.independent_y,
+            inner,
+            c.independent_b,
+            c.prison_blue,
+            c.room_blue,
+            y,
+            b,
+        )
+    };
+    let west = on(43, 0, 7);
+    (t.floor(west.floor).get(west.at).is_none() && fits(0, 1))
+        || no_blue_crossing(t, base, pre_jade).is_some_and(|y| fits(y, 0))
+}

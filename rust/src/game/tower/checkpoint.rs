@@ -130,7 +130,8 @@ const F45_UPPER_BLUE: &str = "tower-f01-f50-v38";
 const F45_KNIGHT_CROSSOVER: &str = "tower-f01-f50-v39";
 const F45_WEST_SEAL: &str = "tower-f01-f50-v40";
 const F43_NORTH_KNIGHTS: &str = "tower-f01-f50-v41";
-pub(super) const CONTENT: &str = "tower-f01-f50-v42";
+const F43_WEST_HIGH: &str = "tower-f01-f50-v42";
+pub(super) const CONTENT: &str = "tower-f01-f50-v43";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -322,7 +323,7 @@ fn validate_blue_balance(
     wallet: u32,
     [west_key_taken, east_key_taken]: [bool; 2],
     dragon_won: bool,
-) -> Result<()> {
+) -> Result<i64> {
     // Count each authored sale once, whether its merchant stays for a tip or has left.
     let mut external_blue = 0;
     let mut blue_balance: i64 = 0;
@@ -341,9 +342,17 @@ fn validate_blue_balance(
             _ => 0,
         };
         blue_balance += change;
-        if !down_flyer::KEYS.contains(&site) && change > 0 {
+        if !down_flyer::KEYS.contains(&site) && site != f47_treasury::BLUE_KEY && change > 0 {
             external_blue += change;
         }
+    }
+    // Both F41 Blue refunds are behind their own costs; neither can contribute
+    // independent credit for two more F47 Blues. The F2 payment can be bypassed by the Dragon.
+    if staged.floor(47).get(f47_treasury::BLUE.at).is_none() {
+        ensure!(
+            external_blue >= 2 + i64::from(!dragon_won),
+            "F47 Blue cannot fund its own access"
+        );
     }
     // Pay the F41 Blue before picking up its refund. Without the Dragon victory,
     // reaching F41 also required the earlier F2 prison Blue. Other optional
@@ -363,7 +372,7 @@ fn validate_blue_balance(
         blue_balance == i64::from(wallet),
         "blue-key pickups, sales and paid doors do not balance"
     );
-    Ok(())
+    Ok(external_blue)
 }
 
 /// A key acquired later can balance today's wallet without having been
@@ -596,7 +605,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let west_high_era = self.content == CONTENT;
+        let treasury_era = self.content == CONTENT;
+        let west_high_era = treasury_era || self.content == F43_WEST_HIGH;
         let northern_knights_era = west_high_era || self.content == F43_NORTH_KNIGHTS;
         let west_seal_era = northern_knights_era || self.content == F45_WEST_SEAL;
         let knight_crossover_era = west_seal_era || self.content == F45_KNIGHT_CROSSOVER;
@@ -811,6 +821,11 @@ impl Checkpoint {
         ensure!(
             east_seal_era || !seal_claim,
             "F45 east guard corridor was sealed in this revision"
+        );
+        let treasury_claim = claims(f47_treasury::inside);
+        ensure!(
+            treasury_era || !treasury_claim,
+            "F47 west treasury was sealed in this revision"
         );
         let wizard_room_claim = claims(north_room::inside) || self.f46_northwest_high.is_some();
         ensure!(
@@ -1194,6 +1209,11 @@ impl Checkpoint {
         let mut changes = BTreeMap::new();
         for d in &self.cells {
             ensure!(
+                !f47_treasury::inside(d.site)
+                    || f47_treasury::ROLES.contains(&d.site) && d.value == Cell::Empty,
+                "invalid F47 treasury cell"
+            );
+            ensure!(
                 !west_seal::staged_cell(d.site) || d.value == Cell::Empty,
                 "invalid F45 seal or Flyer cell"
             );
@@ -1550,11 +1570,13 @@ impl Checkpoint {
             );
             gauntlet::project_victory(&mut staged);
         }
+        let late_gem = 3 * i32::from(empty(f47_treasury::ATTACK));
         if empty(gauntlet::DOOR) {
             // HP may be lower after a paid retreat. Attack is monotone: an
             // impenetrable roster could never have been admitted even once.
             // Victory gems cannot retroactively pierce the enemies that yielded them.
             let power_at_payment = self.stats.attack
+                - late_gem
                 - gauntlet::ROSTER
                     .iter()
                     .filter(|(s, _)| {
@@ -1652,7 +1674,11 @@ impl Checkpoint {
         });
         let mut shield_collected = false;
         let mut iron_shield_collected = false;
-        let mut earned_defense = 0;
+        let mut earned_defense = if took_jade_shield || took_sacred_shield {
+            3 * i32::from(empty(f47_treasury::DEFENSE))
+        } else {
+            0
+        };
         let mut sword_collected = false;
         let mut iron_collected = false;
         for site in board_cells(&baseline) {
@@ -1668,6 +1694,7 @@ impl Checkpoint {
             if site == GATE
                 || f43_high::rail(site)
                 || site == super::f43_link::LINK
+                || f47_treasury::inside(site)
                 || north_room::inside(site)
                 || west_attack::inside(site)
                 || west_seal::staged_cell(site)
@@ -1904,10 +1931,12 @@ impl Checkpoint {
                             && knight_vault::GUARDS.contains(&(site, e.id))
                         {
                             self.stats.attack - knight_bonus
-                        } else if jade_taken && site == high::ANCHOR {
+                        } else if site == high::ANCHOR {
                             // This High is on the only way to F48. The Bomb
                             // and Jade need the same single-use Pickaxe.
-                            self.stats.attack - pickaxe_cache::JADE_BONUS
+                            self.stats.attack
+                                - late_gem
+                                - i32::from(jade_taken) * pickaxe_cache::JADE_BONUS
                         } else if site.floor == 49 {
                             // These mandatory Knights stood before the boss and all its prizes.
                             self.stats.attack - court.map_or(0, demon::Stable::attack_gain)
@@ -2351,6 +2380,9 @@ impl Checkpoint {
         if attack_claimed {
             west_attack::restore(&mut staged, empty, self.stats.attack)?;
         }
+        if treasury_claim {
+            f47_treasury::restore(&mut staged, empty, self.hero, self.stats.attack)?;
+        }
         if wizard_room_claim {
             north_room::restore(
                 &mut staged,
@@ -2460,6 +2492,7 @@ impl Checkpoint {
                 ),
             "unreachable F7 yellow-key merchant"
         );
+        let mut f47_yellow = None;
         if let Some((initial_keys, initial_doors)) = initial_yellow {
             let sales: i64 = [
                 (EARLY_YELLOW_MERCHANT, EARLY_YELLOWS),
@@ -2474,10 +2507,13 @@ impl Checkpoint {
             let credits = initial_keys - keys + sales + self.clock.map_or(0, clock::Face::released);
             let refunds = empty(inner_east::GATE)
                 .then(|| inner_east::KEYS.into_iter().filter(|&k| empty(k)).count() as i64);
+            let late_refund = i64::from(empty(f47_treasury::YELLOW_KEY));
+            let inner_count = refunds.unwrap_or(0);
+            f47_yellow = Some((credits - late_refund - inner_count, inner_count));
             validate_yellow_balance(
                 credits,
                 initial_doors - doors,
-                refunds,
+                refunds.map(|n| n + late_refund),
                 self.stats.yellow_keys,
             )?;
         }
@@ -2665,13 +2701,29 @@ impl Checkpoint {
         }
         if early_blue_era || bundle_era || red_sold || empty(late_thief::BLUE) || early_yellow_sold
         {
-            validate_blue_balance(
+            let independent_blue = validate_blue_balance(
                 &baseline,
                 &staged,
                 self.stats.blue_keys,
                 f41_keys_taken,
                 self.dragon.is_some(),
             )?;
+            if empty(f47_treasury::YELLOW) {
+                let (y, n) = f47_yellow.context("missing F47 Yellow budget")?;
+                let before_gem = self.stats.attack - late_gem;
+                let before_f43 = before_gem - i32::from(jade_taken) * pickaxe_cache::JADE_BONUS;
+                let credits = f47_treasury::Credit {
+                    independent_y: y,
+                    inner_y: n,
+                    independent_b: independent_blue,
+                    prison_blue: self.dragon.is_none(),
+                    room_blue: empty(f47_treasury::BLUE),
+                };
+                ensure!(
+                    f47_treasury::witness(&staged, &baseline, credits, before_gem, before_f43),
+                    "F47 treasury lacks a funded earlier route"
+                );
+            }
         }
         // Validate the old board first: neither a cleared door nor a hero standing
         // on it was legal in that revision, even with both High Mages defeated.
@@ -2812,6 +2864,47 @@ mod tests {
         staged.clear(f40_treasury);
         validate_blue_balance(&baseline, &staged, 0, [true, false], false).unwrap();
         assert!(validate_blue_balance(&baseline, &staged, 1, [true, false], false).is_err());
+    }
+
+    #[test]
+    fn f47_treasury_blue_refunds_are_not_independent_opening_credit() {
+        let baseline = Tower::bundled().unwrap();
+        let regular: Vec<_> = board_cells(&baseline)
+            .filter(|s| {
+                s.floor < 20
+                    && baseline.floor(s.floor).get(s.at) == Some(&Tile::Item(ItemKind::BlueKey))
+            })
+            .take(4)
+            .collect();
+        for dragon in [false, true] {
+            let required = 2 + usize::from(!dragon);
+            for n in [required - 1, required] {
+                let mut t = Tower::bundled().unwrap();
+                for &s in regular.iter().take(n) {
+                    t.clear(s);
+                }
+                if !dragon {
+                    t.clear(late_thief::BLUE);
+                }
+                // The old west refund balances its own gate, and the new refund balances
+                // the second F47 Blue. Neither can finance the initial NW Blue.
+                for s in [
+                    Location {
+                        floor: 41,
+                        at: [4, 5].into(),
+                    },
+                    down_flyer::WEST_KEY,
+                    crate::game::wizard::NW_BLUE,
+                    f47_treasury::BLUE,
+                    f47_treasury::BLUE_KEY,
+                ] {
+                    t.clear(s);
+                }
+                let wallet = (1 + n - required) as u32;
+                let outcome = validate_blue_balance(&baseline, &t, wallet, [true, false], dragon);
+                assert_eq!(outcome.is_ok(), n >= required, "{outcome:?}");
+            }
+        }
     }
 
     #[test]
