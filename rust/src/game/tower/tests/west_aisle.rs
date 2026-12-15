@@ -124,7 +124,7 @@ fn only_a_blue_key_buys_a_partial_trip_and_an_uncharged_retreat() {
 }
 
 #[test]
-fn optional_slime_uses_normal_combat_and_does_not_unlock_the_high_wizard() {
+fn optional_slime_is_not_a_free_admission_to_the_high_wizard() {
     let mut r = previous(true);
     r.follow("L D3");
     assert!(matches!(
@@ -138,18 +138,16 @@ fn optional_slime_uses_normal_combat_and_does_not_unlock_the_high_wizard() {
             ..
         }
     ));
-    r.follow("R2");
+    r.step(Right);
     let stats = r.stats;
     assert_eq!((stats.health, stats.gold), (172, 2479));
     assert!(matches!(
-        r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(27)
-        }
+        r.step(Right),
+        ActionResult::WizardRefused { hp_needed: 29 }
     ));
-    assert_eq!((r.hero, r.stats), (loc(43, 3, 6), stats));
+    assert_eq!((r.hero, r.stats), (loc(43, 2, 6), stats));
     restore(&mut r);
-    r.follow("L3 D5 U9");
+    r.follow("L2 D5 U9");
     assert_eq!(r.hero, loc(42, 0, 9));
     assert!(r.tower.floor(43).get([1, 6].into()).is_none());
     assert_eq!((r.stats.health, r.stats.gold), (172, 2479));
@@ -223,7 +221,7 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
     let expected = (1..=9)
         .map(|y| TilePos::new(0, y))
         .chain([0, 1, 2, 6, 8, 9, 10].map(|y| TilePos::new(1, y)))
-        .chain([[2, 6].into(), [3, 6].into()])
+        .chain([[2, 6], [3, 6], [3, 7], [3, 8], [2, 8]].map(TilePos::from))
         .chain((2..=10).map(|x| TilePos::new(x, 10)))
         .chain((2..=6).map(|x| TilePos::new(x, 4)))
         .chain([2, 5, 6, 7].map(|x| TilePos::new(x, 5)))
@@ -277,12 +275,7 @@ fn no_clip_cannot_bypass_either_door_the_wizard_or_a_sealed_side_wing() {
     r.follow("L R");
     assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped)); // wall (2,9)
     r.step(Down);
-    assert!(matches!(
-        r.step_with(Right, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped));
     r.step(Left);
     assert!(matches!(
         r.step_with(Down, dev),
@@ -299,13 +292,8 @@ fn no_clip_cannot_bypass_either_door_the_wizard_or_a_sealed_side_wing() {
             color: DoorColor::Yellow
         }
     ));
-    r.follow("U2 R3");
+    r.follow("U2 R2");
     let stats = r.stats;
-    assert!(matches!(
-        r.step_with(Up, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(27)
-        }
-    ));
-    assert_eq!((r.hero, r.stats), (loc(43, 3, 6), stats));
+    assert!(matches!(r.step_with(Right, dev), ActionResult::Bumped));
+    assert_eq!((r.hero, r.stats), (loc(43, 2, 6), stats));
 }

@@ -22,6 +22,17 @@ pub(super) enum CacheRoute {
 use CacheRoute::*;
 
 pub(super) fn entrance(route: CacheRoute) -> Run {
+    itinerary(route, false)
+}
+
+/// Stop the existing late-game supply itinerary on its first F43 landing,
+/// before either route has spent a key or changed a tile on this floor.
+pub(super) fn first_f43_funded() -> Run {
+    itinerary(FundF49Highs, true)
+}
+
+fn itinerary(route: CacheRoute, first_f43: bool) -> Run {
+    static FIRST_F43: OnceLock<Value> = OnceLock::new();
     static FUNDED: OnceLock<Value> = OnceLock::new();
     static NO_YELLOW: OnceLock<Value> = OnceLock::new();
     static NO_BOMB: OnceLock<Value> = OnceLock::new();
@@ -39,7 +50,23 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
     let strong = route == FundStairApproach || shortcut;
     let tight = route == SpendSpareKeys;
     let spare = route == SaveBlueForF48 || strong;
-    let slot = match route { CarryBomb => &FUNDED, LeaveBomb => &NO_BOMB, Skip => &NO_YELLOW, SpendSpareKeys => &TIGHT, SaveBlueForF48 => &ONE_BLUE, FundStairApproach => &STAIR, FundNorthShortcut => &SHORTCUT, FundF49Red => &RED, FundF49Highs => &HIGHS, CarryToJade => &JADE }.get_or_init(|| {
+    let cache = if first_f43 {
+        &FIRST_F43
+    } else {
+        match route {
+            CarryBomb => &FUNDED,
+            LeaveBomb => &NO_BOMB,
+            Skip => &NO_YELLOW,
+            SpendSpareKeys => &TIGHT,
+            SaveBlueForF48 => &ONE_BLUE,
+            FundStairApproach => &STAIR,
+            FundNorthShortcut => &SHORTCUT,
+            FundF49Red => &RED,
+            FundF49Highs => &HIGHS,
+            CarryToJade => &JADE,
+        }
+    };
+    let slot = cache.get_or_init(|| {
         let mut r = super::final_gauntlet::at_upstairs();
         // Before crossing F41's Guards, buy the F39 keys and visit the F34,
         // F32 and F31 reserves. The optional F40 treasury costs one blue.
@@ -159,7 +186,13 @@ pub(super) fn entrance(route: CacheRoute) -> Run {
             r.follow("R9 L D3 R D2 L D4 R L4 U10 D4 L2 D3 L D2 R U U4 R2 D4");
         }
         super::captain_farewell::encounter(&mut r);
-        r.follow("R U5 L3 U4 L2 D9");
+        r.follow("R U5 L3 U4 L2");
+        if first_f43 {
+            assert_eq!((r.hero,r.stats.health,r.stats.attack,r.stats.defense,r.stats.gold,r.stats.yellow_keys,r.stats.blue_keys),
+                (loc(43,0,9),3993,192,248,203,5,4));
+            return save(&r);
+        }
+        r.follow("D9");
         if tight {
             // F45's optional central yellow and the first SW F47 yellow.
             r.follow("R4 D U L4");

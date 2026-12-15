@@ -56,37 +56,36 @@ pub(in crate::game) fn may_fight(
         && rooted(t, target, from)
 }
 
-/// Stage only requested, damageable ordinary kills. Two passes suffice even
-/// when the eastern Knight was the sole reachable first fight. No HP/gold is
+/// Stage only requested, damageable ordinary kills. The caller retries after a new
+/// berth or the center link actually opens. No HP/gold is
 /// replayed; the existing global gear, wallet and reachable-ground checks follow.
-pub(super) fn restore(t: &mut Tower, taken: impl Fn(Location) -> bool, attack: i32) -> Result<()> {
-    let mut pending = KNIGHTS.map(&taken);
-    for _ in KNIGHTS {
-        for (i, knight) in KNIGHTS.into_iter().enumerate() {
-            if pending[i]
-                && [OUTSIDE[i], ELBOW]
-                    .into_iter()
-                    .any(|b| may_fight(t, b, knight, TurnRules::STANDARD))
-            {
-                ensure!(
-                    matches!(t.floor(43).get(knight.at), Some(Tile::Enemy(e)) if e.id == 30 && attack > e.stats.defense),
-                    "undamageable F43 northern Knight"
-                );
-                t.clear(knight);
-                pending[i] = false;
-            }
+pub(super) fn advance(
+    t: &mut Tower,
+    taken: impl Fn(Location) -> bool,
+    attack: i32,
+) -> Result<bool> {
+    let mut changed = false;
+    for (i, knight) in KNIGHTS.into_iter().enumerate() {
+        if taken(knight)
+            && t.floor(43).get(knight.at).is_some()
+            && [OUTSIDE[i], ELBOW]
+                .into_iter()
+                .any(|b| may_fight(t, b, knight, TurnRules::STANDARD))
+        {
+            ensure!(
+                matches!(t.floor(43).get(knight.at),Some(Tile::Enemy(e)) if e.id == 30 && attack > e.stats.defense),
+                "undamageable F43 northern Knight"
+            );
+            t.clear(knight);
+            changed = true;
         }
     }
-    ensure!(
-        pending == [false; 2],
-        "F43 northern Knight without a rooted pre-fight berth"
-    );
-    if taken(foothold::JADE_SHIELD) {
-        ensure!(
-            t.ordinary_berths(foothold::JADE_SHIELD).next().is_some(),
-            "unreachable F43 Jade Shield"
-        );
+    if taken(foothold::JADE_SHIELD)
+        && t.floor(43).get(foothold::JADE_SHIELD.at).is_some()
+        && t.ordinary_berths(foothold::JADE_SHIELD).next().is_some()
+    {
         t.clear(foothold::JADE_SHIELD);
+        changed = true;
     }
-    Ok(())
+    Ok(changed)
 }

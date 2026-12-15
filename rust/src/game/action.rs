@@ -3,7 +3,7 @@ use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
-use super::tower::{Location, Tower, f43_knights, f43_link};
+use super::tower::{Location, Tower, f43_high, f43_knights, f43_link};
 use super::wizard::{high, north_room};
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
@@ -363,6 +363,21 @@ pub(super) fn step_with_melee(
     {
         return ActionResult::Bumped;
     }
+    if (site == f43_high::GATE && matches!(tile, Some(Tile::Door(_)))
+        || f43_high::rail(site) && matches!(tile,Some(Tile::Enemy(e)) if e.id == high::ID))
+        && !f43_high::backed(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
+    // Ordinary ground remains walkable with dev controls; a dev turn cannot
+    // produce a real High displacement, payment or victory.
+    if (rules.no_clip || rules.invulnerable)
+        && tile.is_none()
+        && stats.shield != Some(super::Shield::SacredShield)
+        && f43_high::shift(tower, site).is_some()
+    {
+        return ActionResult::Bumped;
+    }
     let mut physical_win = None;
     let previous = *player;
     let result = match tile {
@@ -379,8 +394,9 @@ pub(super) fn step_with_melee(
                     changes: [high::ANCHOR, high::PIN],
                 }
             } else if pulse > 0
-                && let Some(changes) =
-                    north_room::flee(tower, site).or_else(|| super::down_flyer::flee(tower, site))
+                && let Some(changes) = f43_high::flee(tower, site)
+                    .or_else(|| north_room::flee(tower, site))
+                    .or_else(|| super::down_flyer::flee(tower, site))
             {
                 ActionResult::WizardRetreated {
                     hp_lost: pulse,
@@ -586,7 +602,8 @@ pub(super) fn step_with_melee(
             }
             // Paying a northern gate commits to its whole return route.
             // Preflight before changing either the board or the key balance.
-            let guarded = site == f43_link::LINK
+            let guarded = f43_high::guarded(tower, site)
+                || site == f43_link::LINK
                 || f43_link::open(tower, site)
                 || rooted_f41_door
                 || site == inner_east::GATE
@@ -612,7 +629,23 @@ pub(super) fn step_with_melee(
                 ]
                 .contains(&site)
                 || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(to));
-            let retreat = guarded.then(|| super::wizard::admit(tower, site, stats, 0, Some(to)));
+            let retreat = guarded.then(|| {
+                if site == f43_high::GATE {
+                    // This door cancels the movement. Project its release from
+                    // the hero's current berth, without casting or shifting.
+                    let immune = stats.shield == Some(super::Shield::SacredShield);
+                    let cost = f43_link::return_cost(tower, player.at, Some(to), None, immune)
+                        .ok_or(ActionResult::Bumped)?;
+                    if stats.health <= cost {
+                        return Err(ActionResult::WizardRefused {
+                            hp_needed: 1 + cost - stats.health,
+                        });
+                    }
+                    Ok(0)
+                } else {
+                    super::wizard::admit(tower, site, stats, 0, Some(to))
+                }
+            });
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,
@@ -634,7 +667,7 @@ pub(super) fn step_with_melee(
                 // The reference Door cancels the opening move. At this
                 // warded mouth the distinction matters: payment is not an
                 // arrival, and the next actual step pays the live spell.
-                if ![super::wizard::WEST_YELLOW, north_room::GATE].contains(&site) {
+                if ![super::wizard::WEST_YELLOW, north_room::GATE, f43_high::GATE].contains(&site) {
                     player.at = to;
                 }
                 if flyer_door
@@ -922,6 +955,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
+                        || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
                         || target == west_attack::KNIGHT
                         || west_seal::GUARDS.contains(&target)

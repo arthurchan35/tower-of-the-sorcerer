@@ -197,8 +197,8 @@ pub(super) fn has_authored_board(id: i32) -> bool {
     )
 }
 
-// F43 validates its own original placements in tower::foothold. Its Apprentice
-// uses the same arrival rule; every ward there has an unwarded step back east.
+// F43 validates its original placements in tower::foothold. Both its
+// stationary Apprentice and western mobile High cast on real arrivals.
 fn has_spells(id: i32) -> bool {
     matches!(id, super::east_wing::FLOOR | 43) || has_authored_board(id)
 }
@@ -545,7 +545,7 @@ pub(super) fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i3
     })
 }
 
-fn pulse_with(at: TilePos, tile: impl Fn(TilePos) -> Option<Tile>) -> i32 {
+pub(super) fn pulse_with(at: TilePos, tile: impl Fn(TilePos) -> Option<Tile>) -> i32 {
     use Direction::{Down, Left, Right, Up};
     [Left, Right, Up, Down]
         .into_iter()
@@ -828,8 +828,8 @@ pub(super) fn arrival(
     }
 }
 
-/// A paid F43 link can reverse the only route past its surviving Apprentice.
-/// Keep the original spell charge, then require a real, already-open exit.
+/// F43's center link and mobile High can change which physical exit is safe.
+/// Charge the actual arrival, then price the already-open route after that turn.
 pub(super) fn admit(
     tower: &Tower,
     to: Location,
@@ -842,12 +842,19 @@ pub(super) fn admit(
     }
     let hit = arrival(tower, to, stats, combat_loss, removed)
         .map_err(|hp_needed| super::ActionResult::WizardRefused { hp_needed })?;
-    use super::tower::f43_link;
-    if f43_link::open(tower, to) || (to == f43_link::LINK && removed == Some(to.at)) {
+    use super::tower::{f43_high, f43_link};
+    if f43_high::guarded(tower, to)
+        || f43_link::open(tower, to)
+        || (to == f43_link::LINK && removed == Some(to.at))
+    {
+        let movement = (hit > 0 && removed.is_none())
+            .then(|| f43_high::shift(tower, to))
+            .flatten();
         let reserve = f43_link::return_cost(
             tower,
             to.at,
             removed,
+            movement,
             stats.shield == Some(Shield::SacredShield),
         )
         .ok_or(super::ActionResult::Bumped)?;
@@ -860,14 +867,15 @@ pub(super) fn admit(
 }
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
-    use super::tower::f43_link;
+    use super::tower::{f43_high, f43_link};
     if north_room::inside(hero) {
         return north_room::can_retreat(tower, hero, stats);
     }
-    if f43_link::open(tower, hero) {
+    if f43_link::open(tower, hero) || f43_high::guarded(tower, hero) {
         return f43_link::return_cost(
             tower,
             hero.at,
+            None,
             None,
             stats.shield == Some(Shield::SacredShield),
         )

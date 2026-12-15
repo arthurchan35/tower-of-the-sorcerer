@@ -129,7 +129,8 @@ const F41_INNER_EAST: &str = "tower-f01-f50-v37";
 const F45_UPPER_BLUE: &str = "tower-f01-f50-v38";
 const F45_KNIGHT_CROSSOVER: &str = "tower-f01-f50-v39";
 const F45_WEST_SEAL: &str = "tower-f01-f50-v40";
-pub(super) const CONTENT: &str = "tower-f01-f50-v41";
+const F43_NORTH_KNIGHTS: &str = "tower-f01-f50-v41";
+pub(super) const CONTENT: &str = "tower-f01-f50-v42";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -595,7 +596,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let northern_knights_era = self.content == CONTENT;
+        let west_high_era = self.content == CONTENT;
+        let northern_knights_era = west_high_era || self.content == F43_NORTH_KNIGHTS;
         let west_seal_era = northern_knights_era || self.content == F45_WEST_SEAL;
         let knight_crossover_era = west_seal_era || self.content == F45_KNIGHT_CROSSOVER;
         let attack_cache_era = knight_crossover_era || self.content == F45_UPPER_BLUE;
@@ -925,6 +927,15 @@ impl Checkpoint {
         ensure!(
             northern_knights_era || !claims(f43_knights::inside),
             "F43 northern Knights were sealed in this revision"
+        );
+        ensure!(
+            west_high_era
+                || (!f43_high::new_ground(self.hero)
+                    && !self
+                        .cells
+                        .iter()
+                        .any(|d| d.site == f43_high::GATE || f43_high::rail(d.site))),
+            "F43 west Yellow and High were sealed in this revision"
         );
         let link_claimed = claims(|s| s == super::f43_link::LINK);
         ensure!(
@@ -1265,6 +1276,20 @@ impl Checkpoint {
                 |v| *v == Cell::Empty,
             )
         };
+
+        use super::f43_high::{ANCHOR, GATE, NORTH, SOUTH};
+        let cell = |s| changes.get(&s).copied();
+        ensure!(
+            [GATE, ANCHOR, super::f43_link::LINK]
+                .into_iter()
+                .all(|s| matches!(cell(s), None | Some(Cell::Empty)))
+                && [NORTH, SOUTH]
+                    .into_iter()
+                    .all(|s| matches!(cell(s), None | Some(Cell::Enemy(high::ID)))),
+            "invalid F43 west gate or High displacement"
+        );
+        let west_high =
+            f43_high::Phase::decode(empty(ANCHOR), cell(NORTH).is_some(), cell(SOUTH).is_some())?;
 
         // Refund and potion are optional pickups, never substitutes for a
         // paid gate. The existing rooted walk and both key ledgers check the rest.
@@ -1640,7 +1665,12 @@ impl Checkpoint {
                 continue;
             }
             // Keep these rooms solid until their outside approaches have been proven below.
-            if north_room::inside(site) || west_attack::inside(site) || west_seal::staged_cell(site)
+            if site == GATE
+                || f43_high::rail(site)
+                || site == super::f43_link::LINK
+                || north_room::inside(site)
+                || west_attack::inside(site)
+                || west_seal::staged_cell(site)
             {
                 continue;
             }
@@ -1998,6 +2028,22 @@ impl Checkpoint {
                 staged.clear(site);
             }
         }
+        let staged_f43 = self.cells.iter().any(|d| d.site.floor == 43);
+        if staged_f43 {
+            // Certify older openings with the new crossing still solid, so that a
+            // south-first displacement and an otherwise unrooted link cannot
+            // prove one another. The witnessed crossing may then enable later claims.
+            super::f43_link::advance(&mut staged, empty, self.stats.attack)?;
+            west_high.restore(&mut staged, empty(GATE), self.stats.attack)?;
+            super::f43_link::advance(&mut staged, empty, self.stats.attack)?;
+            ensure!(
+                f43_knights::KNIGHTS
+                    .into_iter()
+                    .chain([foothold::JADE_SHIELD, super::f43_link::LINK])
+                    .all(|s| !empty(s) || staged.floor(43).get(s.at).is_none()),
+                "unrooted F43 northern Knight, Jade Shield, or center link"
+            );
+        }
         // The new west room and Flyer are still solid. Certify the old southeast
         // payments and east roster before they can witness any western receipt.
         ensure!(
@@ -2257,9 +2303,6 @@ impl Checkpoint {
                 ),
             "unreachable F45 healing merchant"
         );
-        if f43_knights::KNIGHTS.into_iter().any(&empty) || took_jade_shield {
-            f43_knights::restore(&mut staged, empty, self.stats.attack)?;
-        }
         // With the link held shut, certify the paying side from F42, not
         // the saved pose or a return from F45. Only that witnessed side
         // can replace the old entrance proof for the *opposite* room.
@@ -2551,6 +2594,10 @@ impl Checkpoint {
                                 // Its historical lower approach was proven above. The active
                                 // chamber's own reach set cannot seed any outside receipt.
                                 true
+                            } else if [NORTH, SOUTH].contains(s) && *cell == Cell::Enemy(high::ID) {
+                                // The actual caster is solid. Its original berth is now
+                                // reachable from the independently certified casting side.
+                                reachable.contains(&ANCHOR)
                             } else if *s == high::PIN && high_pinned {
                                 // The caster is solid, not a new flood-fill origin.
                                 reachable.contains(&high::APPROACH)
