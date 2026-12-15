@@ -3,7 +3,7 @@ use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
-use super::tower::{Location, Tower, f43_link};
+use super::tower::{Location, Tower, f43_knights, f43_link};
 use super::wizard::{high, north_room};
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
@@ -852,6 +852,11 @@ pub(super) fn step_with_melee(
             ActionResult::PickedUp { at: to, item: kind }
         }
         Some(Tile::Enemy(enemy)) => {
+            if f43_knights::KNIGHTS.contains(&site)
+                && !f43_knights::may_fight(tower, *player, site, rules)
+            {
+                return ActionResult::Bumped;
+            }
             let flyer_high = enemy.id == 27 && super::down_flyer::fights(tower, target);
             if (flyer_high || site.floor == 41 && site.at == [8, 6].into())
                 && !super::down_flyer::may_touch(tower, *player, rules)
@@ -917,6 +922,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
+                        || f43_knights::KNIGHTS.contains(&target)
                         || target == west_attack::KNIGHT
                         || west_seal::GUARDS.contains(&target)
                         || target == inner_east::SLIME

@@ -228,7 +228,6 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, site: Location, 
             Figure::Captain => Color::srgb(0.92, 0.69, 0.28),
             Figure::King => Color::srgb(0.91, 0.40, 0.70),
             Figure::Guard => Color::srgb(0.63, 0.37, 0.91),
-            Figure::BlackKnight => BLACK_KNIGHT_TINT,
         };
     }
     let mut entity = commands.spawn((
@@ -334,7 +333,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
         Tile::KnightVaultTrigger | Tile::ShieldPlate | Tile::LetterWall(LetterWall::Hidden) => {
             return None;
         }
-        Tile::Blocker(Blocker::Figure(Figure::Captain | Figure::BlackKnight)) => "skeleton_captain",
+        Tile::Blocker(Blocker::Figure(Figure::Captain)) => "skeleton_captain",
         Tile::Blocker(Blocker::Figure(Figure::King)) => "vampire",
         Tile::Blocker(Blocker::Figure(Figure::Guard)) => "high_mage",
         Tile::Blocker(Blocker::DormantItem(30)) => "iron_sword",

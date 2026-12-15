@@ -146,11 +146,6 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (43, 9, 3) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
         (43, 10, 0) => (ResourceKind::Item, 2, Tile::Item(ItemKind::BlueKey)),
         (43, 9, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
-        (43, 5, 8) | (43, 6, 7) => (
-            Enemy,
-            30,
-            Tile::Blocker(Blocker::Figure(crate::game::Figure::BlackKnight)),
-        ),
         (42, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (42, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (42, 4, 1) => (
@@ -506,6 +501,8 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             ([8, 10], 31),
             ([8, 4], 26),
             ([5, 2], 30),
+            ([5, 8], 30),
+            ([6, 7], 30),
         ] {
             ensure!(
                 matches!(floor.get(at.into()), Some(Tile::Enemy(e)) if e.id == id),
@@ -514,8 +511,12 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
         }
     }
     if id == 43 {
-        // Preserve the clear paths and dead ends around the three F43 caches.
+        // Preserve the original northern elbow and clear paths around the three caches.
         for at in [
+            [5, 9],
+            [5, 7],
+            [7, 7],
+            [7, 8],
             [8, 3],
             [8, 5],
             [9, 4],

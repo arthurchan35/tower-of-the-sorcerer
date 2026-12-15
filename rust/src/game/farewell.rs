@@ -114,7 +114,6 @@ pub enum Figure {
     Captain,
     King,
     Guard,
-    BlackKnight,
 }
 const fn figure(v: Figure) -> Tile {
     Tile::Blocker(Blocker::Figure(v))

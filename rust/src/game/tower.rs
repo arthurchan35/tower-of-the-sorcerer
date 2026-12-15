@@ -5,6 +5,7 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 pub(super) mod checkpoint;
+pub(super) mod f43_knights;
 pub(super) mod f43_link;
 mod foothold;
 mod layers;
@@ -802,7 +803,8 @@ fn read_floor(
                         | (Enemy, 28, 4, 10)
                         | (Enemy, 31, 8, 10)
                         | (Enemy, 26, 8, 4)
-                        | (Enemy, 30, 5, 2)
+                        | (Enemy, 30, 5, 2 | 8)
+                        | (Enemy, 30, 6, 7)
                         | (Item, 31, 8, 7)
                 ),
                 "unexpected F43 placement at {at:?}"
