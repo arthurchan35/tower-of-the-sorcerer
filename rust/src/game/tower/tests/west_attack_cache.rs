@@ -1,4 +1,4 @@
-//! The upper shelf has one entrance and two distinct purchases on the way in.
+//! The peaceful upper-shelf route still needs two distinct purchases.
 use super::{
     checkpoints::restore,
     lower_magic_door::drop_delta,
@@ -64,14 +64,10 @@ fn paid_only_then_two_separate_attack_gems_persist_and_do_not_change_the_exit() 
         restore(&mut r);
     }
     r.follow("R");
-    let old = save(&r);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(30)
-        }
-    ));
-    assert_eq!(save(&r), old);
+    // The optional Knight remains alive; no fight is required to leave.
+    assert!(
+        matches!(r.tower.floor(45).get(west_attack::KNIGHT.at), Some(Tile::Enemy(e)) if e.id == 30)
+    );
     r.follow("L2 D4 R5 U6 L5");
     assert_eq!(
         (r.hero, r.stats),
@@ -120,7 +116,7 @@ fn spending_the_other_blue_at_f46_permanently_leaves_the_upper_shelf_unpaid() {
 }
 
 #[test]
-fn only_the_four_new_cells_owe_exactly_the_existing_live_center_return() {
+fn upper_shelf_and_knight_owe_exactly_the_existing_live_center_return() {
     let casters = [(4, 8, 100), (6, 8, 200), (4, 6, 200), (6, 6, 100)];
     for mask in 0..16 {
         let mut r = Run::new();
@@ -137,7 +133,7 @@ fn only_the_four_new_cells_owe_exactly_the_existing_live_center_return() {
                 let s = loc(45, x, y);
                 assert_eq!(
                     west_attack::inside(s),
-                    [(0, 7), (0, 8), (1, 8), (2, 8)].contains(&(x, y))
+                    [(0, 7), (0, 8), (1, 8), (2, 8), (2, 7)].contains(&(x, y))
                 );
                 if !west_attack::inside(s) {
                     continue;

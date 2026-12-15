@@ -63,16 +63,15 @@ fn lower_blue_and_both_loose_gems_are_three_separate_persistent_turns() {
         restore(&mut r);
     }
     r.follow("R");
-    for dir in [Up, Down] {
-        let before = save(&r);
-        assert!(matches!(
-            r.step(dir),
-            ActionResult::BlockedBy {
-                blocker: Blocker::DormantEnemy(30)
-            }
-        ));
-        assert_eq!(save(&r), before);
-    }
+    // The lower Knight still cannot bypass this paid shelf.
+    let before_bump = save(&r);
+    assert!(matches!(
+        r.step(Down),
+        ActionResult::BlockedBy {
+            blocker: Blocker::DormantEnemy(30)
+        }
+    ));
+    assert_eq!(save(&r), before_bump);
     r.follow("L2");
     // Neither the lower payment nor either defense pickup opens the next Blue.
     assert_eq!(
