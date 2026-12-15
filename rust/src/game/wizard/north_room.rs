@@ -1,7 +1,7 @@
 //! F46's restored northwest room has one entrance from the Golden Jar hallway.
 //! Its High has two physical positions; the floor, not a second actor, owns it.
 use super::{Direction, Floor, Location, PlayerStats, Shield, Tile, TilePos, Tower};
-use crate::game::{ActionResult, TurnRules, jar};
+use crate::game::{ActionResult, DoorColor, TurnRules, jar};
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Reverse, collections::BinaryHeap};
@@ -50,6 +50,20 @@ pub(in crate::game) fn capture(f: &Floor) -> Result<Option<High>> {
         (None, None) => Ok(Some(High::Defeated)),
         _ => bail!("invalid F46 northwest High position"),
     }
+}
+
+pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
+    ensure!(
+        capture(floor)?.is_none(),
+        "invalid pristine F46 northwest High"
+    );
+    ensure!(
+        floor.get(jar::GOLDEN_GATE.at) == Some(&Tile::Door(DoorColor::Blue))
+            && floor.get(GATE.at) == Some(&Tile::Door(DoorColor::Yellow))
+            && matches!(floor.get(APPRENTICE.at), Some(Tile::Enemy(e)) if e.id == 26),
+        "invalid F46 northwest Blue root, Yellow gate or Apprentice"
+    );
+    Ok(())
 }
 
 fn shifted(f: &Floor, to: Location) -> Option<Tile> {

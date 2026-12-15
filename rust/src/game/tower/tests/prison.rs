@@ -240,6 +240,7 @@ fn an_extra_event_marker_cannot_open_an_unfinishable_dialogue() {
     let mut map = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
     map.push(MapResourceInfo {
         level: 3,
+        port_status: Default::default(),
         kind: ResourceKind::Environment,
         id: 10,
         point: data::map_info::Point { x: -3.0, y: -5.0 },

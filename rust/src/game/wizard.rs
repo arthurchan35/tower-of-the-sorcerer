@@ -7,8 +7,7 @@ pub(super) mod west_attack;
 pub(super) mod west_seal;
 
 use super::{
-    Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
-    TilePos, Tower,
+    Direction, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile, TilePos, Tower,
     down_flyer::{inner_east, southeast},
 };
 use crate::data::ResourceKind;
@@ -365,175 +364,6 @@ pub(super) fn placement(floor: i32, at: TilePos) -> Option<(ResourceKind, u32)> 
     )
 }
 
-pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> Option<Blocker> {
-    use ResourceKind::{Actor, Enemy, Environment, Item};
-    if floor == super::flyer::FLOOR {
-        return None; // All 28 original placements are active.
-    }
-    if floor == super::magic_guard::FLOOR {
-        // Keep all unimplemented wings sealed; only these original placements are live.
-        let xy = (at.col, at.row);
-        let site = Location { floor, at };
-        return Some(match (kind, id) {
-            (Enemy, 28) if site == inner_east::SLIME => return None,
-            (Environment, 1) if site == inner_east::GATE => return None,
-            (Item, 5) if site == inner_east::POTION => return None,
-            (Item, 8) if site == inner_east::GEM => return None,
-            (Item, 1) if inner_east::KEYS.contains(&site) => return None,
-            (Enemy, 29) if southeast::BATS.contains(&site) => return None,
-            (Environment, 1) if southeast::GATES.contains(&site) => return None,
-            (Item, 6) if site == southeast::POTION => return None,
-            (Environment, 1) | (Item, 6)
-                if super::magic_guard::outer_cache(Location { floor, at }) =>
-            {
-                return None;
-            }
-            (Environment, 1) if at == super::down_flyer::northwest::GATE.at => return None,
-            (Environment, 1) if !matches!(xy, (5, 2..=4) | (3, 3) | (2, 7) | (10, 7..=9)) => {
-                Blocker::SealedGate(DoorColor::Yellow)
-            }
-            (Environment, 2) if !matches!(xy, (4 | 6, 5)) => Blocker::SealedGate(DoorColor::Blue),
-            (Enemy, _) if !matches!(xy, (4 | 6, 7) | (2 | 8, 6) | (1, 9) | (0, 5) | (1 | 2, 4)) => {
-                Blocker::DormantEnemy(id)
-            }
-            (Item, 5)
-                if [
-                    super::down_flyer::NORTHEAST_POTION.at,
-                    super::down_flyer::northwest::POTION.at,
-                ]
-                .contains(&at) =>
-            {
-                return None;
-            }
-            (Item, 2) if super::down_flyer::KEYS.contains(&Location { floor, at }) => return None,
-            (Item, _) if !matches!(xy, (2, 0..=2) | (3, 0 | 1)) => Blocker::DormantItem(id),
-            _ => return None,
-        });
-    }
-    if floor == RED_ENTRY {
-        // Both static Env4 doors use their guard rosters. The later scripted
-        // center is a separate, still-inactive encounter.
-        return Some(match (kind, id) {
-            (Environment, 4) => Blocker::MagicDoor,
-            (Environment, 35) => Blocker::SorcererTrigger,
-            _ => return None,
-        });
-    }
-    if floor == EAST_ENTRY {
-        return Some(match (kind, id) {
-            (Environment, 1) if at != WEST_YELLOW.at && at != LOWER_WEST_GATE.at => {
-                Blocker::SealedGate(DoorColor::Yellow)
-            }
-            (Environment, 2) if at != POTION_GATE.at && at != NORTH_SHORTCUT.at => {
-                Blocker::SealedGate(DoorColor::Blue)
-            }
-            (Environment, 4) => Blocker::MagicDoor,
-            (Actor, 45) => Blocker::OldMan,
-            (Enemy, 26)
-                if at == WEST_APPRENTICE.at || matches!((at.col, at.row), (9, 4) | (0, 2)) =>
-            {
-                return None;
-            }
-            (Enemy, 28) if at == [2, 6].into() => return None,
-            (Enemy, 29) if at == [0, 4].into() => return None,
-            (Enemy, 30) if at == LOWER_WEST_KNIGHT.at => return None,
-            (Enemy, 31) if matches!((at.col, at.row), (6 | 8, 6 | 8)) => return None,
-            (Enemy, _) => Blocker::DormantEnemy(id),
-            (Item, 5) if matches!((at.col, at.row), (6..=8, 10) | (4, 3)) => return None,
-            (Item, 7) if at == [2, 3].into() => return None,
-            (Item, 8) if at == LOWER_WEST_GEM.at => return None,
-            (Item, 6) if at == LOWER_WEST_POTION.at => return None,
-            (Item, 30) if at == super::pickaxe_cache::SWORD.at => return None,
-            (Item, _) => Blocker::DormantItem(id),
-            _ => return None,
-        });
-    }
-    if floor == SOUTH_PASSAGE {
-        use super::tower::f47_treasury as room;
-        let s = Location { floor, at };
-        return Some(match (kind, id) {
-            (Environment, 1) if s == room::YELLOW => return None,
-            (Environment, 2) if s == room::BLUE => return None,
-            (Enemy, 29) if s == room::BAT => return None,
-            (Enemy, 26) if s == room::APPRENTICE => return None,
-            (Item, 7) if s == room::ATTACK => return None,
-            (Item, 8) if s == room::DEFENSE => return None,
-            (Item, 2) if s == room::BLUE_KEY => return None,
-            (Item, 1) if s == room::YELLOW_KEY => return None,
-            (Environment, 1)
-                if !matches!((at.col, at.row), (6, 0) | (10, 4) | (7, 7)) && at != NW_YELLOW.at =>
-            {
-                Blocker::SealedGate(DoorColor::Yellow)
-            }
-            (Environment, 2) if at != NW_BLUE.at => Blocker::SealedGate(DoorColor::Blue),
-            (Enemy, 26) if matches!((at.col, at.row), (4, 0) | (8, 6)) => return None,
-            (Enemy, high::ID) if at == high::ANCHOR.at => return None,
-            (Enemy, 28) if at == [7, 2].into() => return None,
-            (Enemy, 29) if at == [10, 5].into() => return None,
-            (Enemy, _) => Blocker::DormantEnemy(id),
-            (Item, 7) if at == [5, 1].into() => return None,
-            (Item, 5) if at == [3, 1].into() => return None,
-            (Item, 8) if at == [10, 9].into() => return None,
-            (Item, 1) if matches!((at.col, at.row), (7, 5) | (10, 8 | 10)) => return None,
-            (Item, _) => Blocker::DormantItem(id),
-            _ => return None,
-        });
-    }
-    if floor == EAST_AISLE {
-        return Some(match (kind, id) {
-            (Environment, 1)
-                if at != WARD_GATE.at
-                    && at != north_room::GATE.at
-                    && at != SYMMETRY_GATE.at
-                    && !matches!((at.col, at.row), (10, 8 | 6 | 3)) =>
-            {
-                Blocker::SealedGate(DoorColor::Yellow)
-            }
-            (Environment, 2) if at != super::jar::GOLDEN_GATE.at => {
-                Blocker::SealedGate(DoorColor::Blue)
-            }
-            (Enemy, 26) if at == [9, 2].into() || at == north_room::APPRENTICE.at => return None,
-            (Enemy, high::ID) if at == WARD_HIGH.at || at == north_room::ANCHOR.at => return None,
-            (Item, 5) if at == WARD_POTION.at || at == north_room::POTION.at => return None,
-            (Item, 7) if at == north_room::GEM.at => return None,
-            (Enemy, _) => Blocker::DormantEnemy(id),
-            (Item, _) => Blocker::DormantItem(id),
-            _ => return None,
-        });
-    }
-    Some(match (kind, id) {
-        (Environment, 1)
-            if at != [5, 9].into()
-                && !health_gate(at)
-                && at != SOUTHEAST_GATE.at
-                && at != east_seal::YELLOW.at
-                && at != super::flyer::YELLOW.at =>
-        {
-            Blocker::SealedGate(DoorColor::Yellow)
-        }
-        (Environment, 2) if at != WEST_DEFENSE_GATE.at && at != west_attack::GATE.at => {
-            Blocker::SealedGate(DoorColor::Blue)
-        }
-        (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
-        (Environment, 34) => Blocker::MagicDoor,
-        (Enemy, 30)
-            if at == west_attack::KNIGHT.at
-                || west_seal::GUARDS.contains(&Location { floor, at }) =>
-        {
-            return None;
-        }
-        (Enemy, east_seal::ID) if east_seal::GUARDS.contains(&Location { floor, at }) => {
-            return None;
-        }
-        (Enemy, 26 | 27) if matches!((at.col, at.row), (4 | 6, 6 | 8)) => return None,
-        (Enemy, id) if matches!((id, at.col, at.row), (29, 6, 4) | (27, 9, 3) | (28, 10, 7)) => {
-            return None;
-        }
-        (Enemy, _) => Blocker::DormantEnemy(id),
-        _ => return None,
-    })
-}
-
 pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     for row in 0..GRID_SIZE {
         for col in 0..GRID_SIZE {
@@ -545,7 +375,14 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             );
         }
     }
-    Ok(())
+    // An occupied cell can still have the wrong contact role after the
+    // port-status projection. Script owners validate their original state.
+    match id {
+        EAST_AISLE => north_room::validate_layout(floor),
+        SOUTH_PASSAGE => high::validate_layout(floor),
+        EAST_ENTRY => super::magic_guard::validate_central_ward(floor),
+        _ => Ok(()),
+    }
 }
 
 /// Count live Master3/4 spells on a successful arrival, before any caster retreats.

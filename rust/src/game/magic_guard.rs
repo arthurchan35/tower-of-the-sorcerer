@@ -41,6 +41,14 @@ pub(super) fn central_pair(floor: &Floor, removed: Option<TilePos>) -> bool {
 
 pub(super) const CENTRAL_MIDPOINT: TilePos = TilePos { col: 6, row: 7 };
 
+pub(super) fn validate_central_ward(floor: &Floor) -> Result<()> {
+    ensure!(
+        floor.get(CENTRAL_MIDPOINT).is_none() && central_pair(floor, None),
+        "invalid F48 central Magic Guard ward"
+    );
+    Ok(())
+}
+
 pub(super) fn f41_pair(floor: &Floor) -> bool {
     [4, 6]
         .into_iter()

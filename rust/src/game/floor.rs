@@ -117,7 +117,7 @@ pub enum Stair {
     Down,
 }
 
-/// Solid placeholders until the corresponding floor events are implemented.
+/// Solid contacts: authored scenery and event gates, plus held map placements.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Blocker {
     Figure(super::Figure),
