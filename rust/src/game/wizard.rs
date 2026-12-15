@@ -3,6 +3,7 @@
 pub(super) mod east_seal;
 pub(super) mod high;
 pub(super) mod north_room;
+pub(super) mod west_attack;
 
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
@@ -35,7 +36,7 @@ pub(super) fn west_defense_gem(site: Location) -> bool {
     site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (0 | 1, 6))
 }
 
-/// The lower Blue opens only this dead end; the upper Blue and both Knights stay solid.
+/// The lower Blue opens the defense shelf, not the upper Blue or either Knight.
 pub(super) fn west_defense_cache(site: Location) -> bool {
     site == WEST_DEFENSE_GATE
         || (site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (0..=2, 6)))
@@ -499,7 +500,9 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         {
             Blocker::SealedGate(DoorColor::Yellow)
         }
-        (Environment, 2) if at != WEST_DEFENSE_GATE.at => Blocker::SealedGate(DoorColor::Blue),
+        (Environment, 2) if at != WEST_DEFENSE_GATE.at && at != west_attack::GATE.at => {
+            Blocker::SealedGate(DoorColor::Blue)
+        }
         (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
         (Enemy, east_seal::ID) if east_seal::GUARDS.contains(&Location { floor, at }) => {
@@ -614,7 +617,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
             cost(9, 4) + cost(5, 6) + cost(5, 8)
         }
         (ANTECHAMBER, _, _)
-            if super::flyer::west_room(at) || west_defense_cache(Location { floor: id, at }) =>
+            if super::flyer::west_room(at)
+                || west_defense_cache(Location { floor: id, at })
+                || west_attack::inside(Location { floor: id, at }) =>
         {
             cost(5, 6) + cost(5, 8)
         }

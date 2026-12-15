@@ -1,4 +1,4 @@
-//! Only the lower F45 west Blue opens. The two ordinary pickups neither pay for
+//! The lower F45 west Blue unlocks the defense shelf. Its pickups neither pay for
 //! their own door nor replace HP on the walk out through the central Wizards.
 use super::checkpoints::restore;
 use super::lower_magic_door::drop_delta;
@@ -11,7 +11,7 @@ use crate::game::{
 };
 use serde_json::json;
 
-fn mouth() -> Run {
+pub(super) fn mouth() -> Run {
     let mut r = super::healing_merchant::approach();
     r.follow("D2 R D2 L2 R D2 L5"); // leave the upper Apprentice alive, pay the old west Yellow
     assert_eq!(r.hero, loc(45, 0, 4));
@@ -74,12 +74,11 @@ fn lower_blue_and_both_loose_gems_are_three_separate_persistent_turns() {
         assert_eq!(save(&r), before);
     }
     r.follow("L2");
-    assert!(matches!(
-        r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
-        }
-    ));
+    // Neither the lower payment nor either defense pickup opens the next Blue.
+    assert_eq!(
+        r.tower.floor(45).get([0, 7].into()),
+        Some(&Tile::Door(DoorColor::Blue))
+    );
     r.follow("D2 R5 U6 L5");
     assert_eq!(
         (r.hero, r.stats),

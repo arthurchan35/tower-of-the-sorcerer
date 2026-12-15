@@ -313,6 +313,7 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
                             ItemKind::YellowKey
                                 | ItemKind::UpFlyer
                                 | ItemKind::LARGE_POTION
+                                | ItemKind::AttackGem(3)
                                 | ItemKind::DefenseGem(3)
                         )
                 )
@@ -330,7 +331,11 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [5, 5].into(),
             [9, 3].into(),
             [10, 3].into(),
-            // The lower west Blue and the two gems, not the upper Blue or Knights.
+            // Both paid Blue shelves, stopping at the two untouched Knights.
+            [0, 7].into(),
+            [0, 8].into(),
+            [1, 8].into(),
+            [2, 8].into(),
             [0, 5].into(),
             [0, 6].into(),
             [1, 6].into(),
