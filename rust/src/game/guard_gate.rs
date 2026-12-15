@@ -40,6 +40,7 @@ pub(super) struct GuardGates {
     knight_shield: GuardGate,
     sacred_shield: GuardGate,
     f45_east: GuardGate,
+    pub(super) f45_west: GuardGate,
     pub(super) f49_lower: GuardGate,
     pub(super) f49_upper: GuardGate,
 }
@@ -55,6 +56,7 @@ impl GuardGates {
             &mut self.knight_shield,
             &mut self.sacred_shield,
             &mut self.f45_east,
+            &mut self.f45_west,
             &mut self.f49_lower,
             &mut self.f49_upper,
         ]
@@ -75,6 +77,7 @@ impl GuardGates {
             &self.knight_shield,
             &self.sacred_shield,
             &self.f45_east,
+            &self.f45_west,
             &self.f49_lower,
             &self.f49_upper,
         ]
@@ -116,18 +119,21 @@ impl GuardGates {
                 "wrong gate or diagonal guards at {seal:?}"
             );
         }
-        // Unlike the older southern seals this one watches its right diagonals.
-        use super::wizard::east_seal::{GUARDS, ID, SEAL};
-        ensure!(
-            self.f45_east.door == SEAL
-                && self.f45_east.guards.len() == GUARDS.len()
-                && GUARDS.iter().all(|s| self
-                    .f45_east
-                    .guards
-                    .iter()
-                    .any(|g| g.at == s.at && g.enemy_id == ID)),
-            "wrong F45 east seal or guards"
-        );
+        // Each F45 seal watches only its own two original right diagonals.
+        use super::wizard::{east_seal as east, west_seal as west};
+        for (gate, door, roster, id) in [
+            (&self.f45_east, east::SEAL, east::GUARDS, east::ID),
+            (&self.f45_west, west::SEAL, west::GUARDS, west::ID),
+        ] {
+            ensure!(
+                gate.door == door
+                    && gate.guards.len() == roster.len()
+                    && roster
+                        .iter()
+                        .all(|s| gate.guards.iter().any(|g| g.at == s.at && g.enemy_id == id)),
+                "wrong F45 seal or guards at {door:?}"
+            );
+        }
         // The slime formation occupies this entire row's six enemy cells. Unlike the
         // two-guard rooms, a missing member must not silently make the seal cheaper.
         let door = self.slime_gate.door;

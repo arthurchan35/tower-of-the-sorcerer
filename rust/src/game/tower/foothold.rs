@@ -945,7 +945,7 @@ pub(super) fn walkable(
     })
 }
 
-fn walkable_avoiding(
+pub(super) fn walkable_avoiding(
     tower: &Tower,
     enter: Location,
     floors: std::ops::RangeInclusive<i32>,

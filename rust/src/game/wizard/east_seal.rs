@@ -1,5 +1,5 @@
-//! The right-opening F45 seal guards a dead end. Its sole entrance is the
-//! yellow at (8,1), reached through the older southeast pocket, never from F44.
+//! The first F45 right-opening seal is earned from its eastern Yellow,
+//! reached through the older southeast pocket, never through the west seal or F44.
 use super::{ANTECHAMBER, Floor, Location, SOUTHEAST_GATE, Tile, TilePos, Tower};
 use crate::game::TurnRules;
 
@@ -30,7 +30,9 @@ pub(in crate::game) fn live_pair(floor: &Floor, removed: Option<TilePos>) -> boo
 /// guard is not an independent route to the first payment.
 pub(in crate::game) fn rooted(tower: &Tower) -> bool {
     tower.floor(ANTECHAMBER).get(SOUTHEAST_GATE.at).is_none()
-        && tower.ordinary_berths(YELLOW).any(|s| s == BERTH)
+        && tower
+            .ordinary_berths_avoiding(YELLOW, Some(super::west_seal::SEAL))
+            .any(|s| s == BERTH)
 }
 
 pub(in crate::game) fn may_touch(

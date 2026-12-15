@@ -287,13 +287,10 @@ pub fn outfit_player(
     ));
 }
 
-// Only the three still-dormant F45 figures need the fallback. Live Knights use their own tile.
+// Only one still-dormant F45 figure needs the fallback. Live Knights use their own tile.
 fn visible_dormant_black_knight(site: Location, tile: &Tile) -> bool {
     matches!(tile, Tile::Blocker(Blocker::DormantEnemy(30)))
-        && matches!(
-            (site.floor, site.at.col, site.at.row),
-            (45, 2, 5) | (45, 4, 0 | 2)
-        )
+        && matches!((site.floor, site.at.col, site.at.row), (45, 2, 5))
 }
 
 fn tile_atlas_key_at(site: Location, tile: &Tile) -> Option<&'static str> {
@@ -744,15 +741,15 @@ mod tests {
         );
         let lower_cache = site(48, 3, 1);
         let upper_f45 = site(45, 2, 7);
-        for at in [upper_f45, lower_cache] {
+        for at in [upper_f45, lower_cache, site(45, 4, 0), site(45, 4, 2)] {
             let Some(actual @ Tile::Enemy(EnemyTile { id: 30, .. })) = tower.displayed_tile(at)
             else {
                 panic!("expected a live Black Knight at {at:?}");
             };
             assert_eq!(tile_atlas_key_at(at, &actual), key);
         }
-        for (floor, col, row) in [(45, 2, 5), (45, 4, 0), (45, 4, 2)] {
-            let at = site(floor, col, row);
+        {
+            let at = site(45, 2, 5);
             assert_eq!(tower.displayed_tile(at), Some(blocker));
             assert!(visible_dormant_black_knight(at, &blocker));
             assert_eq!(tile_atlas_key_at(at, &blocker), key);

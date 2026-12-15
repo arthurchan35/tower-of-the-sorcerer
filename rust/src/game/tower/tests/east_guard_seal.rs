@@ -71,7 +71,7 @@ fn check_guard(r: &mut Run, dir: Direction, last: bool) {
     restore(r);
 }
 #[test]
-fn real_paid_corridor_both_guard_orders_and_no_western_exit() {
+fn real_paid_corridor_both_guard_orders_leave_separate_west_roster_intact() {
     for north_first in [true, false] {
         let mut r = strong();
         assert!(matches!(
@@ -101,12 +101,14 @@ fn real_paid_corridor_both_guard_orders_and_no_western_exit() {
             (r.hero, r.stats.health, r.stats.gold),
             (loc(45, 4, 1), 1085, 267)
         );
-        for (d, b) in [
-            (Left, Blocker::MagicDoor),
-            (Up, Blocker::DormantEnemy(30)),
-            (Down, Blocker::DormantEnemy(30)),
-        ] {
-            assert!(matches!(r.step(d),ActionResult::BlockedBy{blocker} if blocker==b));
+        assert!(matches!(
+            r.step(Left),
+            ActionResult::BlockedBy {
+                blocker: Blocker::MagicDoor
+            }
+        ));
+        for guard in wizard::west_seal::GUARDS {
+            assert!(matches!(r.tower.floor(45).get(guard.at), Some(Tile::Enemy(e)) if e.id==30));
         }
         r.follow("R6 U3 L5 U6 L5");
         assert_eq!(

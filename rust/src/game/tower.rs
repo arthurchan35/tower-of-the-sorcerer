@@ -124,6 +124,14 @@ impl Tower {
     /// An ordinary cardinal approach from the real stair below. A cleared landmark
     /// cannot prove its own acquisition or let a return stair from above vouch for it.
     pub(super) fn ordinary_berths(&self, site: Location) -> impl Iterator<Item = Location> {
+        self.ordinary_berths_avoiding(site, None)
+    }
+
+    pub(super) fn ordinary_berths_avoiding(
+        &self,
+        site: Location,
+        barrier: Option<Location>,
+    ) -> impl Iterator<Item = Location> {
         use super::Direction::*;
         // The physical stair to F45 skips the optional one-visit F44 chamber.
         let below = if site.floor == super::wizard::ANTECHAMBER {
@@ -131,9 +139,11 @@ impl Tower {
         } else {
             site.floor - 1
         };
-        let ground = self
-            .early_landing(below, site.floor)
-            .map(|root| foothold::walkable(self, root, site.floor..=site.floor, false, Some(site)));
+        let ground = self.early_landing(below, site.floor).map(|root| {
+            foothold::walkable_avoiding(self, root, site.floor..=site.floor, false, |p| {
+                p == site || Some(p) == barrier
+            })
+        });
         [Up, Down, Left, Right]
             .into_iter()
             .map(move |direction| Location {

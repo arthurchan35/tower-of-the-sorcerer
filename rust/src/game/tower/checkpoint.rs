@@ -127,7 +127,8 @@ const F41_LOWER_BAT: &str = "tower-f01-f50-v35";
 const F41_UPPER_BAT: &str = "tower-f01-f50-v36";
 const F41_INNER_EAST: &str = "tower-f01-f50-v37";
 const F45_UPPER_BLUE: &str = "tower-f01-f50-v38";
-pub(super) const CONTENT: &str = "tower-f01-f50-v39";
+const F45_KNIGHT_CROSSOVER: &str = "tower-f01-f50-v39";
+pub(super) const CONTENT: &str = "tower-f01-f50-v40";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -593,7 +594,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let knight_crossover_era = self.content == CONTENT;
+        let west_seal_era = self.content == CONTENT;
+        let knight_crossover_era = west_seal_era || self.content == F45_KNIGHT_CROSSOVER;
         let attack_cache_era = knight_crossover_era || self.content == F45_UPPER_BLUE;
         let inner_era = attack_cache_era || self.content == F41_INNER_EAST;
         let upper_bat_era = inner_era || self.content == F41_UPPER_BAT;
@@ -796,7 +798,11 @@ impl Checkpoint {
             WEST_APPRENTICE, WEST_DEFENSE_GATE, WEST_YELLOW, lower_west_footprint,
             southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
         };
-        use crate::game::wizard::{east_seal, west_attack};
+        use crate::game::wizard::{east_seal, west_attack, west_seal};
+        ensure!(
+            west_seal_era || !claims(west_seal::owns),
+            "F45 west roster was dormant in this revision"
+        );
         let seal_claim = claims(east_seal::inside);
         ensure!(
             east_seal_era || !seal_claim,
@@ -1171,6 +1177,10 @@ impl Checkpoint {
         let mut changes = BTreeMap::new();
         for d in &self.cells {
             ensure!(
+                !west_seal::staged_cell(d.site) || d.value == Cell::Empty,
+                "invalid F45 seal or Flyer cell"
+            );
+            ensure!(
                 !west_attack::inside(d.site)
                     || west_attack::target(d.site) && d.value == Cell::Empty,
                 "invalid F45 upper Blue cache cell"
@@ -1283,8 +1293,9 @@ impl Checkpoint {
         );
         ensure!(
             self.flyer.is_some() == empty(flyer::ITEM)
-                && (!empty(flyer::RED) || empty(flyer::YELLOW))
-                && (self.flyer.is_none() || empty(flyer::RED)),
+                && (west_seal_era
+                    || ((!empty(flyer::RED) || empty(flyer::YELLOW))
+                        && (self.flyer.is_none() || empty(flyer::RED)))),
             "Up Flyer and its two paid doors disagree"
         );
         let mut staged = Tower::bundled()?;
@@ -1446,7 +1457,8 @@ impl Checkpoint {
         let f49_lower = staged.guard_gates.f49_lower.door();
         let f49_upper = staged.guard_gates.f49_upper.door();
         for gate in staged.guard_gates.iter_mut() {
-            if (!pre_shield || gate.door() != shield_door)
+            if gate.door() != west_seal::SEAL
+                && (!pre_shield || gate.door() != shield_door)
                 && (supports_market || gate.door() != red_cache)
                 && (!old_red_entry || gate.door() != f49_lower)
                 && (upper_gate || gate.door() != f49_upper)
@@ -1622,7 +1634,8 @@ impl Checkpoint {
                 continue;
             }
             // Keep these rooms solid until their outside approaches have been proven below.
-            if north_room::inside(site) || west_attack::inside(site) {
+            if north_room::inside(site) || west_attack::inside(site) || west_seal::staged_cell(site)
+            {
                 continue;
             }
             if notepad::SITES.iter().any(|(landmark, _)| *landmark == site) {
@@ -1976,6 +1989,24 @@ impl Checkpoint {
             }
             staged.clear(site);
         }
+        // The new west room and Flyer are still solid. Certify the old southeast
+        // payments and east roster before they can witness any western receipt.
+        ensure!(
+            !southeast_claimed
+                || (empty(SOUTHEAST_GATE)
+                    && staged
+                        .ordinary_berths(SOUTHEAST_GATE)
+                        .any(|s| s.at == [10, 3].into())),
+            "F45 southeast pocket without its rooted Yellow door"
+        );
+        ensure!(
+            !seal_claim
+                || (empty(east_seal::YELLOW)
+                    && east_seal::rooted(&staged)
+                    && empty(east_seal::SEAL) == east_seal::GUARDS.iter().all(|&s| empty(s))),
+            "F45 east seal requires two rooted payments and both guard victories"
+        );
+        west_seal::restore(&mut staged, &empty, self.stats.attack)?;
         captives::restore(
             &mut staged,
             &baseline,
@@ -2252,8 +2283,8 @@ impl Checkpoint {
                     && (empty(LOWER_WEST_KNIGHT) || !behind_lower_knight)),
             "F48 lower west cache requires both paid Yellows, the cleared gallery and its own guard"
         );
-        // Only the west aisle beyond its paid Yellow reaches the lower Blue.
-        // Neither the Flyer/Red room nor either wizard-floor return stair is a root.
+        // The lower Blue needs a genuine west aisle berth: the west Yellow, or
+        // the newly certified seals and a separately paid reverse Red.
         ensure!(
             !defense_claimed
                 || (empty(WEST_DEFENSE_GATE)
@@ -2265,23 +2296,6 @@ impl Checkpoint {
         if attack_claimed {
             west_attack::restore(&mut staged, empty, self.stats.attack)?;
         }
-        // The pocket cannot vouch for its own door. Block the paid cell and
-        // prove the only outside berth from the original stair landing from F43.
-        ensure!(
-            !southeast_claimed
-                || (empty(SOUTHEAST_GATE)
-                    && staged
-                        .ordinary_berths(SOUTHEAST_GATE)
-                        .any(|s| s.at == [10, 3].into())),
-            "F45 southeast pocket without its rooted Yellow door"
-        );
-        ensure!(
-            !seal_claim
-                || (empty(east_seal::YELLOW)
-                    && east_seal::rooted(&staged)
-                    && empty(east_seal::SEAL) == east_seal::GUARDS.iter().all(|&s| empty(s))),
-            "F45 east seal requires both rooted Yellow payments and exactly its own two guard victories"
-        );
         if wizard_room_claim {
             north_room::restore(
                 &mut staged,
