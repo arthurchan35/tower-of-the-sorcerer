@@ -398,6 +398,7 @@ pub(super) fn step_with_melee(
             } else if pulse > 0
                 && let Some(changes) = f43_high::flee(tower, site)
                     .or_else(|| north_room::flee(tower, site))
+                    .or_else(|| f47_treasury::flee(tower, site))
                     .or_else(|| super::down_flyer::flee(tower, site))
             {
                 ActionResult::WizardRetreated {
@@ -612,7 +613,12 @@ pub(super) fn step_with_melee(
                 || southeast::GATES.contains(&site)
                 || site == northwest::GATE
                 || site == north_room::GATE
-                || [f47_treasury::YELLOW, f47_treasury::BLUE].contains(&site)
+                || [
+                    f47_treasury::YELLOW,
+                    f47_treasury::BLUE,
+                    f47_treasury::UPPER,
+                ]
+                .contains(&site)
                 || [
                     super::flyer::YELLOW,
                     super::flyer::RED,
@@ -633,7 +639,9 @@ pub(super) fn step_with_melee(
                 .contains(&site)
                 || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(to));
             let retreat = guarded.then(|| {
-                if site == f43_high::GATE {
+                if site == f47_treasury::UPPER {
+                    f47_treasury::admit(tower, *player, stats, 0, Some(to), false)
+                } else if site == f43_high::GATE {
                     // This door cancels the movement. Project its release from
                     // the hero's current berth, without casting or shifting.
                     let immune = stats.shield == Some(super::Shield::SacredShield);
@@ -670,7 +678,14 @@ pub(super) fn step_with_melee(
                 // The reference Door cancels the opening move. At this
                 // warded mouth the distinction matters: payment is not an
                 // arrival, and the next actual step pays the live spell.
-                if ![super::wizard::WEST_YELLOW, north_room::GATE, f43_high::GATE].contains(&site) {
+                if ![
+                    super::wizard::WEST_YELLOW,
+                    north_room::GATE,
+                    f43_high::GATE,
+                    f47_treasury::UPPER,
+                ]
+                .contains(&site)
+                {
                     player.at = to;
                 }
                 if flyer_door
@@ -963,7 +978,7 @@ pub(super) fn step_with_melee(
                     if stats.has_lucky_coin
                         || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
-                        || [f47_treasury::BAT, f47_treasury::APPRENTICE].contains(&target)
+                        || f47_treasury::inside(target)
                         || west_attack::KNIGHTS.contains(&target)
                         || west_seal::GUARDS.contains(&target)
                         || target == inner_east::SLIME
@@ -1014,7 +1029,8 @@ pub(super) fn step_with_melee(
                     gold_gained,
                     hp_lost,
                 };
-                if pulse == 0
+                // The ward belongs to the landing, not another melee strike.
+                if (pulse == 0 || f47_treasury::inside(target))
                     && !rules.invulnerable
                     && !rules.no_clip
                     && !flyer_high

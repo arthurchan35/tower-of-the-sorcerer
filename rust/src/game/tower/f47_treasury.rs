@@ -1,12 +1,18 @@
 //! The west treasury has one external mouth. Neither the stair back from F48
 //! nor a future pickup is a witness for the first payment.
+mod egress;
 mod funding;
+mod history;
+pub(super) use history::Goal;
+mod rail;
+pub(in crate::game) use egress::{admit, minimum};
 pub(super) use funding::{Credit, witness};
 #[cfg(test)]
 pub(super) use funding::{funded, no_blue_crossing};
+pub(in crate::game) use rail::{HIGH, UPPER, flee, validate};
 
 use super::{Location, Tower, foothold};
-use crate::game::{Direction, GRID_SIZE, Tile, TilePos, TurnRules, wizard};
+use crate::game::{Direction, Tile, TilePos, TurnRules, wizard};
 use anyhow::{Result, ensure};
 use std::{
     cmp::Reverse,
@@ -46,20 +52,36 @@ pub(in crate::game) const ATTACK: Location = site(4, 3);
 pub(in crate::game) const DEFENSE: Location = site(5, 3);
 pub(in crate::game) const BLUE_KEY: Location = site(4, 4);
 pub(in crate::game) const YELLOW_KEY: Location = site(5, 4);
-pub(super) const ROLES: [Location; 8] = [
-    YELLOW, BLUE, ATTACK, DEFENSE, BLUE_KEY, YELLOW_KEY, BAT, APPRENTICE,
+pub(super) const ROLES: [Location; 9] = [
+    YELLOW, BLUE, ATTACK, DEFENSE, BLUE_KEY, YELLOW_KEY, BAT, APPRENTICE, UPPER,
 ];
-const MOUTH: Location = site(0, 5);
+pub(super) const MOUTH: Location = site(0, 5);
 const BLUE_BERTH: Location = site(2, 3);
 
 pub(in crate::game) fn inside(s: Location) -> bool {
     s.floor == 47
         && matches!(
             (s.at.col, s.at.row),
-            (1, 5) | (2, 3..=7) | (3, 3) | (4..=5, 3..=6) | (5, 7)
+            (1, 5) | (2, 3..=7) | (3, 3 | 7) | (4..=5, 3..=7)
         )
 }
 
+fn domain(p: TilePos) -> bool {
+    p == MOUTH.at || inside(Location { at: p, ..MOUTH })
+}
+fn neighbors(p: TilePos) -> impl Iterator<Item = TilePos> {
+    [
+        Direction::Left,
+        Direction::Right,
+        Direction::Down,
+        Direction::Up,
+    ]
+    .map(|d| p.step(d))
+    .into_iter()
+}
+pub(in crate::game) fn rail(s: Location) -> bool {
+    rail::RAIL.contains(&s)
+}
 fn empty(t: &Tower, s: Location) -> bool {
     t.floor(s.floor).get(s.at).is_none()
 }
@@ -77,22 +99,26 @@ fn rooted(t: &Tower) -> bool {
         })
 }
 
-fn reached(t: &Tower, blocked: Option<Location>) -> HashSet<Location> {
-    foothold::walkable_avoiding(t, MOUTH, 47..=47, false, |s| {
-        (!inside(s) && s != MOUTH) || Some(s) == blocked
-    })
+fn reached(t: &Tower) -> HashSet<Location> {
+    foothold::walkable_avoiding(t, MOUTH, 47..=47, false, |s| !inside(s) && s != MOUTH)
 }
 
-fn berth(t: &Tower, from: Location, to: Location) -> bool {
-    if !empty(t, to) {
-        if to == YELLOW {
-            return from == MOUTH;
-        }
-        if to == BLUE && from != BLUE_BERTH {
-            return false;
-        }
+fn payer(to: Location, from: TilePos) -> bool {
+    if to == YELLOW {
+        from == MOUTH.at
+    } else if to == BLUE {
+        from == BLUE_BERTH.at || from == ATTACK.at
+    } else if to == UPPER {
+        from == site(2, 7).at || from == HIGH.at
+    } else {
+        false
     }
-    empty(t, from) && reached(t, None).contains(&from)
+}
+fn berth(t: &Tower, from: Location, to: Location) -> bool {
+    if matches!(t.floor(47).get(to.at), Some(Tile::Door(_))) && !payer(to, from.at) {
+        return false;
+    }
+    empty(t, from) && reached(t).contains(&from)
 }
 
 pub(in crate::game) fn may_enter(
@@ -104,104 +130,31 @@ pub(in crate::game) fn may_enter(
     !rules.no_clip && !rules.invulnerable && rooted(t) && berth(t, from, to)
 }
 
-/// Cheapest damage on *future* arrivals up to the outside column. Only this
-/// turn's actual target is projected empty. A loose key, gem or living enemy
-/// cannot shorten the return, even if collecting/defeating it would be safe.
-pub(in crate::game) fn local_cost(t: &Tower, at: TilePos, removed: Option<TilePos>) -> Option<i32> {
-    let floor = t.floor(47);
-    let tile = |p| floor.get(p).copied().filter(|_| Some(p) != removed);
-    if tile(at).is_some() {
-        return None;
-    }
-    let mut costs = [[i32::MAX; GRID_SIZE as usize]; GRID_SIZE as usize];
-    costs[at.row as usize][at.col as usize] = 0;
-    let mut queue = BinaryHeap::from([Reverse((0, at))]);
-    while let Some(Reverse((cost, p))) = queue.pop() {
-        if p == MOUTH.at {
-            return Some(cost);
-        }
-        if cost != costs[p.row as usize][p.col as usize] {
-            continue;
-        }
-        for d in [
-            Direction::Left,
-            Direction::Right,
-            Direction::Down,
-            Direction::Up,
-        ] {
-            let q = p.step(d);
-            if (q != MOUTH.at && !inside(Location { at: q, ..MOUTH })) || tile(q).is_some() {
-                continue;
-            }
-            let next = cost + wizard::pulse_with(q, tile);
-            let old = &mut costs[q.row as usize][q.col as usize];
-            if next < *old {
-                *old = next;
-                queue.push(Reverse((next, q)));
-            }
-        }
-    }
-    None
-}
-
-/// Resolve only claimed original cells, from ground already witnessed. In
-/// particular the attack gem blocks entry to the remaining three prizes.
-/// The Bat fork doesn't require a Blue and neither fight gates the four items.
-pub(super) fn restore(
+/// Stage only the signed sparse board. A paid Yellow overlaid by an Enemy
+/// is one receipt, not an independent Boolean. Funding and order are proved
+/// jointly by the local history witness after the exact wallet is available.
+pub(super) fn project(
     t: &mut Tower,
     taken: impl Fn(Location) -> bool,
-    hero: Location,
-    attack: i32,
+    shifted: impl Fn(Location) -> bool,
 ) -> Result<()> {
     ensure!(
         taken(YELLOW) && rooted(t),
-        "F47 treasury without its paid, rooted west entrance"
+        "F47 treasury without rooted paid entrance"
     );
-    t.clear(YELLOW);
-    if taken(BLUE) {
-        ensure!(
-            reached(t, Some(BLUE)).contains(&BLUE_BERTH),
-            "unrooted F47 Blue"
-        );
-        t.clear(BLUE);
-    }
-    loop {
-        let ground = reached(t, None);
-        let mut changed = false;
-        for s in [ATTACK, DEFENSE, BLUE_KEY, YELLOW_KEY, BAT, APPRENTICE] {
-            if !taken(s) || empty(t, s) {
-                continue;
-            }
-            let adjacent = [
-                Direction::Up,
-                Direction::Down,
-                Direction::Right,
-                Direction::Left,
-            ]
-            .into_iter()
-            .any(|d| {
-                ground.contains(&Location {
-                    at: s.at.step(d),
-                    ..s
-                })
-            });
-            if !adjacent {
-                continue;
-            }
-            if let Some(Tile::Enemy(e)) = t.floor(47).get(s.at) {
-                ensure!(attack > e.stats.defense, "undamageable F47 treasury guard");
-            }
-            t.clear(s);
-            changed = true;
-        }
-        if !changed {
-            break;
-        }
-    }
+    let displaced: Vec<_> = rail::RAIL.into_iter().filter(|&s| shifted(s)).collect();
     ensure!(
-        ROLES.into_iter().all(|s| !taken(s) || empty(t, s))
-            && (!inside(hero) || reached(t, None).contains(&hero)),
-        "unreachable F47 treasury receipt or pose"
+        displaced.len() <= 1 && (displaced.is_empty() || taken(HIGH)),
+        "duplicate F47 treasury High"
     );
+    let (_, actor) = rail::body(t.floor(47)).expect("validated treasury layout");
+    for s in ROLES.into_iter().chain([HIGH]) {
+        if taken(s) {
+            t.clear(s);
+        }
+    }
+    if let Some(&s) = displaced.first() {
+        t.set(s, actor);
+    }
     Ok(())
 }

@@ -283,12 +283,15 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
     };
     let (floor, start) = build(&rows).unwrap();
     assert_eq!((floor.iter().count(), start), (72, [9, 0].into()));
-    for (x, y) in [(2, 0), (3, 7)] {
-        assert_eq!(
-            floor.get([x, y].into()),
-            Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
-        );
-    }
+    assert_eq!(
+        floor.get([2, 0].into()),
+        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+    );
+    assert_eq!(
+        floor.get([3, 7].into()),
+        Some(&Tile::Door(DoorColor::Yellow))
+    );
+    assert!(matches!(floor.get([4, 7].into()), Some(Tile::Enemy(e)) if e.id == 27));
     assert_eq!(
         floor.get([1, 5].into()),
         Some(&Tile::Door(DoorColor::Yellow))
@@ -339,7 +342,7 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
         .chain((1..=6).map(|x| [x, 10].into()))
         .chain([1, 3, 5].map(|x| [x, 9].into()))
         .chain((3..=9).map(|y| [0, y].into()))
-        .chain([[1, 5], [3, 3], [5, 7]].map(Into::into))
+        .chain([[1, 5], [3, 3], [3, 7], [4, 7], [5, 7]].map(Into::into))
         .chain((3..=7).map(|y| [2, y].into()))
         .chain((4..=5).flat_map(|x| (3..=6).map(move |y| [x, y].into())))
         .collect();

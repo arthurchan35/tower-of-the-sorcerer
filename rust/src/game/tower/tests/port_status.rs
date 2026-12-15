@@ -59,7 +59,7 @@ fn bundled_holds_project_only_the_expected_families() {
             (41, [3, 0, 0, 0]),
             (43, [0, 1, 0, 0]),
             (46, [3, 9, 1, 0]),
-            (47, [2, 3, 0, 0]),
+            (47, [1, 2, 0, 0]),
             (48, [1, 1, 1, 1])
         ])
     );
@@ -171,6 +171,11 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
         (46, [1, 7], Enemy, 26, "F46 northwest Blue root"),
         (47, [7, 9], Enemy, 27, "F47 east High"),
         (47, [7, 7], Environment, 1, "F47 east High"),
+        (47, [3, 7], Environment, 1, "F47 treasury"),
+        (47, [4, 7], Enemy, 27, "F47 treasury"),
+        (47, [3, 3], Environment, 2, "F47 treasury"),
+        (47, [2, 6], Enemy, 29, "F47 treasury"),
+        (47, [5, 6], Enemy, 26, "F47 treasury"),
         (48, [6, 6], Enemy, 31, "F48 central Magic Guard ward"),
         (48, [6, 8], Enemy, 31, "F48 central Magic Guard ward"),
         (43, [3, 7], Enemy, 27, "F43"),
@@ -197,9 +202,9 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
         "authored roles accepted a port hold: {accepted:?}"
     );
 
-    // Two other original Highs on this very floor are still valid holds.
-    // Removing either marker only exercises ordinary construction here.
-    for at in [[0, 2], [4, 7]] {
+    // The southwest High is still a legitimate ordinary port hold.
+    {
+        let at = [0, 2];
         assert_eq!(
             pristine.floor(47).get(at.into()),
             Some(&Tile::Blocker(Blocker::DormantEnemy(27)))

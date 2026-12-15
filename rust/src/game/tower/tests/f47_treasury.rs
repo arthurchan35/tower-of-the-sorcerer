@@ -81,7 +81,7 @@ fn both_optional_guards_and_four_separate_pickups_then_physical_f45() {
     restore(&mut r);
     r.step(Right);
     fights(&mut r, Up, BAT, 139, 50);
-    r.follow("U R");
+    r.follow("U");
     assert_eq!(r.hero, loc(47, 2, 7));
     r.follow("D4 R");
     assert_eq!(
@@ -113,9 +113,8 @@ fn both_optional_guards_and_four_separate_pickups_then_physical_f45() {
         ),
         (1776, 245, 254, 517, 2, 2)
     );
-    r.follow("U L");
-    assert_eq!(r.hero, loc(47, 5, 7));
-    r.follow("D4 L3 U2 L2 U4");
+    // The historical Blue route may return below the newly live caster.
+    r.follow("D3 L3 U2 L2 U4");
     assert_eq!((r.hero, r.stats.health), (loc(47, 0, 9), 1776));
     r.follow("U D R U R6 D5 R3 D2 L3 D3 R3 U9");
     assert_eq!((r.hero, r.stats.health), (loc(45, 9, 10), 1476));
@@ -141,12 +140,12 @@ fn partial_refund_order_prices_real_fight_free_loot_free_retreat_on_move_and_rel
     let mut bad = j.clone();
     bad["stats"]["health"] = 400.into();
     assert!(load(bad).is_err());
-    r.stats.health = 500;
+    r.stats.health = 700;
     assert!(matches!(
         r.step(Up),
         ActionResult::WizardRefused { hp_needed: 1 }
     ));
-    r.stats.health = 501;
+    r.stats.health = 701;
     r.step(Up);
     assert_eq!((r.hero, r.stats.health), (loc(47, 4, 6), 401));
     restore(&mut r);
@@ -156,12 +155,12 @@ fn partial_refund_order_prices_real_fight_free_loot_free_retreat_on_move_and_rel
     let mut r = load(j).unwrap();
     r.follow("D U");
     assert_eq!(r.hero, loc(47, 4, 5));
-    r.stats.health = 400;
+    r.stats.health = 600;
     assert!(matches!(
         r.step(Up),
         ActionResult::WizardRefused { hp_needed: 1 }
     ));
-    r.stats.health = 401;
+    r.stats.health = 601;
     r.step(Up);
     assert_eq!((r.hero, r.stats.health), (loc(47, 4, 6), 301));
     restore(&mut r);
@@ -342,3 +341,5 @@ fn the_earlier_f43_crossing_can_be_bought_without_a_blue_but_not_an_undefeated_h
         Some(&Tile::Door(DoorColor::Blue))
     );
 }
+
+mod crossover;

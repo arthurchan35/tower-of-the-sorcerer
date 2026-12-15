@@ -3,30 +3,35 @@ use super::{PRIOR_YELLOWS, on};
 use crate::game::{Direction, DoorColor, GRID_SIZE, Tile, TilePos, Tower, tower::f43_high};
 use std::{cmp::Reverse, collections::BinaryHeap};
 
-/// Money that could have been in hand *before* the two new refunds. Ordinary
-/// later spending is valid. F41's three inner Yellows contribute only n−1
-/// and require their older East Blue if they are actually needed for this proof.
+/// The two possible pre-room wallets share one route through F43. The
+/// northwest Blue and twelve prior Yellows are already spent. F41 may
+/// supply n−1 more Yellows, but doing so really costs another East Blue.
+fn budgets(
+    y: i64,
+    inner: i64,
+    b: i64,
+    prison: bool,
+    prior_y: i64,
+    prior_b: i64,
+) -> impl Iterator<Item = (i64, i64)> {
+    let y = y - PRIOR_YELLOWS.len() as i64 - prior_y;
+    let b = b - 1 - i64::from(prison) - prior_b;
+    [(y, b), (y + inner - 1, b - 1)]
+        .into_iter()
+        .take(if inner > 0 { 2 } else { 1 })
+}
+
+#[cfg(test)]
 pub(in crate::game::tower) fn funded(
     y: i64,
     inner: i64,
-    independent_blue: i64,
-    old_prison: bool,
-    paid_blue: bool,
-    additional_y: i64,
-    additional_b: i64,
+    b: i64,
+    prison: bool,
+    room_blue: bool,
+    prior_y: i64,
+    prior_b: i64,
 ) -> bool {
-    let yellow_cost = PRIOR_YELLOWS.len() as i64 + 1 + additional_y;
-    let blue_cost = 1 + i64::from(paid_blue) + i64::from(old_prison) + additional_b;
-    if independent_blue < blue_cost {
-        return false;
-    }
-    if y >= yellow_cost {
-        return true;
-    }
-    // West→East Blue x2 is a real net-zero transfer, not new supply. It
-    // requires five other Yellows on F41; with y already short, spending
-    // five to get at most two extra Yellows cannot improve this witness.
-    inner > 0 && independent_blue > blue_cost && y + inner > yellow_cost
+    budgets(y, inner, b, prison, prior_y, prior_b).any(|(y, b)| y >= 1 && b >= i64::from(room_blue))
 }
 
 /// F43's west Blue is a direct free aisle after payment. Its alternative may
@@ -88,7 +93,6 @@ pub(in crate::game::tower) struct Credit {
     pub inner_y: i64,
     pub independent_b: i64,
     pub prison_blue: bool,
-    pub room_blue: bool,
 }
 /// Count F41 refunds only when their old guard was damageable without using
 /// the late gem. They may otherwise have been picked up after the new room.
@@ -98,6 +102,7 @@ pub(in crate::game::tower) fn witness(
     c: Credit,
     pre_gem: i32,
     pre_jade: i32,
+    goal: &super::Goal,
 ) -> bool {
     let inner = if matches!(base.floor(41).get(crate::game::down_flyer::inner_east::SLIME.at),Some(Tile::Enemy(e)) if pre_gem>e.stats.defense)
     {
@@ -106,15 +111,8 @@ pub(in crate::game::tower) fn witness(
         0
     };
     let fits = |y, b| {
-        funded(
-            c.independent_y,
-            inner,
-            c.independent_b,
-            c.prison_blue,
-            c.room_blue,
-            y,
-            b,
-        )
+        budgets(c.independent_y, inner, c.independent_b, c.prison_blue, y, b)
+            .any(|(y, b)| goal.funded_from(y, b))
     };
     let west = on(43, 0, 7);
     (t.floor(west.floor).get(west.at).is_none() && fits(0, 1))
