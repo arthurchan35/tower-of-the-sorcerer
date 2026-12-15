@@ -213,7 +213,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, site: Location, 
             21 => sprite.color = Color::srgb(0.70, 0.78, 0.95),
             20 => sprite.color = Color::srgb(0.66, 0.88, 0.79),
             22 => sprite.color = Color::srgb(0.98, 0.52, 0.38),
-            30 if matches!(tile, Tile::Enemy(_)) || visible_dormant_black_knight(site, tile) => {
+            30 if matches!(tile, Tile::Enemy(_)) => {
                 sprite.color = BLACK_KNIGHT_TINT;
             }
             32 => sprite.color = Color::srgb(1.0, 0.82, 0.43),
@@ -286,16 +286,7 @@ pub fn outfit_player(
     ));
 }
 
-// Only one still-dormant F45 figure needs the fallback. Live Knights use their own tile.
-fn visible_dormant_black_knight(site: Location, tile: &Tile) -> bool {
-    matches!(tile, Tile::Blocker(Blocker::DormantEnemy(30)))
-        && matches!((site.floor, site.at.col, site.at.row), (45, 2, 5))
-}
-
 fn tile_atlas_key_at(site: Location, tile: &Tile) -> Option<&'static str> {
-    if visible_dormant_black_knight(site, tile) {
-        return Some("skeleton_captain");
-    }
     // The elder behind F48's sealed gate is visible, but is not a live hint giver.
     match (site.floor, site.at.col, site.at.row, tile) {
         (48, 2, 9, Tile::Blocker(Blocker::OldMan)) => Some("movement_guide"),
@@ -712,7 +703,7 @@ mod tests {
     }
 
     #[test]
-    fn dormant_black_knights_borrow_the_art_used_by_the_live_knights() {
+    fn both_f45_shelf_knights_use_the_same_live_art_as_the_other_black_knights() {
         let site = |floor, col, row| Location {
             floor,
             at: TilePos::new(col, row),
@@ -740,33 +731,21 @@ mod tests {
         );
         let lower_cache = site(48, 3, 1);
         let upper_f45 = site(45, 2, 7);
-        for at in [upper_f45, lower_cache, site(45, 4, 0), site(45, 4, 2)] {
+        for at in [
+            site(45, 2, 5),
+            upper_f45,
+            lower_cache,
+            site(45, 4, 0),
+            site(45, 4, 2),
+        ] {
             let Some(actual @ Tile::Enemy(EnemyTile { id: 30, .. })) = tower.displayed_tile(at)
             else {
                 panic!("expected a live Black Knight at {at:?}");
             };
             assert_eq!(tile_atlas_key_at(at, &actual), key);
         }
-        {
-            let at = site(45, 2, 5);
-            assert_eq!(tower.displayed_tile(at), Some(blocker));
-            assert!(visible_dormant_black_knight(at, &blocker));
-            assert_eq!(tile_atlas_key_at(at, &blocker), key);
-            for other in [
-                None,
-                Some(Tile::Wall),
-                Some(Tile::Blocker(Blocker::DormantEnemy(27))),
-                Some(concealed),
-                Some(live),
-            ] {
-                assert_eq!(
-                    other.as_ref().and_then(|tile| tile_atlas_key_at(at, tile)),
-                    other.as_ref().and_then(tile_atlas_key),
-                );
-                assert!(other.is_none_or(|tile| !visible_dormant_black_knight(at, &tile)));
-            }
-        }
         for at in [
+            site(45, 2, 5),
             site(45, 2, 6),
             upper_f45,
             site(45, 3, 1),
@@ -774,7 +753,6 @@ mod tests {
             lower_cache,
             live_site,
         ] {
-            assert!(!visible_dormant_black_knight(at, &blocker));
             assert_eq!(tile_atlas_key_at(at, &blocker), None);
             assert_eq!(tile_atlas_key_at(at, &live), key);
         }

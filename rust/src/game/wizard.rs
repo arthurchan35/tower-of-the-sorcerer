@@ -33,10 +33,10 @@ pub(super) const WEST_DEFENSE_GATE: Location = Location {
 };
 
 pub(super) fn west_defense_gem(site: Location) -> bool {
-    site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (0 | 1, 6))
+    west_attack::DEFENSE.contains(&site)
 }
 
-/// The lower Blue opens the defense shelf, not the upper Blue or either Knight.
+/// Original defense-shelf footprint for older save revisions.
 pub(super) fn west_defense_cache(site: Location) -> bool {
     site == WEST_DEFENSE_GATE
         || (site.floor == ANTECHAMBER && matches!((site.at.col, site.at.row), (0..=2, 6)))
@@ -378,6 +378,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     // An occupied cell can still have the wrong contact role after the
     // port-status projection. Script owners validate their original state.
     match id {
+        ANTECHAMBER => west_attack::validate_layout(floor),
         EAST_AISLE => north_room::validate_layout(floor),
         SOUTH_PASSAGE => high::validate_layout(floor),
         EAST_ENTRY => super::magic_guard::validate_central_ward(floor),
@@ -416,7 +417,7 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         let center = cost(5, 6) + cost(5, 8);
         let east_extra = || cost(10, 3) + cost(9, 4);
         let inside = flyer::west_room(at);
-        let west_aisle = (inside && at.row == 4) || west_defense_cache(s) || west_attack::inside(s);
+        let west_aisle = (inside && at.row == 4) || west_attack::footprint(s);
         let joined = || {
             open(SOUTHEAST_GATE)
                 && open(east_seal::YELLOW)

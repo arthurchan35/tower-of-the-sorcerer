@@ -322,6 +322,7 @@ mod west_defense_cache;
 mod west_guard_seal;
 mod west_knight;
 mod west_pocket;
+mod west_shelves;
 mod west_supplies;
 mod wizard_antechamber;
 
