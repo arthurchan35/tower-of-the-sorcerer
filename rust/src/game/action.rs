@@ -306,8 +306,14 @@ pub(super) fn step_with_melee(
     };
     use super::{
         down_flyer::{inner_east, northwest, southeast},
-        wizard::{east_seal, west_attack},
+        wizard::{east_seal, west_attack, west_seal},
     };
+    if west_seal::staged_cell(site)
+        && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
+        && !west_seal::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     if west_attack::target(site)
         && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
         && !west_attack::may_touch(tower, *player, site, rules)
@@ -834,12 +840,7 @@ pub(super) fn step_with_melee(
                 }
             }
             if kind == ItemKind::UpFlyer {
-                if site != super::flyer::ITEM
-                    || tower.flyer.is_some()
-                    || [super::flyer::YELLOW, super::flyer::RED]
-                        .iter()
-                        .any(|s| tower.floor(s.floor).get(s.at).is_some())
-                {
+                if site != super::flyer::ITEM || tower.flyer.is_some() {
                     return ActionResult::Bumped;
                 }
                 tower.flyer = Some(super::flyer::Flyer::Held);
@@ -917,6 +918,7 @@ pub(super) fn step_with_melee(
                     }
                     if stats.has_lucky_coin
                         || target == west_attack::KNIGHT
+                        || west_seal::GUARDS.contains(&target)
                         || target == inner_east::SLIME
                         || southeast::BATS.contains(&target)
                         || f43_link::open(tower, target)

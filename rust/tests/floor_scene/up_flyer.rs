@@ -3,38 +3,40 @@
 use super::*;
 use tower_of_the_sorcerer::{
     app_state::AppState,
-    game::{PlayerStats, StatusMessage, story::StoryBeat},
+    game::{PlayerStats, StatusMessage, save_slot::SaveSlot, story::StoryBeat},
 };
 
 #[test]
 fn key_u_is_playing_only_and_transfers_one_room_without_a_queued_move_or_stale_sprite() {
     let mut app = game();
+    let slot = manual::Slot::new("up-flyer-scene");
+    std::fs::write(
+        &slot.0,
+        include_bytes!("../fixtures/f45-east-approach-v25.json"),
+    )
+    .unwrap();
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::F9);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.update();
     let hero = singleton::<With<Player>>(app.world_mut());
     let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
-    app.insert_resource(CurrentFloor(45));
-    app.world_mut().entity_mut(hero).insert((
-        TilePos::new(4, 4),
-        PlayerStats {
-            attack: 601,
-            defense: 432,
-            health: 1592,
-            yellow_keys: 1,
-            red_keys: 1,
-            ..default()
-        },
-    ));
-    app.update();
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(10, 0)));
     let flyer = tile_entities(app.world_mut())[&[1, 1].into()];
     let icon = app.world().get::<Sprite>(flyer).unwrap();
     assert!(icon.texture_atlas.is_some());
-    for dir in [
-        Direction::Left,
-        Direction::Left,
-        Direction::Left,
-        Direction::Down,
-        Direction::Down,
-        Direction::Down,
-    ] {
+    // Its real southeast and center doors are paid; the western Yellow and Red
+    // are still shut. Walk to the loose Flyer using the slot's own two keys.
+    for dir in [Direction::Up; 4]
+        .into_iter()
+        .chain([Direction::Left; 9])
+        .chain([Direction::Down; 3])
+    {
         app.world_mut().write_message(TurnIntent::Move(dir));
         app.update();
     }
@@ -57,9 +59,27 @@ fn key_u_is_playing_only_and_transfers_one_room_without_a_queued_move_or_stale_s
     };
     press(&mut app);
     assert_eq!(app.world().resource::<CurrentFloor>().0, 45);
-    app.insert_resource(CurrentFloor(43));
-    app.world_mut().entity_mut(hero).insert(TilePos::new(0, 1));
-    app.update();
+    for dir in [Direction::Up; 3]
+        .into_iter()
+        .chain([Direction::Right; 4])
+        .chain([Direction::Up; 6])
+        .chain([Direction::Left; 5])
+    {
+        app.world_mut().write_message(TurnIntent::Move(dir));
+        app.update();
+    }
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&TilePos::new(0, 1)));
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 43);
+    press(&mut app);
+    assert!(
+        app.world()
+            .resource::<StatusMessage>()
+            .0
+            .contains("Cannot pierce")
+    );
+    // Isolate the successful key/schedule/render branch after the genuine
+    // refusal. The campaign tests exercise this transfer with earned attack.
+    app.world_mut().get_mut::<PlayerStats>(hero).unwrap().attack = 601;
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
         .set(AppState::Dialogue(StoryBeat::WizardHint));

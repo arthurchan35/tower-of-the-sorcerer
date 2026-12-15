@@ -13,7 +13,7 @@ use crate::game::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn previous() -> Run {
+pub(super) fn previous() -> Run {
     static SLOT: OnceLock<Value> = OnceLock::new();
     load(
         SLOT.get_or_init(|| {
@@ -237,8 +237,14 @@ fn attack_equality_hp_equality_unrooted_pose_dev_assist_and_overflow_never_spend
 #[test]
 fn f45_pocket_reserves_both_live_spells_before_paying_or_taking_the_flyer() {
     // Edge fixture only: the four original casters give 300 at (5,8), 300 at (5,6).
-    let mut r = Run::new();
-    r.hero = loc(45, 4, 4);
+    let mut r = previous();
+    r.follow("R4 D6 L");
+    assert_eq!(r.hero, loc(45, 4, 4));
+    let board = Tower::bundled().unwrap();
+    for at in [[4, 6], [6, 6], [4, 8], [6, 8]] {
+        let s = loc(45, at[0], at[1]);
+        r.tower.set(s, *board.floor(45).get(s.at).unwrap());
+    }
     r.stats.health = 600;
     r.stats.yellow_keys = 1;
     r.stats.red_keys = 1;

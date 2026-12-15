@@ -4,6 +4,7 @@ pub(super) mod east_seal;
 pub(super) mod high;
 pub(super) mod north_room;
 pub(super) mod west_attack;
+pub(super) mod west_seal;
 
 use super::{
     Blocker, Direction, DoorColor, Floor, GRID_SIZE, ItemKind, Location, PlayerStats, Shield, Tile,
@@ -505,7 +506,12 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         }
         (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
-        (Enemy, 30) if at == west_attack::KNIGHT.at => return None,
+        (Enemy, 30)
+            if at == west_attack::KNIGHT.at
+                || west_seal::GUARDS.contains(&Location { floor, at }) =>
+        {
+            return None;
+        }
         (Enemy, east_seal::ID) if east_seal::GUARDS.contains(&Location { floor, at }) => {
             return None;
         }
@@ -554,6 +560,45 @@ fn pulse_with(at: TilePos, tile: impl Fn(TilePos) -> Option<Tile>) -> i32 {
 /// HP cost from here back to the entrance, WITHOUT fighting another enemy.
 fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     let cost = |x, y| pulse(floor, TilePos::new(x, y), defeated);
+    let open = |s: Location| defeated == Some(s.at) || floor.get(s.at).is_none();
+    let s = Location { floor: id, at };
+    if id == ANTECHAMBER {
+        use super::flyer;
+        // Only a real corridor can shorten the return. Include the seal opened by
+        // this turn's last Knight, not a hypothetical future fight, potion or key.
+        let center = cost(5, 6) + cost(5, 8);
+        let east_extra = || cost(10, 3) + cost(9, 4);
+        let inside = flyer::west_room(at);
+        let west_aisle = (inside && at.row == 4) || west_defense_cache(s) || west_attack::inside(s);
+        let joined = || {
+            open(SOUTHEAST_GATE)
+                && open(east_seal::YELLOW)
+                && open(east_seal::SEAL)
+                && (open(west_seal::SEAL) || west_seal::GUARDS.into_iter().all(open))
+        };
+        let keyed = || open(flyer::YELLOW) && open(flyer::RED);
+        if west_aisle {
+            // Only an actual reverse Red changes the old shelf reserve.
+            let reverse_only = !open(flyer::YELLOW) && open(flyer::RED) && joined();
+            return center + if reverse_only { east_extra() } else { 0 };
+        }
+        let east = east_seal::inside(s) || southeast_pocket(s) || west_seal::GUARDS.contains(&s);
+        if east {
+            return center + if keyed() && joined() { 0 } else { east_extra() };
+        }
+        if inside || s == west_seal::SEAL {
+            return center
+                + if !keyed() && joined() {
+                    east_extra()
+                } else {
+                    0
+                };
+        }
+        // Already on the outer ward, an earned loop south has no fresh hit.
+        if at == [10, 3].into() && joined() && keyed() {
+            return center;
+        }
+    }
     match (id, at.col, at.row) {
         (super::magic_guard::FLOOR, x, y)
             if matches!((x, y), (0..=1, 4..=6))
@@ -606,23 +651,8 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // The F45 shop route returns through (5,6) and (5,8). From the
         // east aisle it must also re-enter (9,4) beside the fifth High.
         // Already standing on (9,4) does not replay that spell.
-        // The southeast dead end adds one crossing of (10,3). Do not count
-        // the loose potion: the hero must be free to leave without taking it.
-        (ANTECHAMBER, _, _)
-            if southeast_pocket(Location { floor: id, at })
-                || east_seal::inside(Location { floor: id, at }) =>
-        {
-            cost(10, 3) + cost(9, 4) + cost(5, 6) + cost(5, 8)
-        }
         (ANTECHAMBER, 10, 3..=6) | (ANTECHAMBER, 8..=10, 7..=8) => {
             cost(9, 4) + cost(5, 6) + cost(5, 8)
-        }
-        (ANTECHAMBER, _, _)
-            if super::flyer::west_room(at)
-                || west_defense_cache(Location { floor: id, at })
-                || west_attack::inside(Location { floor: id, at }) =>
-        {
-            cost(5, 6) + cost(5, 8)
         }
         // The retired elder's alcove (8,5) exits only through that same central aisle.
         (ANTECHAMBER, 5 | 8, 5) | (ANTECHAMBER, 4..=9, 4) | (ANTECHAMBER, 9, 3) => {

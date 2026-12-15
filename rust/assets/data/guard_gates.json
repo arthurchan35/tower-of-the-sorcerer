@@ -48,6 +48,10 @@
     "door": { "floor": 45, "at": [6, 1] },
     "guards": [{ "at": [7, 0], "enemy_id": 31 }, { "at": [7, 2], "enemy_id": 31 }]
   },
+  "f45_west": {
+    "door": { "floor": 45, "at": [3, 1] },
+    "guards": [{ "at": [4, 0], "enemy_id": 30 }, { "at": [4, 2], "enemy_id": 30 }]
+  },
   "f49_lower": {
     "door": { "floor": 49, "at": [5, 2] },
     "guards": [{ "at": [4, 1], "enemy_id": 27 }, { "at": [6, 1], "enemy_id": 27 }]

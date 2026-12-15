@@ -21,7 +21,7 @@ pub(super) const SHIELD: Location = site(FLOOR, 5, 5);
 pub(super) const GUARDS: [Location; 2] = [site(FLOOR, 4, 2), site(FLOOR, 6, 2)];
 pub(super) const ELITE: u32 = 32;
 
-/// Newly released footprint. The two directional gates east of the Flyer stay solid.
+/// Western keyed aisle and the loose Flyer's room, excluding the two seal corridors.
 pub(super) fn west_room(at: TilePos) -> bool {
     matches!((at.col, at.row), (0..=3, 4) | (1, 3) | (0..=2, 0..=2))
 }
@@ -50,9 +50,8 @@ pub(super) fn cast(
         || rules.no_clip
         || rules.invulnerable
         || !tower.flyer_ground(*hero)
-        || [ITEM, YELLOW, RED]
-            .iter()
-            .any(|s| tower.floor(s.floor).get(s.at).is_some())
+        || tower.floor(ITEM.floor).get(ITEM.at).is_some()
+        || super::wizard::west_seal::ingress(tower).is_none()
     {
         return Err(Refusal::Ground);
     }
