@@ -131,13 +131,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (43, 0, 7) => (Environment, 2, Tile::Door(DoorColor::Blue)),
         (43, 0, 3) | (43, 2, 5) | (43, 7, 1 | 5) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (43, 2 | 6 | 7, 10) | (43, 10, 2 | 6) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
-        // Keep the real door colors, without charging for unopened side rooms.
-        (43, 2, 8) => (
-            Environment,
-            1,
-            Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
-        ),
-        (43, 3, 7) => (Enemy, 27, Tile::Blocker(Blocker::DormantEnemy(27))),
+        (43, 2, 8) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
         (43, 7, 0 | 3 | 4) | (43, 7..=9, 2 | 6) | (43, 9, 7) | (43, 3..=6, 3) | (43, 4..=5, 1) => {
             (Environment, 6, Tile::Wall)
         }
@@ -493,7 +487,9 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
         crate::game::wizard::validate_layout(id, floor)?;
     }
     if id == 43 {
+        f43_high::validate(floor)?;
         for (at, id) in [
+            ([3, 7], 27),
             ([1, 6], 28),
             ([4, 4], 28),
             ([1, 2], 29),

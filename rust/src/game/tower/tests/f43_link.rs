@@ -149,7 +149,7 @@ fn current_tile_is_not_an_outbound_pulse_and_missing_ground_is_not_an_exit() {
     e.follow("R2");
     assert_eq!((e.hero, e.stats.health), (loc(43, 9, 5), 1));
     assert_eq!(
-        super::super::f43_link::return_cost(&e.tower, [3, 7].into(), None, true),
+        super::super::f43_link::return_cost(&e.tower, [3, 7].into(), None, None, true),
         None
     );
 }
@@ -210,7 +210,7 @@ fn live_caster_cost_disappears_only_after_its_own_defeat_or_a_real_unwarded_exit
     r.follow("R");
     assert_eq!(r.hero, loc(43, 8, 5));
     assert_eq!(
-        super::super::f43_link::return_cost(&r.tower, [9, 5].into(), None, false),
+        super::super::f43_link::return_cost(&r.tower, [9, 5].into(), None, None, false),
         Some(100)
     );
     assert!(matches!(
@@ -221,7 +221,7 @@ fn live_caster_cost_disappears_only_after_its_own_defeat_or_a_real_unwarded_exit
         }
     ));
     assert_eq!(
-        super::super::f43_link::return_cost(&r.tower, [9, 5].into(), None, false),
+        super::super::f43_link::return_cost(&r.tower, [9, 5].into(), None, None, false),
         Some(0)
     );
     r.stats.health = 1;
@@ -234,7 +234,7 @@ fn live_caster_cost_disappears_only_after_its_own_defeat_or_a_real_unwarded_exit
     // This original northern exit is unwarded, even with the live caster.
     assert!(matches!(rim.tower.floor(43).get([8,4].into()), Some(Tile::Enemy(e)) if e.id == 26));
     assert_eq!(
-        super::super::f43_link::return_cost(&rim.tower, [9, 5].into(), None, false),
+        super::super::f43_link::return_cost(&rim.tower, [9, 5].into(), None, None, false),
         Some(0)
     );
 }

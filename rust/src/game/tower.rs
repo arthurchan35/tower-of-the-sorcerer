@@ -5,6 +5,7 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 pub(super) mod checkpoint;
+pub(super) mod f43_high;
 pub(super) mod f43_knights;
 pub(super) mod f43_link;
 mod foothold;
@@ -797,7 +798,8 @@ fn read_floor(
                     (Actor, 1) | (Environment, 6) | (Item, 1 | 2 | 5 | 6)
                 ) || matches!(
                     (m.kind, m.id, at.col, at.row),
-                    (Enemy, 28, 1, 6)
+                    (Enemy, 27, 3, 7)
+                        | (Enemy, 28, 1, 6)
                         | (Enemy, 28, 4, 4)
                         | (Enemy, 29, 1, 2)
                         | (Enemy, 28, 4, 10)
