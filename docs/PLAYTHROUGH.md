@@ -234,16 +234,18 @@ On the 406-HP west-aisle route you are now at **(5,8), 106 HP, 2,439 gold, no ke
 
 To afford that return without developer powers, after the spare F32 blue key and F34 northern gems, step down from **F35 (5,1)** to F34. From **F34 (5,1)** go left three, down, left twice to the large potion at (0,0). The Warrior at (1,0) costs 14 HP and awards 45 gold at 145 attack/193 defense; the potion restores 500 HP. Retrace your steps before climbing. This version of the route enters F45 with **649 HP**, reaches (5,7) with **349 HP**, and returns to F43 with **49 HP**.
 
-The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row requires neither a key nor a fight. The Black Knight at (2,5) remains dormant. For an alternative to the west Yellow and Red, pay the two east Yellows at (10,2) and (8,1) and defeat both Magic Guards. From (4,1), defeat the two Black Knights above and below in either order. Only the second opens (3,1); walk left to collect the loose Up Flyer at (1,1). The west Red at (1,3) is optional and still costs a real key from either side.
+The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row requires neither a key nor a fight. For an alternative to the west Yellow and Red, pay the two east Yellows at (10,2) and (8,1) and defeat both Magic Guards. From (4,1), defeat the two Black Knights above and below in either order. Only the second opens (3,1); walk left to collect the loose Up Flyer at (1,1). The west Red at (1,3) is optional and still costs a real key from either side.
 
 At (8,4), face north and bump the [elder at (8,5)](https://gitee.com/SuYiHanr/mo-ta/blob/4bf0b5019b12e8c0f3d784c4a7aab9b7ce3dd6d6/Assets/Scripts/Event/Level/EventLevel45Actor1.cs). He tells you how floor 44 is hidden, then leaves. His advice is recorded only if you already hold the F5 Notepad; speaking to him neither grants the Up Flyer nor unlocks floor 44. For the Up Flyer on the west side, see [the optional floor-44 route](#optional-f44-one-visit).
 
-**West shelves (optional).** From (5,4), go left five. Pay the yellow door at (3,4) if it is still closed. Up from (0,4) spends one blue key at (0,5). Up, then right collects two separate **+3 defense** gems; you may turn back after either pickup or door payment.
+**West shelves (optional).** Reach the aisle on row 4 through the west yellow door at (3,4), or from the other side after earning both magic seals and paying the red door at (1,3). Each shelf has its own choice:
 
-- **Spend a second blue key, no fight:** From the first defense gem at (0,6), go up to pay the upper blue door. Up, then right collects two **+3 attack** gems. The Black Knight at (2,7) is optional, even from this side.
-- **Fight instead:** From the second defense gem, step right to (2,6), then up to fight the Knight. On victory, go up, then left twice to take the attack gems from east to west. Keep the second blue key or spend it by stepping down from the west gem.
+| Shelf | Spend one blue key | Fight instead | Separate rewards |
+| --- | --- | --- | --- |
+| Lower | Go up from (0,4) | Go up from (2,4) into the Black Knight | Two **+3 defense** gems on row 6 |
+| Upper | Go up from (0,6) | Go up from (2,6) into the Black Knight | Two **+3 attack** gems on row 8 |
 
-Neither route opens the red door to the Up Flyer. Living Wizards still charge HP on the walk out.
+Each Black Knight has **180 HP, 430 attack, 210 defense** and pays **120 gold** before the Lucky Coin. Coming through a fight leaves that shelf's blue door shut. You can take just one gem, walk straight up the right-hand passage to the next fight, or pay a door on the way back. Neither Knight opens a magic seal or collects the Up Flyer. Leave enough HP to recross the living Wizards' wards.
 
 ### Floor 45: the healing merchant
 

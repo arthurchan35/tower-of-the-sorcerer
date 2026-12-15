@@ -338,6 +338,7 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [1, 8].into(),
             [2, 8].into(),
             [0, 5].into(),
+            [2, 5].into(), // The live lower Black Knight, opposite the Blue door.
             [0, 6].into(),
             [1, 6].into(),
             [2, 6].into(),

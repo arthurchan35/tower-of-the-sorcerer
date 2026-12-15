@@ -323,9 +323,24 @@ fn prospective_last_fight_and_reverse_paid_shelves_price_only_real_exits() {
         wizard::WEST_DEFENSE_GATE,
         west_attack::GATE,
         west_attack::KNIGHT,
+        west_attack::LOWER_KNIGHT,
     ] {
         assert_eq!(wizard::minimum_after(&r.tower, s, None), c + e + 1, "{s:?}");
     }
+    // The alternative lower fight owes both actual east wards until the west
+    // Yellow is open. Neither its gold nor the shelf's future defense buys HP.
+    let mut budget = r.stats;
+    budget.health = 850 + c + e;
+    let lower = west_attack::LOWER_KNIGHT;
+    assert!(matches!(
+        wizard::admit(&r.tower, lower, &budget, 850, Some(lower.at)),
+        Err(ActionResult::WizardRefused { hp_needed: 1 })
+    ));
+    budget.health += 1;
+    assert!(matches!(
+        wizard::admit(&r.tower, lower, &budget, 850, Some(lower.at)),
+        Ok(0)
+    ));
     r.follow("U L");
     assert!(matches!(
         r.step(Up),

@@ -964,7 +964,7 @@ pub(super) fn step_with_melee(
                         || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
                         || [f47_treasury::BAT, f47_treasury::APPRENTICE].contains(&target)
-                        || target == west_attack::KNIGHT
+                        || west_attack::KNIGHTS.contains(&target)
                         || west_seal::GUARDS.contains(&target)
                         || target == inner_east::SLIME
                         || southeast::BATS.contains(&target)

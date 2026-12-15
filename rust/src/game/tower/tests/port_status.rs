@@ -58,7 +58,6 @@ fn bundled_holds_project_only_the_expected_families() {
         BTreeMap::from([
             (41, [3, 0, 0, 0]),
             (43, [0, 1, 0, 0]),
-            (45, [0, 1, 0, 0]),
             (46, [3, 9, 1, 0]),
             (47, [2, 3, 0, 0]),
             (48, [1, 1, 1, 1])
@@ -100,6 +99,7 @@ fn tags_cannot_turn_authored_or_unknown_objects_into_generic_blockers() {
         (15, [5, 6]),  // layered Octopus/Pickaxe
         (41, [1, 10]), // solid script host
         (42, [5, 1]),  // scripted Captain
+        (45, [2, 5]),  // ordinary Knight in the two-shelf crossover
         (45, [6, 1]),  // guard-linked seal
         (46, [7, 2]),  // active advice NPC
         (48, [7, 3]),  // intentionally broken magic door

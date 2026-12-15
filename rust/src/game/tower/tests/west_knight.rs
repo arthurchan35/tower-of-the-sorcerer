@@ -259,6 +259,9 @@ fn reload_needs_grounded_faces_true_payments_and_the_right_era() {
     assert!(load(west_only).is_err());
     for site in [loc(45, 2, 5), loc(45, 3, 1), loc(45, 4, 0), loc(45, 4, 2)] {
         let mut bad = dead.clone();
+        if site == west_attack::LOWER_KNIGHT {
+            bad["content"] = json!("tower-f01-f50-v43");
+        }
         append(&mut bad, site, "empty");
         assert!(load(bad).is_err(), "{site:?}");
     }

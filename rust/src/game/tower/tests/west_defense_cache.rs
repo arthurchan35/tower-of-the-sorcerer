@@ -63,15 +63,8 @@ fn lower_blue_and_both_loose_gems_are_three_separate_persistent_turns() {
         restore(&mut r);
     }
     r.follow("R");
-    // The lower Knight still cannot bypass this paid shelf.
-    let before_bump = save(&r);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(30)
-        }
-    ));
-    assert_eq!(save(&r), before_bump);
+    // The quiet paid route neither defeats the optional Knight nor grants gold.
+    assert!(matches!(r.tower.floor(45).get([2,5].into()), Some(Tile::Enemy(e)) if e.id==30));
     r.follow("L2");
     // Neither the lower payment nor either defense pickup opens the next Blue.
     assert_eq!(
@@ -266,7 +259,7 @@ fn old_eras_no_blue_false_roots_and_noncanonical_deltas_cannot_certify_the_room(
     for (site, kind) in [
         (loc(45, 2, 6), "empty"),
         (loc(45, 0, 7), "empty"),
-        (loc(45, 2, 5), "empty"),
+        (loc(45, 2, 5), "yellow_key_tip"),
         (loc(45, 0, 6), "yellow_key_tip"),
     ] {
         let mut fake = paid.clone();

@@ -131,7 +131,8 @@ const F45_KNIGHT_CROSSOVER: &str = "tower-f01-f50-v39";
 const F45_WEST_SEAL: &str = "tower-f01-f50-v40";
 const F43_NORTH_KNIGHTS: &str = "tower-f01-f50-v41";
 const F43_WEST_HIGH: &str = "tower-f01-f50-v42";
-pub(super) const CONTENT: &str = "tower-f01-f50-v43";
+const F47_TREASURY: &str = "tower-f01-f50-v43";
+pub(super) const CONTENT: &str = "tower-f01-f50-v44";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -605,7 +606,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let treasury_era = self.content == CONTENT;
+        let two_shelf_era = self.content == CONTENT;
+        let treasury_era = two_shelf_era || self.content == F47_TREASURY;
         let west_high_era = treasury_era || self.content == F43_WEST_HIGH;
         let northern_knights_era = west_high_era || self.content == F43_NORTH_KNIGHTS;
         let west_seal_era = northern_knights_era || self.content == F45_WEST_SEAL;
@@ -809,8 +811,8 @@ impl Checkpoint {
         );
         use crate::game::wizard::{
             LOWER_WEST_GATE, LOWER_WEST_KNIGHT, SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE,
-            WEST_APPRENTICE, WEST_DEFENSE_GATE, WEST_YELLOW, lower_west_footprint,
-            southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
+            WEST_APPRENTICE, WEST_YELLOW, lower_west_footprint, southeast_pocket, symmetry_room,
+            ward_alcove, west_defense_cache,
         };
         use crate::game::wizard::{east_seal, west_attack, west_seal};
         ensure!(
@@ -873,6 +875,11 @@ impl Checkpoint {
         ensure!(
             knight_crossover_era || !claims(|s| s == west_attack::KNIGHT),
             "F45 upper Knight was dormant in this revision"
+        );
+        let lower_knight_claimed = claims(|s| s == west_attack::LOWER_KNIGHT);
+        ensure!(
+            two_shelf_era || !lower_knight_claimed,
+            "F45 lower Knight was dormant in this revision"
         );
         let attack_claimed = claims(west_attack::inside);
         ensure!(
@@ -1218,9 +1225,9 @@ impl Checkpoint {
                 "invalid F45 seal or Flyer cell"
             );
             ensure!(
-                !west_attack::inside(d.site)
+                !west_attack::footprint(d.site)
                     || west_attack::target(d.site) && d.value == Cell::Empty,
-                "invalid F45 upper Blue cache cell"
+                "invalid F45 west shelf cell"
             );
             ensure!(
                 !inner_east::inside(d.site) || inner_east::target(d.site) && d.value == Cell::Empty,
@@ -1696,7 +1703,7 @@ impl Checkpoint {
                 || site == super::f43_link::LINK
                 || f47_treasury::inside(site)
                 || north_room::inside(site)
-                || west_attack::inside(site)
+                || west_attack::target(site)
                 || west_seal::staged_cell(site)
             {
                 continue;
@@ -2091,6 +2098,17 @@ impl Checkpoint {
             "F45 east seal requires two rooted payments and both guard victories"
         );
         west_seal::restore(&mut staged, &empty, self.stats.attack)?;
+        // The eight shelf actors are still solid. They can use certified outside
+        // payments and seals, never supply a face for those earlier events.
+        if defense_claimed || attack_claimed || lower_knight_claimed {
+            west_attack::restore(&mut staged, empty, self.stats.attack)?;
+            if took_jade_shield || took_sacred_shield {
+                earned_defense += 3 * west_attack::DEFENSE
+                    .into_iter()
+                    .filter(|&s| empty(s))
+                    .count() as i32;
+            }
+        }
         captives::restore(
             &mut staged,
             &baseline,
@@ -2367,19 +2385,6 @@ impl Checkpoint {
                     && (empty(LOWER_WEST_KNIGHT) || !behind_lower_knight)),
             "F48 lower west cache requires both paid Yellows, the cleared gallery and its own guard"
         );
-        // The lower Blue needs a genuine west aisle berth: the west Yellow, or
-        // the newly certified seals and a separately paid reverse Red.
-        ensure!(
-            !defense_claimed
-                || (empty(WEST_DEFENSE_GATE)
-                    && staged
-                        .ordinary_berths(WEST_DEFENSE_GATE)
-                        .any(|s| s.at == [0, 4].into())),
-            "F45 west defense cache without its rooted Blue door"
-        );
-        if attack_claimed {
-            west_attack::restore(&mut staged, empty, self.stats.attack)?;
-        }
         if treasury_claim {
             f47_treasury::restore(&mut staged, empty, self.hero, self.stats.attack)?;
         }
