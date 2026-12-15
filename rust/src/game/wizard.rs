@@ -505,6 +505,7 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         }
         (Environment, 3) if at != super::flyer::RED.at => Blocker::SealedGate(DoorColor::Red),
         (Environment, 34) => Blocker::MagicDoor,
+        (Enemy, 30) if at == west_attack::KNIGHT.at => return None,
         (Enemy, east_seal::ID) if east_seal::GUARDS.contains(&Location { floor, at }) => {
             return None;
         }

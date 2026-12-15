@@ -287,12 +287,12 @@ pub fn outfit_player(
     ));
 }
 
-// The four dormant F45 figures are visible; F48 now uses the ordinary live Knight.
+// Only the three still-dormant F45 figures need the fallback. Live Knights use their own tile.
 fn visible_dormant_black_knight(site: Location, tile: &Tile) -> bool {
     matches!(tile, Tile::Blocker(Blocker::DormantEnemy(30)))
         && matches!(
             (site.floor, site.at.col, site.at.row),
-            (45, 2, 5 | 7) | (45, 4, 0 | 2)
+            (45, 2, 5) | (45, 4, 0 | 2)
         )
 }
 
@@ -716,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn four_dormant_black_knights_borrow_the_art_used_by_the_live_f48_and_f49_knights() {
+    fn dormant_black_knights_borrow_the_art_used_by_the_live_knights() {
         let site = |floor, col, row| Location {
             floor,
             at: TilePos::new(col, row),
@@ -743,18 +743,15 @@ mod tests {
             Some("high_mage")
         );
         let lower_cache = site(48, 3, 1);
-        assert!(matches!(
-            tower.displayed_tile(lower_cache),
-            Some(Tile::Enemy(EnemyTile { id: 30, .. }))
-        ));
-        assert_eq!(
-            tower
-                .displayed_tile(lower_cache)
-                .as_ref()
-                .and_then(|t| tile_atlas_key_at(lower_cache, t)),
-            key
-        );
-        for (floor, col, row) in [(45, 2, 5), (45, 2, 7), (45, 4, 0), (45, 4, 2)] {
+        let upper_f45 = site(45, 2, 7);
+        for at in [upper_f45, lower_cache] {
+            let Some(actual @ Tile::Enemy(EnemyTile { id: 30, .. })) = tower.displayed_tile(at)
+            else {
+                panic!("expected a live Black Knight at {at:?}");
+            };
+            assert_eq!(tile_atlas_key_at(at, &actual), key);
+        }
+        for (floor, col, row) in [(45, 2, 5), (45, 4, 0), (45, 4, 2)] {
             let at = site(floor, col, row);
             assert_eq!(tower.displayed_tile(at), Some(blocker));
             assert!(visible_dormant_black_knight(at, &blocker));
@@ -775,6 +772,7 @@ mod tests {
         }
         for at in [
             site(45, 2, 6),
+            upper_f45,
             site(45, 3, 1),
             site(48, 2, 5),
             lower_cache,

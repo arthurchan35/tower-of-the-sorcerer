@@ -309,7 +309,7 @@ pub(super) fn step_with_melee(
         wizard::{east_seal, west_attack},
     };
     if west_attack::target(site)
-        && matches!(tile, Some(Tile::Door(_) | Tile::Item(_)))
+        && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
         && !west_attack::may_touch(tower, *player, site, rules)
     {
         return ActionResult::Bumped;
@@ -916,6 +916,7 @@ pub(super) fn step_with_melee(
                         return ActionResult::DragonRewardLimit;
                     }
                     if stats.has_lucky_coin
+                        || target == west_attack::KNIGHT
                         || target == inner_east::SLIME
                         || southeast::BATS.contains(&target)
                         || f43_link::open(tower, target)

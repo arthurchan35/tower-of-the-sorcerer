@@ -331,7 +331,8 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [5, 5].into(),
             [9, 3].into(),
             [10, 3].into(),
-            // Both paid Blue shelves, stopping at the two untouched Knights.
+            // Both paid Blue shelves and their optional Black Knight crossing.
+            [2, 7].into(),
             [0, 7].into(),
             [0, 8].into(),
             [1, 8].into(),
@@ -340,7 +341,7 @@ fn map_preserves_all_76_source_rows_and_real_high_wizard_retreat_walls() {
             [0, 6].into(),
             [1, 6].into(),
             [2, 6].into(),
-            // Exactly the separately paid southeast corner; (8,1) is still sealed.
+            // The separately paid southeast corner.
             [10, 2].into(),
             [10, 1].into(),
             [10, 0].into(),
