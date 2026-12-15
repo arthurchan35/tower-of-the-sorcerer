@@ -125,7 +125,8 @@ const F41_NORTHWEST_CACHE: &str = "tower-f01-f50-v33";
 const F46_NORTHWEST_ROOM: &str = "tower-f01-f50-v34";
 const F41_LOWER_BAT: &str = "tower-f01-f50-v35";
 const F41_UPPER_BAT: &str = "tower-f01-f50-v36";
-pub(super) const CONTENT: &str = "tower-f01-f50-v37";
+const F41_INNER_EAST: &str = "tower-f01-f50-v37";
+pub(super) const CONTENT: &str = "tower-f01-f50-v38";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -591,7 +592,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let inner_era = self.content == CONTENT;
+        let attack_cache_era = self.content == CONTENT;
+        let inner_era = attack_cache_era || self.content == F41_INNER_EAST;
         let upper_bat_era = inner_era || self.content == F41_UPPER_BAT;
         let bat_cache_era = upper_bat_era || self.content == F41_LOWER_BAT;
         let wizard_room_era = bat_cache_era || self.content == F46_NORTHWEST_ROOM;
@@ -787,12 +789,12 @@ impl Checkpoint {
             },
             "Notepad receipt format does not match its revision"
         );
-        use crate::game::wizard::east_seal;
         use crate::game::wizard::{
             LOWER_WEST_GATE, LOWER_WEST_KNIGHT, SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE,
             WEST_APPRENTICE, WEST_DEFENSE_GATE, WEST_YELLOW, lower_west_footprint,
             southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
         };
+        use crate::game::wizard::{east_seal, west_attack};
         let seal_claim = claims(east_seal::inside);
         ensure!(
             east_seal_era || !seal_claim,
@@ -840,6 +842,11 @@ impl Checkpoint {
         ensure!(
             lower_west_era || !lower_west_claimed,
             "F48 lower west cache was sealed in this revision"
+        );
+        let attack_claimed = claims(west_attack::inside);
+        ensure!(
+            attack_cache_era || !attack_claimed,
+            "F45 upper Blue cache was sealed in this revision"
         );
         let defense_claimed = claims(west_defense_cache);
         ensure!(
@@ -1157,6 +1164,11 @@ impl Checkpoint {
         );
         let mut changes = BTreeMap::new();
         for d in &self.cells {
+            ensure!(
+                !west_attack::inside(d.site)
+                    || west_attack::target(d.site) && d.value == Cell::Empty,
+                "invalid F45 upper Blue cache cell"
+            );
             ensure!(
                 !inner_east::inside(d.site) || inner_east::target(d.site) && d.value == Cell::Empty,
                 "invalid F41 inner east cell"
@@ -1603,8 +1615,8 @@ impl Checkpoint {
             if matches {
                 continue;
             }
-            // Replay each F46 target while solid, after proving the entry below.
-            if north_room::inside(site) {
+            // Keep these rooms solid until their outside approaches have been proven below.
+            if north_room::inside(site) || west_attack::inside(site) {
                 continue;
             }
             if notepad::SITES.iter().any(|(landmark, _)| *landmark == site) {
@@ -2244,6 +2256,9 @@ impl Checkpoint {
                         .any(|s| s.at == [0, 4].into())),
             "F45 west defense cache without its rooted Blue door"
         );
+        if attack_claimed {
+            west_attack::restore(&mut staged, empty)?;
+        }
         // The pocket cannot vouch for its own door. Block the paid cell and
         // prove the only outside berth from the original stair landing from F43.
         ensure!(

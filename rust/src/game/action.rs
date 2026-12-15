@@ -306,8 +306,14 @@ pub(super) fn step_with_melee(
     };
     use super::{
         down_flyer::{inner_east, northwest, southeast},
-        wizard::east_seal,
+        wizard::{east_seal, west_attack},
     };
+    if west_attack::target(site)
+        && matches!(tile, Some(Tile::Door(_) | Tile::Item(_)))
+        && !west_attack::may_touch(tower, *player, site, rules)
+    {
+        return ActionResult::Bumped;
+    }
     if inner_east::target(site)
         && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
         && !inner_east::may_touch(tower, *player, site, rules)
@@ -588,6 +594,7 @@ pub(super) fn step_with_melee(
                     super::wizard::SOUTHEAST_GATE,
                     east_seal::YELLOW,
                     super::wizard::WEST_DEFENSE_GATE,
+                    west_attack::GATE,
                     super::wizard::SYMMETRY_GATE,
                     super::wizard::NW_YELLOW,
                     super::wizard::NW_BLUE,
@@ -766,7 +773,9 @@ pub(super) fn step_with_melee(
             {
                 return ActionResult::SacredRoomLimit;
             }
-            if site == north_room::GEM && after.attack > super::stats::MAX_SAVED_STAT {
+            if (site == north_room::GEM || west_attack::GEMS.contains(&site))
+                && after.attack > super::stats::MAX_SAVED_STAT
+            {
                 return ActionResult::SacredRoomLimit;
             }
             if (f43_link::open(tower, site)

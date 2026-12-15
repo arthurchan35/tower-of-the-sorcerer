@@ -234,7 +234,7 @@ The northeast stair at (10,10) leads to **F46 (10,9)**. Crossing the top row req
 
 At (8,4), face north and bump the [elder at (8,5)](https://gitee.com/SuYiHanr/mo-ta/blob/4bf0b5019b12e8c0f3d784c4a7aab9b7ce3dd6d6/Assets/Scripts/Event/Level/EventLevel45Actor1.cs). He tells you how floor 44 is hidden, then leaves. His advice is recorded only if you already hold the F5 Notepad; speaking to him neither grants the Up Flyer nor unlocks floor 44. For the Up Flyer on the west side, see [the optional floor-44 route](#optional-f44-one-visit).
 
-**West defense cache (optional).** From (5,4), go left five, paying the yellow door at (3,4) if it is still closed. Up from (0,4) spends **one blue key** and enters the lower door. Up, then right collects the two **+3 defense** gems separately; you can leave without either. The upper blue door, both adjacent Black Knights and the red door leading to the Up Flyer do not open with this payment. Returning along the center aisle still costs HP for any living Wizards.
+**West defense cache (optional).** From (5,4), go left five, paying the yellow door at (3,4) if it is still closed. Up from (0,4) spends **one blue key** and enters the lower door. Up, then right collects the two **+3 defense** gems separately; you can leave without either. From the first defense gem at (0,6), up spends a **second blue key** at (0,7). Up collects the first **+3 attack** gem; right collects the other. You can turn back after either payment without taking its gems. Neither Blue opens the adjacent Black Knights or the red door leading to the Up Flyer. Returning along the center aisle still costs HP for any living Wizards.
 
 ### Floor 45: the healing merchant
 
