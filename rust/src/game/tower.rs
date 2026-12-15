@@ -26,7 +26,9 @@ use super::{
 };
 use super::{octopus, pickaxe_cache};
 use crate::data::{
-    self, EnemyStats, ResourceKind, map_info::MapResourceInfo, resource_info::PropertyTable,
+    self, EnemyStats, ResourceKind,
+    map_info::{MapResourceInfo, PortStatus},
+    resource_info::PropertyTable,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
@@ -362,8 +364,10 @@ impl Tower {
             down_flyer: None,
             visited_f42: false,
             down_high: EnemyTile {
-                id: 27,
-                stats: *stats.get(&27).context("missing High Wizard")?,
+                id: super::down_flyer::HIGH_ID,
+                stats: *stats
+                    .get(&super::down_flyer::HIGH_ID)
+                    .context("missing High Wizard")?,
             },
             clock: None,
             earthquake_masonry,
@@ -467,7 +471,7 @@ impl Tower {
         {
             return (None, None);
         }
-        if enemy_id == 27 && super::down_flyer::fights(self, site) {
+        if enemy_id == super::down_flyer::HIGH_ID && super::down_flyer::fights(self, site) {
             return (Some(super::down_flyer::victory(self, site)), None);
         }
         if site == super::archmage::BOSS && enemy_id == super::archmage::ID {
@@ -590,6 +594,39 @@ impl Tower {
     }
 }
 
+fn key_color(environment_id: u32) -> Option<DoorColor> {
+    match environment_id {
+        1 => Some(DoorColor::Yellow),
+        2 => Some(DoorColor::Blue),
+        3 => Some(DoorColor::Red),
+        _ => None,
+    }
+}
+
+/// A tagged original still needs a known identity. No trigger, wall or arbitrary
+/// actor can be turned into inert scenery by misspelling or adding a hold.
+fn deferred_blocker(
+    row: &MapResourceInfo,
+    stats: &HashMap<u32, EnemyStats>,
+    properties: &PropertyTable,
+) -> Result<Blocker> {
+    use ResourceKind::{Actor, Enemy, Environment, Item};
+    ensure!(
+        properties.contains_key(&(row.kind, row.id)),
+        "missing resource {:?} {}",
+        row.kind,
+        row.id
+    );
+    Ok(match (row.kind, row.id) {
+        (Environment, id) if let Some(color) = key_color(id) => Blocker::SealedGate(color),
+        (Enemy, id) if stats.contains_key(&id) => Blocker::DormantEnemy(id),
+        // 1–3 are loose keys, 4 is the unported Master Key, 5–8 are supplies.
+        (Item, id @ 1..=8) => Blocker::DormantItem(id),
+        (Actor, 45) => Blocker::OldMan,
+        (kind, id) => bail!("cannot defer {kind:?} {id}"),
+    })
+}
+
 fn read_floor(
     id: i32,
     placements: &[MapResourceInfo],
@@ -625,6 +662,10 @@ fn read_floor(
         let at = TilePos::from_origin_centered(m.point.x, m.point.y);
         for cell in &mut layered {
             if cell.take(at, m)? {
+                ensure!(
+                    m.port_status == PortStatus::AsAuthored,
+                    "cannot defer an authored overlay at {at:?}"
+                );
                 continue 'placements;
             }
         }
@@ -664,10 +705,6 @@ fn read_floor(
                 super::wizard::placement(id, at) == Some((m.kind, m.id)),
                 "unexpected F{id} placement at {at:?}"
             );
-            if let Some(blocker) = super::wizard::deferred(id, at, m.kind, m.id) {
-                floor.set(at, Tile::Blocker(blocker));
-                continue;
-            }
         }
         if let Some((kind, expected_id, tile)) = foothold::required(id, at) {
             ensure!(
@@ -675,6 +712,10 @@ fn read_floor(
                     && m.point.x.fract() == 0.0
                     && m.point.y.fract() == 0.0,
                 "unexpected placement for {tile:?} at {at:?}"
+            );
+            ensure!(
+                m.port_status == PortStatus::AsAuthored,
+                "cannot defer an authored landmark at {at:?}"
             );
             floor.set(at, tile);
             continue;
@@ -803,6 +844,7 @@ fn read_floor(
                         | (Enemy, 28, 1, 6)
                         | (Enemy, 28, 4, 4)
                         | (Enemy, 29, 1, 2)
+                        | (Enemy, 29, 9, 1)
                         | (Enemy, 28, 4, 10)
                         | (Enemy, 31, 8, 10)
                         | (Enemy, 26, 8, 4)
@@ -829,6 +871,13 @@ fn read_floor(
                 gauntlet::placement(at) == Some((m.kind, m.id)),
                 "unexpected F40 placement at {at:?}"
             );
+        }
+        // A hold changes contact, never the placement we just validated.
+        if m.port_status == PortStatus::Deferred {
+            let blocker = deferred_blocker(m, stats, properties)
+                .with_context(|| format!("invalid deferred placement on F{id} at {at:?}"))?;
+            floor.set(at, Tile::Blocker(blocker));
+            continue;
         }
         let tile = match (m.kind, m.id) {
             (ResourceKind::Actor, 1) => {
@@ -895,9 +944,7 @@ fn read_floor(
                 }
             }
             (ResourceKind::Actor, 7..=9 | 11) => Tile::Blocker(Blocker::Merchant),
-            (ResourceKind::Environment, 1) => Tile::Door(DoorColor::Yellow),
-            (ResourceKind::Environment, 2) => Tile::Door(DoorColor::Blue),
-            (ResourceKind::Environment, 3) => Tile::Door(DoorColor::Red),
+            (ResourceKind::Environment, id) if let Some(color) = key_color(id) => Tile::Door(color),
             (ResourceKind::Environment, 4 | 5) => Tile::Blocker(Blocker::MagicDoor),
             (ResourceKind::Environment, 6) => Tile::Wall,
             (ResourceKind::Environment, 7) => Tile::Stairs(Stair::Up),

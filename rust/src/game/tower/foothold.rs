@@ -1,7 +1,7 @@
 //! Validate the authored upper-floor markers and restore walkable routes.
 use super::*;
 use crate::game::Direction::{Down, Left, Right, Up};
-use crate::game::{CombatOutcome, GRID_SIZE, LetterWall, PlayerStats};
+use crate::game::{CombatOutcome, GRID_SIZE, LetterWall, PlayerStats, down_flyer};
 
 /// Env19 spells four characters, not scattered breakable walls. Match its
 /// exact authored cells so a missing or displaced stroke cannot change the clue.
@@ -71,6 +71,18 @@ pub(super) fn entry_marker(floor: i32) -> Option<TilePos> {
 pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Tile)> {
     use crate::game::jar::WATER;
     use ResourceKind::{Actor, Enemy, Environment};
+    let site = Location { floor, at };
+    if [
+        crate::game::wizard::east_seal::SEAL,
+        crate::game::wizard::west_seal::SEAL,
+    ]
+    .contains(&site)
+    {
+        return Some((Environment, 34, Tile::Blocker(Blocker::MagicDoor)));
+    }
+    if site == crate::game::demon::TRIGGER {
+        return Some((Environment, 35, Tile::Blocker(Blocker::SorcererTrigger)));
+    }
     if (floor, at) == (WATER.site.floor, WATER.site.at) {
         return Some((Actor, WATER.actor, Tile::Story(WATER.offer)));
     }
@@ -139,7 +151,6 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (43, 10, 4) => (ResourceKind::Item, 5, Tile::Item(ItemKind::Potion(200))),
         (43, 9, 3) => (ResourceKind::Item, 1, Tile::Item(ItemKind::YellowKey)),
         (43, 10, 0) => (ResourceKind::Item, 2, Tile::Item(ItemKind::BlueKey)),
-        (43, 9, 1) => (Enemy, 29, Tile::Blocker(Blocker::DormantEnemy(29))),
         (42, 5, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (42, 0, 10) => (Environment, 7, Tile::Stairs(Stair::Up)),
         (42, 4, 1) => (
@@ -159,7 +170,7 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
         (42, 2, 0) => (ResourceKind::Item, 8, Tile::Item(ItemKind::BLUE_GEM)),
         (42, 0, 2) => (ResourceKind::Item, 6, Tile::Item(ItemKind::LARGE_POTION)),
         (42, 7, 6) => (Environment, 1, Tile::Door(DoorColor::Yellow)),
-        // The optional west-wing wall event is dormant in this slice.
+        // Permanent wall hosting the original remote High/flyer event.
         (41, 1, 10) => (Environment, 32, Tile::Wall),
         (40, 10, 0) => (Environment, 8, Tile::Stairs(Stair::Down)),
         (40, 5, 3) => (Environment, 3, Tile::Door(DoorColor::Red)),
@@ -453,6 +464,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == magic_guard::FLOOR {
         magic_guard::validate_layout(floor)?;
+        down_flyer::validate_layout(floor)?;
     }
     if id == 42 {
         crate::game::farewell::validate(floor)?;
@@ -488,6 +500,17 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
     if id == 43 {
         f43_high::validate(floor)?;
+        // Required original identity, independent of whether this row is on hold.
+        ensure!(
+            matches!(
+                floor.get([9, 1].into()),
+                Some(
+                    Tile::Enemy(EnemyTile { id: 29, .. })
+                        | Tile::Blocker(Blocker::DormantEnemy(29))
+                )
+            ),
+            "missing F43 east Vampire Bat"
+        );
         for (at, id) in [
             ([3, 7], 27),
             ([1, 6], 28),

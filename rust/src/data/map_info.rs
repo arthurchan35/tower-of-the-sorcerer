@@ -8,7 +8,26 @@ pub struct Point {
     pub y: f32,
 }
 
+/// A porting hold is not an authored lock or an alternative object identity.
+/// Only deferred rows carry a marker in the bundled map.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PortStatus {
+    #[default]
+    AsAuthored,
+    Deferred,
+}
+
+impl<'de> Deserialize<'de> for PortStatus {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "deferred" => Ok(Self::Deferred),
+            value => Err(serde::de::Error::unknown_variant(value, &["deferred"])),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MapResourceInfo {
     #[serde(rename = "Level")]
     pub level: i32,
@@ -18,6 +37,8 @@ pub struct MapResourceInfo {
     pub id: u32,
     #[serde(rename = "Point")]
     pub point: Point,
+    #[serde(rename = "PortStatus", default)]
+    pub port_status: PortStatus,
 }
 
 /// Shared envelope used by every JSON data file in `assets/data/`:
@@ -40,6 +61,30 @@ pub fn filter_floor(all: &[MapResourceInfo], level: i32) -> Vec<MapResourceInfo>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_explicit_deferred_marker_is_a_port_hold() {
+        let row = |suffix: &str| {
+            let json = format!(r#"{{"Level":41,"Type":0,"ID":1,"Point":{{"x":0,"y":0}}{suffix}}}"#);
+            serde_json::from_str::<MapResourceInfo>(&json)
+        };
+        assert_eq!(row("").unwrap().port_status, PortStatus::AsAuthored);
+        assert_eq!(
+            row(r#","PortStatus":"deferred""#).unwrap().port_status,
+            PortStatus::Deferred
+        );
+        for suffix in [
+            r#","PortStatus":"active""#,
+            r#","PortStatus":null"#,
+            r#","PortStatus":true"#,
+            r#","PortStatus":{"deferred":null}"#,
+            r#","PortStatus":["deferred"]"#,
+            r#","PortStauts":"deferred""#,
+            r#","PortStatus":"deferred","PortStatus":"deferred""#,
+        ] {
+            assert!(row(suffix).is_err(), "{suffix}");
+        }
+    }
 
     #[test]
     fn embedded_map_json_has_floor_one() {

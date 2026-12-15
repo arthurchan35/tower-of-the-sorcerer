@@ -1,6 +1,8 @@
 //! The eastern F47 High Wizard is the first Master4 with room to retreat.
 //! Its tile (not the sprite or a second position field) owns the encounter.
-use super::{Location, PlayerStats, SOUTH_PASSAGE, Tile, TilePos, Tower};
+use super::{Floor, Location, PlayerStats, SOUTH_PASSAGE, Tile, TilePos, Tower};
+use crate::game::DoorColor;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
 const fn site(row: i32) -> Location {
@@ -24,14 +26,27 @@ pub(crate) enum BombUse {
     F47EastHigh,
 }
 
+fn anchored(floor: &Floor) -> Option<Tile> {
+    match floor.get(ANCHOR.at) {
+        Some(&tile @ Tile::Enemy(e)) if e.id == ID && floor.get(PIN.at).is_none() => Some(tile),
+        _ => None,
+    }
+}
+
+pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
+    ensure!(
+        floor.get(GATE.at) == Some(&Tile::Door(DoorColor::Yellow))
+            && floor.get(APPROACH.at).is_none()
+            && anchored(floor).is_some(),
+        "invalid F47 east High, Yellow gate or retreat rail"
+    );
+    Ok(())
+}
+
 pub(crate) fn shift(tower: &mut Tower) -> bool {
-    let floor = tower.floor(SOUTH_PASSAGE);
-    let Some(&enemy @ Tile::Enemy(e)) = floor.get(ANCHOR.at) else {
+    let Some(enemy) = anchored(tower.floor(SOUTH_PASSAGE)) else {
         return false;
     };
-    if e.id != ID || floor.get(PIN.at).is_some() {
-        return false;
-    }
     tower.clear(ANCHOR);
     tower.set(PIN, enemy);
     true

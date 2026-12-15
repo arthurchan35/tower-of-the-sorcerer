@@ -1,8 +1,8 @@
 //! EventLevel41Wall1: two distinct Highs, one concealed wall and a loose
 //! reward. Persist the authored phases, not arbitrary walls/enemy coordinates.
 use super::{
-    GateOpening, ItemKind, Location, PlayerStats, Shield, Stair, Tile, TilePos, Tower, TurnRules,
-    gauntlet, magic_guard,
+    Floor, GateOpening, ItemKind, Location, PlayerStats, Shield, Stair, Tile, TilePos, Tower,
+    TurnRules, gauntlet, magic_guard,
 };
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ pub(super) const EAST_KEY: Location = site(7, 10);
 pub(super) const KEYS: [Location; 2] = [WEST_KEY, EAST_KEY];
 pub(super) const WEST_KEY_BERTHS: [Location; 2] = [site(2, 10), site(3, 9)];
 const EAST_KEY_BERTHS: [Location; 2] = [site(8, 10), PIN];
+pub(super) const HIGH_ID: u32 = 27;
 pub(super) const WEST: Location = site(1, 9);
 pub(super) const EAST: Location = site(9, 9);
 const SHIFT: Location = site(8, 9);
@@ -75,6 +76,19 @@ impl Phase {
             Self::Ground | Self::Held | Self::Spent => None,
         }
     }
+}
+
+/// The west victory, not a port hold, starts the eastern reveal and retreat.
+pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
+    ensure!(
+        matches!(floor.get(WEST.at), Some(Tile::Enemy(e)) if e.id == HIGH_ID)
+            && floor.get(EAST.at) == Some(&Tile::Wall)
+            && [SHIFT, PIN]
+                .into_iter()
+                .all(|site| floor.get(site.at).is_none()),
+        "invalid F41 Down Flyer High or eastern retreat"
+    );
+    Ok(())
 }
 
 pub(super) fn owns(s: Location) -> bool {
