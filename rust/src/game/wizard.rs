@@ -179,7 +179,7 @@ pub(super) const NW_BLUE: Location = Location {
 };
 
 /// Open ground and the two paid doors in F47's northwest passage. The
-/// merchant, western High Wizard and side gate stay solid.
+/// merchant and western High stay solid. The separately paid west wing is not a shortcut.
 pub(super) fn northwest(at: TilePos) -> bool {
     matches!((at.col, at.row), (1..=6, 10) | (1 | 3 | 5, 9) | (0, 3..=9))
 }
@@ -449,7 +449,17 @@ pub(super) fn deferred(floor: i32, at: TilePos, kind: ResourceKind, id: u32) -> 
         });
     }
     if floor == SOUTH_PASSAGE {
+        use super::tower::f47_treasury as room;
+        let s = Location { floor, at };
         return Some(match (kind, id) {
+            (Environment, 1) if s == room::YELLOW => return None,
+            (Environment, 2) if s == room::BLUE => return None,
+            (Enemy, 29) if s == room::BAT => return None,
+            (Enemy, 26) if s == room::APPRENTICE => return None,
+            (Item, 7) if s == room::ATTACK => return None,
+            (Item, 8) if s == room::DEFENSE => return None,
+            (Item, 2) if s == room::BLUE_KEY => return None,
+            (Item, 1) if s == room::YELLOW_KEY => return None,
             (Environment, 1)
                 if !matches!((at.col, at.row), (6, 0) | (10, 4) | (7, 7)) && at != NW_YELLOW.at =>
             {
@@ -638,7 +648,11 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         (SOUTH_PASSAGE, 7, 5 | 6) => cost(8, 5),
         // Both northern corridors still exit through the same eastern
         // Apprentice twice; a distant empty west tile is not a safe exit.
-        (SOUTH_PASSAGE, x, y) if (x >= 7 && y >= 7) || northwest(at) => cost(7, 6) + cost(8, 5),
+        (SOUTH_PASSAGE, x, y)
+            if (x >= 7 && y >= 7) || northwest(at) || super::tower::f47_treasury::inside(s) =>
+        {
+            cost(7, 6) + cost(8, 5)
+        }
         // Both inner cells exit through (7,5). Its High is pinned against masonry
         // from either cast berth; never count an untouched potion as retreat HP.
         (EAST_AISLE, 6, 4 | 5) => cost(7, 5),
@@ -751,6 +765,10 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
         return flat + 1 + i32::from(last_half);
     }
     let min = retreat_cost(tower, to, removed) + 1;
+    if super::tower::f47_treasury::inside(to) {
+        return super::tower::f47_treasury::local_cost(tower, to.at, removed)
+            .map_or(i32::MAX, |cost| min + cost);
+    }
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;
     }

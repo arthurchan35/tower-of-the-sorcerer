@@ -78,12 +78,11 @@ fn both_gates_persist_and_the_west_column_is_not_a_shortcut() {
         assert_eq!((r.hero, r.stats.health), (loc(47, 0, 9), starting_hp));
         restore(&mut r);
         r.follow("D4");
-        assert!(matches!(
-            r.step(Right),
-            ActionResult::BlockedBy {
-                blocker: Blocker::SealedGate(DoorColor::Yellow)
-            }
-        ));
+        // The independent west treasury is optional: leave its Yellow unpaid.
+        assert_eq!(
+            r.tower.floor(47).get([1, 5].into()),
+            Some(&Tile::Door(DoorColor::Yellow))
+        );
         r.follow("D2");
         assert!(matches!(
             r.step(Down),

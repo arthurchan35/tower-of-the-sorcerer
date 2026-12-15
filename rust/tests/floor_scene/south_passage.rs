@@ -31,7 +31,14 @@ fn the_passage_draws_and_consumes_exactly_its_paid_gate_and_two_items() {
         ([5, 1], "red_gem"),
         ([3, 1], "small_potion"),
         ([0, 2], "high_mage"),
+        ([1, 5], "door_yellow"),
         ([3, 3], "door_blue"),
+        ([2, 6], "great_bat"),
+        ([5, 6], "apprentice_mage"),
+        ([4, 3], "red_gem"),
+        ([5, 3], "blue_gem"),
+        ([4, 4], "blue_key"),
+        ([5, 4], "yellow_key"),
         ([7, 2], "great_slime"),
         ([10, 4], "door_yellow"),
         ([10, 5], "great_bat"),
@@ -48,6 +55,13 @@ fn the_passage_draws_and_consumes_exactly_its_paid_gate_and_two_items() {
         assert_eq!(
             (&drawn.image, &drawn.texture_atlas),
             (&source.image, &source.texture_atlas)
+        );
+    }
+    for at in [[2, 6], [5, 6]] {
+        assert!(
+            app.world()
+                .get::<SpriteAnimation>(tiles[&at.into()])
+                .is_some()
         );
     }
     let step = |app: &mut App, d| {
