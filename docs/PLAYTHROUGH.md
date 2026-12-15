@@ -203,6 +203,8 @@ One normal run returned from the F45 healer, then collected the original F41 wes
 
 With only two yellow keys, you can still clear the Slime King and the second door at **(6,10)**. The third door refuses you without spending anything. Go **left five, down, left** to retreat to (0,9); the two doors you paid stay open.
 
+**Save two yellow keys by fighting instead.** After the first northern yellow and the Slime King, turn down at **(5,10)**. Defeat the Black Knight at (5,8), step down to (5,7), then fight right at (6,7). Two more steps right pick up the **same** Jade Shield at (8,7). With 245 attack and 254 defense, each Knight costs 880 HP and pays 120 gold without the Lucky Coin; neither drops the shield. The two later yellow doors and the Magic Guard remain in place. You can turn back after either fight, or enter from the shield side if you already defeated the Magic Guard.
+
 **Center/rim shortcut.** The yellow door at **(7,5)** costs one carried yellow from either side. From **(6,5)** go **right three**: the door itself is safe, but a living Apprentice at (8,4) hits for 100 on entering (8,5). At (9,5), **right, up five, left twice, down three** reaches the Jade Shield from the east. You still pay the rim door at (10,6) and fight the guard at (8,10); the three northern yellow doors and the center potion can stay untouched. Conversely, from a paid north rim at **(10,7)**, **down twice, left five** reaches the +500 potion without opening the west door at (2,5) or fighting its Slime King. A loose key is not payment, and the game won’t spend your last safe way out: if returning would require another spell hit, keep enough HP to survive it.
 
 ### Floor 43: potion and keys on the east rim

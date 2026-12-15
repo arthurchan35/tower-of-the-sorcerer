@@ -128,7 +128,8 @@ const F41_UPPER_BAT: &str = "tower-f01-f50-v36";
 const F41_INNER_EAST: &str = "tower-f01-f50-v37";
 const F45_UPPER_BLUE: &str = "tower-f01-f50-v38";
 const F45_KNIGHT_CROSSOVER: &str = "tower-f01-f50-v39";
-pub(super) const CONTENT: &str = "tower-f01-f50-v40";
+const F45_WEST_SEAL: &str = "tower-f01-f50-v40";
+pub(super) const CONTENT: &str = "tower-f01-f50-v41";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -594,7 +595,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let west_seal_era = self.content == CONTENT;
+        let northern_knights_era = self.content == CONTENT;
+        let west_seal_era = northern_knights_era || self.content == F45_WEST_SEAL;
         let knight_crossover_era = west_seal_era || self.content == F45_KNIGHT_CROSSOVER;
         let attack_cache_era = knight_crossover_era || self.content == F45_UPPER_BLUE;
         let inner_era = attack_cache_era || self.content == F41_INNER_EAST;
@@ -919,6 +921,10 @@ impl Checkpoint {
         ensure!(
             early_yellow_era || !claims(|s| s == EARLY_YELLOW_MERCHANT),
             "F7 merchant was inactive in this revision"
+        );
+        ensure!(
+            northern_knights_era || !claims(f43_knights::inside),
+            "F43 northern Knights were sealed in this revision"
         );
         let link_claimed = claims(|s| s == super::f43_link::LINK);
         ensure!(
@@ -1987,7 +1993,10 @@ impl Checkpoint {
             if !removable || !empty(site) {
                 bail!("cell does not match the chapter at {site:?}");
             }
-            staged.clear(site);
+            // Neither a claimed Knight nor the Jade pickup may seed its own route.
+            if !f43_knights::KNIGHTS.contains(&site) && site != foothold::JADE_SHIELD {
+                staged.clear(site);
+            }
         }
         // The new west room and Flyer are still solid. Certify the old southeast
         // payments and east roster before they can witness any western receipt.
@@ -2248,6 +2257,9 @@ impl Checkpoint {
                 ),
             "unreachable F45 healing merchant"
         );
+        if f43_knights::KNIGHTS.into_iter().any(&empty) || took_jade_shield {
+            f43_knights::restore(&mut staged, empty, self.stats.attack)?;
+        }
         // With the link held shut, certify the paying side from F42, not
         // the saved pose or a return from F45. Only that witnessed side
         // can replace the old entrance proof for the *opposite* room.
