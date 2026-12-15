@@ -132,7 +132,8 @@ const F45_WEST_SEAL: &str = "tower-f01-f50-v40";
 const F43_NORTH_KNIGHTS: &str = "tower-f01-f50-v41";
 const F43_WEST_HIGH: &str = "tower-f01-f50-v42";
 const F47_TREASURY: &str = "tower-f01-f50-v43";
-pub(super) const CONTENT: &str = "tower-f01-f50-v44";
+const WEST_SHELVES: &str = "tower-f01-f50-v44";
+pub(super) const CONTENT: &str = "tower-f01-f50-v45";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -349,7 +350,12 @@ fn validate_blue_balance(
     }
     // Both F41 Blue refunds are behind their own costs; neither can contribute
     // independent credit for two more F47 Blues. The F2 payment can be bypassed by the Dragon.
-    if staged.floor(47).get(f47_treasury::BLUE.at).is_none() {
+    if staged.floor(47).get(f47_treasury::BLUE.at).is_none()
+        && matches!(
+            staged.floor(47).get(f47_treasury::UPPER.at),
+            Some(Tile::Door(_))
+        )
+    {
         ensure!(
             external_blue >= 2 + i64::from(!dragon_won),
             "F47 Blue cannot fund its own access"
@@ -606,7 +612,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let two_shelf_era = self.content == CONTENT;
+        let crossover = self.content == CONTENT;
+        let two_shelf_era = crossover || self.content == WEST_SHELVES;
         let treasury_era = two_shelf_era || self.content == F47_TREASURY;
         let west_high_era = treasury_era || self.content == F43_WEST_HIGH;
         let northern_knights_era = west_high_era || self.content == F43_NORTH_KNIGHTS;
@@ -825,6 +832,12 @@ impl Checkpoint {
             "F45 east guard corridor was sealed in this revision"
         );
         let treasury_claim = claims(f47_treasury::inside);
+        ensure!(
+            crossover
+                || (![f47_treasury::UPPER, f47_treasury::HIGH].contains(&self.hero)
+                    && self.cells.iter().all(|d| !f47_treasury::rail(d.site))),
+            "F47 treasury north rail before its revision"
+        );
         ensure!(
             treasury_era || !treasury_claim,
             "F47 west treasury was sealed in this revision"
@@ -1217,7 +1230,11 @@ impl Checkpoint {
         for d in &self.cells {
             ensure!(
                 !f47_treasury::inside(d.site)
-                    || f47_treasury::ROLES.contains(&d.site) && d.value == Cell::Empty,
+                    || (f47_treasury::ROLES.contains(&d.site) || d.site == f47_treasury::HIGH)
+                        && d.value == Cell::Empty
+                    || f47_treasury::rail(d.site)
+                        && d.site != f47_treasury::HIGH
+                        && d.value == Cell::Enemy(high::ID),
                 "invalid F47 treasury cell"
             );
             ensure!(
@@ -2386,7 +2403,9 @@ impl Checkpoint {
             "F48 lower west cache requires both paid Yellows, the cleared gallery and its own guard"
         );
         if treasury_claim {
-            f47_treasury::restore(&mut staged, empty, self.hero, self.stats.attack)?;
+            f47_treasury::project(&mut staged, empty, |s| {
+                changes.get(&s) == Some(&Cell::Enemy(high::ID))
+            })?;
         }
         if wizard_room_claim {
             north_room::restore(
@@ -2622,7 +2641,10 @@ impl Checkpoint {
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if staged.down_flyer == Some(down_flyer::Phase::Ground)
+                            if f47_treasury::inside(*s) {
+                                // Historical contact and current pose are checked by the rooted room witness.
+                                reachable.contains(&f47_treasury::MOUTH)
+                            } else if staged.down_flyer == Some(down_flyer::Phase::Ground)
                                 && s.floor == 41
                                 && matches!((s.at.col, s.at.row), (4 | 6, 7))
                             {
@@ -2722,10 +2744,19 @@ impl Checkpoint {
                     inner_y: n,
                     independent_b: independent_blue,
                     prison_blue: self.dragon.is_none(),
-                    room_blue: empty(f47_treasury::BLUE),
                 };
+                let goal = f47_treasury::Goal::new(
+                    &baseline,
+                    &staged,
+                    self.hero,
+                    took_sacred_shield,
+                    wearing_sacred,
+                    before_gem,
+                );
                 ensure!(
-                    f47_treasury::witness(&staged, &baseline, credits, before_gem, before_f43),
+                    f47_treasury::witness(
+                        &staged, &baseline, credits, before_gem, before_f43, &goal
+                    ),
                     "F47 treasury lacks a funded earlier route"
                 );
             }

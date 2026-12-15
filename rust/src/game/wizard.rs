@@ -380,7 +380,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     match id {
         ANTECHAMBER => west_attack::validate_layout(floor),
         EAST_AISLE => north_room::validate_layout(floor),
-        SOUTH_PASSAGE => high::validate_layout(floor),
+        SOUTH_PASSAGE => {
+            high::validate_layout(floor)?;
+            super::tower::f47_treasury::validate(floor)
+        }
         EAST_ENTRY => super::magic_guard::validate_central_ward(floor),
         _ => Ok(()),
     }
@@ -518,7 +521,7 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
     }
 }
 
-fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
+pub(super) fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
     let local = local_retreat_cost(to.floor, tower.floor(to.floor), to.at, defeated);
     // Follow the same authored return landings used during play. A new floor
     // cannot turn a still-live caster on an earlier floor into a free exit.
@@ -602,11 +605,10 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
             && super::magic_guard::f41_pair(floor);
         return flat + 1 + i32::from(last_half);
     }
-    let min = retreat_cost(tower, to, removed) + 1;
     if super::tower::f47_treasury::inside(to) {
-        return super::tower::f47_treasury::local_cost(tower, to.at, removed)
-            .map_or(i32::MAX, |cost| min + cost);
+        return super::tower::f47_treasury::minimum(tower, to, removed);
     }
+    let min = retreat_cost(tower, to, removed) + 1;
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;
     }
@@ -693,6 +695,9 @@ pub(super) fn admit(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, super::ActionResult> {
+    if super::tower::f47_treasury::inside(to) {
+        return super::tower::f47_treasury::admit(tower, to, stats, combat_loss, removed, true);
+    }
     if north_room::inside(to) {
         return north_room::admit(tower, to, stats, combat_loss, removed);
     }
@@ -724,6 +729,9 @@ pub(super) fn admit(
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     use super::tower::{f43_high, f43_link};
+    if super::tower::f47_treasury::inside(hero) {
+        return super::tower::f47_treasury::admit(tower, hero, stats, 0, None, false).is_ok();
+    }
     if north_room::inside(hero) {
         return north_room::can_retreat(tower, hero, stats);
     }
