@@ -3,7 +3,7 @@
 use super::*;
 use tower_of_the_sorcerer::{
     app_state::AppState,
-    game::{PlayerStats, StatusMessage, save_slot::SaveSlot, story::StoryBeat},
+    game::{PlayerStats, save_slot::SaveSlot, story::StoryBeat},
 };
 fn walk(app: &mut App, path: &str) {
     for leg in path.split_whitespace() {
@@ -35,7 +35,7 @@ fn up(app: &mut App) {
     app.update();
 }
 #[test]
-fn real_input_consumes_once_only_in_play_and_renders_only_the_one_live_ward() {
+fn real_input_consumes_once_only_in_play_and_renders_both_eligible_doors() {
     let mut app = game();
     let slot = manual::Slot::new("master-key-scene");
     std::fs::write(&slot.0, include_bytes!("../fixtures/f47-scroll-v22.json")).unwrap();
@@ -66,9 +66,6 @@ fn real_input_consumes_once_only_in_play_and_renders_only_the_one_live_ward() {
             .unwrap()
             .contains("Master Key [Y]")
     );
-    keys(&mut app, &[KeyCode::KeyY]);
-    assert!(app.world().resource::<StatusMessage>().0.contains("keep"));
-    up(&mut app);
     walk(&mut app, "D R2 U3 L4 D5 R9 U R U4 L");
     let pos = *app.world().get::<TilePos>(hero).unwrap();
     let stats = *app.world().get::<PlayerStats>(hero).unwrap();
@@ -94,8 +91,8 @@ fn real_input_consumes_once_only_in_play_and_renders_only_the_one_live_ward() {
             .contains("Master Key")
     );
     let after = tile_entities(app.world_mut());
-    assert_eq!(before.len(), after.len() + 1);
-    assert!(!after.contains_key(&[8, 5].into()));
+    assert_eq!(before.len(), after.len() + 2);
+    assert!(!after.contains_key(&[8, 5].into()) && !after.contains_key(&[6, 3].into()));
     assert!(after.iter().all(|(k, id)| before.get(k) == Some(id)));
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()

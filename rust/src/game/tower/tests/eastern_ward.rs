@@ -114,7 +114,7 @@ fn only_three_original_placements_and_two_genuine_pinned_cast_berths() {
 }
 
 #[test]
-fn the_optional_potion_only_funds_its_own_step_and_the_lower_gate_stays_sealed() {
+fn the_optional_potion_only_funds_its_own_step_and_assistance_cannot_pay_the_connector() {
     let mut r = mouth();
     pay(&mut r);
     r.stats.health = 200;

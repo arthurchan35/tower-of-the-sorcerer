@@ -347,12 +347,14 @@ fn the_73_authored_rows_open_the_restored_aisles_and_both_real_treasuries() {
         Some(&Tile::Item(ItemKind::MasterKey))
     );
     assert_eq!(floor.get([2, 4].into()), Some(&Tile::Wall));
-    for at in [[2, 7], [6, 3]] {
-        assert_eq!(
-            floor.get(at.into()),
-            Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
-        );
-    }
+    assert_eq!(
+        floor.get([6, 3].into()),
+        Some(&Tile::Door(DoorColor::Yellow))
+    );
+    assert_eq!(
+        floor.get([2, 7].into()),
+        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+    );
     let mut open = HashSet::new();
     let mut pending = vec![start];
     while let Some(at) = pending.pop() {
@@ -375,7 +377,7 @@ fn the_73_authored_rows_open_the_restored_aisles_and_both_real_treasuries() {
     let expected = (1..=9)
         .map(|y| [10, y].into())
         .chain([0, 1, 2, 4, 5, 7, 9, 10].map(|y| [9, y].into()))
-        .chain([[8, 5], [7, 5], [6, 5], [6, 4], [7, 4]].map(TilePos::from))
+        .chain([[8, 5], [7, 5], [6, 5], [6, 4], [7, 4], [6, 3]].map(TilePos::from))
         .chain([[8, 0], [7, 0], [7, 1], [6, 0], [6, 1], [6, 2]].map(TilePos::from))
         .chain((0..=5).map(|x| [x, 0].into()))
         .chain((1..=5).map(|y| [0, y].into()))

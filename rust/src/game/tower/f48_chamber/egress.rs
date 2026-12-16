@@ -21,7 +21,7 @@ fn exterior(t: &Tower, immune: bool) -> Option<i32> {
     let start = 1 + if immune {
         0
     } else {
-        wizard::retreat_cost(t, downstream, None)
+        wizard::retreat_cost(t, downstream, None)?
     };
     // Only current ground on the center aisle or paid top-row detour may
     // certify the exit. Do not cross a loose item, or seed the F49 stair.

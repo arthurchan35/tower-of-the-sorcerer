@@ -80,7 +80,7 @@ pub(super) const SYMMETRY_GATE: Location = Location {
     at: TilePos { col: 8, row: 0 },
 };
 
-/// Only this Yellow mouth and the six tiles beyond it exit via (9,0).
+/// The original symmetry room. An earned connector can provide another exit.
 pub(super) fn symmetry_room(site: Location) -> bool {
     site == SYMMETRY_GATE
         || (site.floor == EAST_AISLE && matches!((site.at.col, site.at.row), (6 | 7, 0..=2)))
@@ -411,6 +411,46 @@ pub(super) fn pulse_with(at: TilePos, tile: impl Fn(TilePos) -> Option<Tile>) ->
         .sum()
 }
 
+/// Price future spell arrivals on an already-earned stationary board. The
+/// caller supplies only this action's projected occupancy and true exits.
+pub(super) fn ground_exit_cost(
+    at: TilePos,
+    tile: impl Copy + Fn(TilePos) -> Option<Tile>,
+    exit: impl Fn(TilePos) -> bool,
+    immune: bool,
+) -> Option<i32> {
+    use Direction::*;
+    use std::{cmp::Reverse, collections::BinaryHeap};
+    let ground = |p: TilePos| p.in_bounds() && tile(p).is_none();
+    if !ground(at) {
+        return None;
+    }
+    let mut distances = [[i32::MAX; GRID_SIZE as usize]; GRID_SIZE as usize];
+    distances[at.row as usize][at.col as usize] = 0;
+    let mut pending = BinaryHeap::from([Reverse((0, at))]);
+    while let Some(Reverse((cost, p))) = pending.pop() {
+        if exit(p) {
+            return Some(cost);
+        }
+        if cost != distances[p.row as usize][p.col as usize] {
+            continue;
+        }
+        for next in [Left, Right, Up, Down]
+            .map(|d| p.step(d))
+            .into_iter()
+            .filter(|&n| ground(n))
+        {
+            let distance = cost + if immune { 0 } else { pulse_with(next, tile) };
+            let best = &mut distances[next.row as usize][next.col as usize];
+            if distance < *best {
+                *best = distance;
+                pending.push(Reverse((distance, next)));
+            }
+        }
+    }
+    None
+}
+
 /// HP cost from here back to the entrance, WITHOUT fighting another enemy.
 fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     let cost = |x, y| pulse(floor, TilePos::new(x, y), defeated);
@@ -526,7 +566,11 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
     }
 }
 
-pub(super) fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> i32 {
+pub(super) fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos>) -> Option<i32> {
+    use super::tower::f46_passage;
+    if f46_passage::affects(tower, to, defeated) {
+        return f46_passage::cost(tower, to, defeated);
+    }
     let local = local_retreat_cost(to.floor, tower.floor(to.floor), to.at, defeated);
     // Follow the same authored return landings used during play. A new floor
     // cannot turn a still-live caster on an earlier floor into a free exit.
@@ -539,9 +583,9 @@ pub(super) fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos
             floor: EAST_AISLE,
             at: [10, 1].into(),
         },
-        _ => return local,
+        _ => return Some(local),
     };
-    local + retreat_cost(tower, return_pad, None)
+    Some(local + retreat_cost(tower, return_pad, None)?)
 }
 
 /// Price only spells still ahead on the cheapest *earned* eastern route.
@@ -587,7 +631,7 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
             at: [0, 1].into(),
         };
         return local_retreat_cost(RED_ENTRY, tower.floor(RED_ENTRY), to.at, removed)
-            + minimum_after(tower, return_pad, None);
+            .saturating_add(minimum_after(tower, return_pad, None));
     }
     if to.floor == super::magic_guard::FLOOR {
         let floor = tower.floor(to.floor);
@@ -613,7 +657,10 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
     if super::tower::f47_treasury::inside(to) {
         return super::tower::f47_treasury::minimum(tower, to, removed);
     }
-    let min = retreat_cost(tower, to, removed) + 1;
+    let Some(cost) = retreat_cost(tower, to, removed) else {
+        return i32::MAX;
+    };
+    let min = cost + 1;
     if to.floor != EAST_ENTRY || !north_of_east_spell(to.at) {
         return min;
     }
@@ -680,7 +727,8 @@ pub(super) fn arrival(
         }
         _ => false,
     };
-    let needed_after_flat = minimum_after(tower, to, removed) * if halves { 2 } else { 1 };
+    let needed_after_flat =
+        minimum_after(tower, to, removed).saturating_mul(if halves { 2 } else { 1 });
     let shortage = needed_after_flat
         .saturating_add(incoming)
         .saturating_sub(stats.health - combat_loss);
@@ -691,7 +739,7 @@ pub(super) fn arrival(
     }
 }
 
-/// F43's center link and mobile High can change which physical exit is safe.
+/// A released link or mobile High can change which physical exit is safe.
 /// Charge the actual arrival, then price the already-open route after that turn.
 pub(super) fn admit(
     tower: &Tower,
@@ -700,6 +748,11 @@ pub(super) fn admit(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, super::ActionResult> {
+    if super::tower::f46_passage::affected_return(tower, to, removed)
+        .is_some_and(|(p, r)| super::tower::f46_passage::cost(tower, p, r).is_none())
+    {
+        return Err(super::ActionResult::Bumped);
+    }
     if super::tower::f48_chamber::inside(to) {
         return super::tower::f48_chamber::admit(tower, to, stats, combat_loss, removed, true);
     }
@@ -737,6 +790,11 @@ pub(super) fn admit(
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     use super::tower::{f43_high, f43_link};
+    if super::tower::f46_passage::affected_return(tower, hero, None)
+        .is_some_and(|(p, r)| super::tower::f46_passage::cost(tower, p, r).is_none())
+    {
+        return false;
+    }
     if super::tower::f48_chamber::inside(hero) {
         return super::tower::f48_chamber::safe_standing(tower, hero, stats);
     }
@@ -767,5 +825,6 @@ pub(super) fn can_retreat_before_center(
     hero: Location,
     stats: &PlayerStats,
 ) -> bool {
-    hero.floor != EAST_ENTRY || stats.health > retreat_cost(tower, hero, None)
+    hero.floor != EAST_ENTRY
+        || retreat_cost(tower, hero, None).is_some_and(|cost| stats.health > cost)
 }

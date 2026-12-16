@@ -2,7 +2,11 @@
 //! Story owners may reserve a real payment or supply a safe, stationary release.
 //! The southwest treasury itself is a corridor of ordinary encounters.
 mod funding;
-use super::{f43_high, f43_knights, f43_link, f47_treasury, foothold};
+use super::{
+    f43_high, f43_knights, f43_link,
+    f46_passage::{self, Berth},
+    f47_treasury, foothold,
+};
 use crate::game::{
     DoorColor, Floor, ItemKind, Location, PlayerStats, Tile, TilePos, Tower, TurnRules, clock,
     down_flyer, east_wing, flyer, guard_cache, knight_vault, magic_guard, wizard,
@@ -21,10 +25,10 @@ const fn at(x: i32, y: i32) -> Location {
 }
 pub(in crate::game) const BLUE: Location = at(5, 0);
 pub(in crate::game) const ITEM: Location = at(2, 3);
-const BLUE_PAYER: Location = at(6, 0);
+use f46_passage::BLUE_PAYER;
 const WARD_PAYER: Location = at(9, 5);
 
-/// Original masonry and both retained reverse mouths isolate this single pocket.
+/// The Blue mouth and original masonry enclose this single treasury pocket.
 pub(in crate::game) fn inside(p: Location) -> bool {
     p.floor == BLUE.floor
         && matches!(
@@ -71,7 +75,7 @@ fn ground(t: &Tower, s: Location, blocked: impl Fn(Location) -> bool) -> bool {
 pub(in crate::game) fn contact(t: &Tower, from: Location, target: Location, r: TurnRules) -> bool {
     from.floor == target.floor
         && standard(r)
-        && vacant(t, wizard::SYMMETRY_GATE)
+        && Berth::Treasury.routes(t).next().is_some()
         && (vacant(t, BLUE) || target == BLUE && from == BLUE_PAYER)
         && ground(t, from, |_| false)
 }
@@ -85,14 +89,56 @@ pub(super) fn validate_layout(f: &Floor) -> Result<()> {
     Ok(())
 }
 
+/// The catalogue in force at the actual use survives saving under a later
+/// content version. Unmarked uses are those recorded by v48.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+enum Catalogue {
+    #[default]
+    #[serde(rename = "v48")]
+    Original,
+    #[serde(rename = "v49")]
+    WithConnector,
+}
+impl Catalogue {
+    fn original(&self) -> bool {
+        *self == Self::Original
+    }
+    fn includes(self, s: Location) -> bool {
+        self != Self::Original || s != f46_passage::CONNECTOR
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(in crate::game) struct Use {
     pub(super) origin: Location,
+    #[serde(default, skip_serializing_if = "Catalogue::original")]
+    catalogue: Catalogue,
     /// Stable, canonical board order. Never includes a hand-paid or clock door.
     pub(super) doors: Vec<TilePos>,
 }
 impl Use {
+    pub(super) fn legacy(&self) -> bool {
+        self.catalogue.original()
+    }
+    /// Evaluate both original use and prior acquisition on the *pre*-use
+    /// board. A subsequently hand-opened connector did not exist for v48.
+    fn before<R>(&self, t: &mut Tower, evaluate: impl FnOnce(&mut Tower) -> R) -> R {
+        let historical = self.legacy() && vacant(t, f46_passage::CONNECTOR);
+        let positions = || {
+            self.doors
+                .iter()
+                .map(|&at| Location { at, ..self.origin })
+                .chain(historical.then_some(f46_passage::CONNECTOR))
+        };
+        for p in positions() {
+            t.set(p, Tile::Door(DoorColor::Yellow));
+        }
+        let r = evaluate(t);
+        for p in positions() {
+            t.clear(p);
+        }
+        r
+    }
     pub(super) fn opened(&self, p: Location) -> bool {
         self.origin.floor == p.floor && self.doors.binary_search(&p.at).is_ok()
     }
@@ -158,12 +204,18 @@ fn release(t: &Tower, from: Location, door: Location, stats: &PlayerStats) -> bo
     }
 }
 /// Inspect every current Yellow before changing any one of them.
-fn candidates(t: &Tower, from: Location, stats: &PlayerStats) -> Vec<TilePos> {
+fn candidates(
+    t: &Tower,
+    from: Location,
+    stats: &PlayerStats,
+    catalogue: Catalogue,
+) -> Vec<TilePos> {
     let mut found: Vec<_> = t
         .floor(from.floor)
         .iter()
         .filter_map(|(at, tile)| {
             (*tile == Tile::Door(DoorColor::Yellow)
+                && catalogue.includes(Location { at, ..from })
                 && release(t, from, Location { at, ..from }, stats))
             .then_some(at)
         })
@@ -189,7 +241,8 @@ pub(in crate::game) fn use_key(
     if !standard(r) {
         return Err(Refusal::Ground);
     }
-    let doors = candidates(t, from, stats);
+    let catalogue = Catalogue::WithConnector;
+    let doors = candidates(t, from, stats, catalogue);
     if doors.is_empty() {
         return Err(Refusal::NoDoors);
     }
@@ -205,6 +258,7 @@ pub(in crate::game) fn use_key(
     }
     t.master_key = Some(Use {
         origin: from,
+        catalogue,
         doors,
     });
     Ok(patches)
@@ -231,8 +285,10 @@ pub(super) fn restore_room(t: &Tower, base: &Tower, hero: Location, power: i32) 
         return Ok(());
     }
     ensure!(
-        vacant(t, wizard::SYMMETRY_GATE) && vacant(t, BLUE) && ground(t, BLUE_PAYER, |p| p == BLUE),
-        "F46 treasury needs its two paid doors and real F45 entrance"
+        Berth::Treasury.routes(t).next().is_some()
+            && vacant(t, BLUE)
+            && ground(t, BLUE_PAYER, |p| p == BLUE),
+        "F46 treasury needs a rooted Yellow route and its own Blue"
     );
     let prefix = foothold::walkable_avoiding(t, BLUE_PAYER, 46..=46, false, |s| {
         s != BLUE_PAYER && !inside(s)
@@ -289,21 +345,15 @@ pub(super) fn restore_use(
         positions.iter().all(|&s| s.at.in_bounds()
             && base.floor(s.floor).get(s.at) == Some(&Tile::Door(DoorColor::Yellow))
             && vacant(t, s)
+            && u.catalogue.includes(s)
             && policy(s) != Policy::Hand),
         "invalid Master Key target"
     );
-    // Reclose the entire batch simultaneously. No selected door can support the
-    // earlier origin; candidate enumeration then sees the exact outstanding set.
-    for &s in &positions {
-        t.set(s, Tile::Door(DoorColor::Yellow));
-    }
     ensure!(
-        ground(t, u.origin, mutable_berth) && u.doors == candidates(t, u.origin, stats),
+        u.before(t, |before| ground(before, u.origin, mutable_berth)
+            && u.doors == candidates(before, u.origin, stats, u.catalogue)),
         "Master Key origin or exact batch not independently reachable"
     );
-    for &s in &positions {
-        t.clear(s);
-    }
     t.master_key = Some(u);
     Ok(())
 }
@@ -330,6 +380,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(count, [170, 62, 1]);
+        assert_eq!(count, [171, 62, 1]);
     }
 }

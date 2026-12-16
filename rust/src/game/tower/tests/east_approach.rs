@@ -22,16 +22,25 @@ pub(super) enum CacheRoute {
 use CacheRoute::*;
 
 pub(super) fn entrance(route: CacheRoute) -> Run {
-    itinerary(route, false)
+    itinerary(route, Stop::F47)
 }
 
 /// Stop the existing late-game supply itinerary on its first F43 landing,
 /// before either route has spent a key or changed a tile on this floor.
 pub(super) fn first_f43_funded() -> Run {
-    itinerary(FundF49Highs, true)
+    itinerary(FundF49Highs, Stop::F43)
 }
 
-fn itinerary(route: CacheRoute, first_f43: bool) -> Run {
+pub(super) fn first_f46() -> Run {
+    itinerary(CarryBomb, Stop::F46)
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Stop {
+    F43,
+    F46,
+    F47,
+}
+fn itinerary(route: CacheRoute, stop: Stop) -> Run {
     static FIRST_F43: OnceLock<Value> = OnceLock::new();
     static FUNDED: OnceLock<Value> = OnceLock::new();
     static NO_YELLOW: OnceLock<Value> = OnceLock::new();
@@ -50,7 +59,10 @@ fn itinerary(route: CacheRoute, first_f43: bool) -> Run {
     let strong = route == FundStairApproach || shortcut;
     let tight = route == SpendSpareKeys;
     let spare = route == SaveBlueForF48 || strong;
-    let cache = if first_f43 {
+    static FIRST_F46: OnceLock<Value> = OnceLock::new();
+    let cache = if stop == Stop::F46 {
+        &FIRST_F46
+    } else if stop == Stop::F43 {
         &FIRST_F43
     } else {
         match route {
@@ -187,7 +199,7 @@ fn itinerary(route: CacheRoute, first_f43: bool) -> Run {
         }
         super::captain_farewell::encounter(&mut r);
         r.follow("R U5 L3 U4 L2");
-        if first_f43 {
+        if stop==Stop::F43 {
             assert_eq!((r.hero,r.stats.health,r.stats.attack,r.stats.defense,r.stats.gold,r.stats.yellow_keys,r.stats.blue_keys),
                 (loc(43,0,9),3993,192,248,203,5,4));
             return save(&r);
@@ -197,7 +209,9 @@ fn itinerary(route: CacheRoute, first_f43: bool) -> Run {
             // F45's optional central yellow and the first SW F47 yellow.
             r.follow("R4 D U L4");
         }
-        r.follow("R9 D8 D");
+        r.follow("R9");
+        if stop==Stop::F46 {return save(&r);}
+        r.follow("D8 D");
         if tight {
             r.follow("L3 R3");
         }

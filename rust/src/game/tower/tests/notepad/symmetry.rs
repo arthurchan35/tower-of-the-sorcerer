@@ -73,12 +73,11 @@ fn a_paid_f45_root_opens_two_advice_berths_without_paying_the_treasury_blue() {
     let snap = |r: &Run, site: Location| r.tower.floor(site.floor).get(site.at).cloned();
     assert_eq!(snap(&r, GATE), Some(Tile::Door(DoorColor::Yellow)));
     assert_eq!(snap(&r, TREASURY_BLUE), Some(Tile::Door(DoorColor::Blue)));
-    for (x, y) in [(6, 3), (2, 7)] {
-        assert_eq!(
-            snap(&r, loc(46, x, y)),
-            Some(Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
-        );
-    }
+    assert_eq!(snap(&r, loc(46, 6, 3)), Some(Tile::Door(DoorColor::Yellow)));
+    assert_eq!(
+        snap(&r, loc(46, 2, 7)),
+        Some(Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+    );
     assert_eq!(snap(&r, GOLDEN_GATE), Some(Tile::Door(DoorColor::Blue)));
     assert_eq!(
         snap(&r, GOLDEN.site),

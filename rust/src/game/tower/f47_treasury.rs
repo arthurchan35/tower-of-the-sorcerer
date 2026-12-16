@@ -30,14 +30,13 @@ const fn site(col: i32, row: i32) -> Location {
 }
 /// Unavoidable historical payments, not every optional open door on these
 /// floors. Visiting F42 for the first time predates the F41 cut and Page travel.
-pub(super) const PRIOR_YELLOWS: [Location; 12] = [
+pub(super) const PRIOR_YELLOWS: [Location; 11] = [
     on(41, 5, 2),
     on(41, 5, 3),
     on(41, 5, 4),
     on(42, 3, 6),
     on(42, 2, 8),
     on(43, 0, 3),
-    on(46, 10, 3),
     on(46, 10, 6),
     on(46, 10, 8),
     EAST_OUTER,
@@ -46,7 +45,7 @@ pub(super) const PRIOR_YELLOWS: [Location; 12] = [
 ];
 pub(super) const EAST_OUTER: Location = site(10, 4);
 pub(super) fn prior_yellow(s: Location) -> bool {
-    PRIOR_YELLOWS.contains(&s)
+    PRIOR_YELLOWS.contains(&s) || s == super::f46_passage::EAST
 }
 pub(in crate::game) const YELLOW: Location = site(1, 5);
 pub(in crate::game) const BLUE: Location = site(3, 3);
@@ -109,10 +108,14 @@ fn empty(t: &Tower, s: Location) -> bool {
 /// return or new room as a seed. A displaced-but-still-live east High
 /// blocks the paid northwest corridor just as in the previous revision.
 pub(super) fn rooted(t: &Tower) -> bool {
-    PRIOR_YELLOWS
-        .into_iter()
-        .chain([wizard::NW_BLUE, wizard::high::ANCHOR, wizard::high::PIN])
-        .all(|s| empty(t, s))
+    super::f46_passage::Berth::Upstairs
+        .routes(t)
+        .next()
+        .is_some()
+        && PRIOR_YELLOWS
+            .into_iter()
+            .chain([wizard::NW_BLUE, wizard::high::ANCHOR, wizard::high::PIN])
+            .all(|s| empty(t, s))
         && t.early_landing(45, 46).is_some_and(|entry| {
             foothold::walkable_avoiding(t, entry, 46..=47, false, inside).contains(&MOUTH)
         })

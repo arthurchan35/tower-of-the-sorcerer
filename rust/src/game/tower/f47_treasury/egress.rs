@@ -46,7 +46,7 @@ fn reserve(
     let exterior = if immune {
         0
     } else {
-        wizard::retreat_cost(t, at, removed)
+        wizard::retreat_cost(t, at, removed)?
     };
     let mut best = HashMap::from([((at.at, body), 0)]);
     let mut queue = BinaryHeap::from([Reverse((0, at.at, body))]);
