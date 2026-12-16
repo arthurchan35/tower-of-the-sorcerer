@@ -84,6 +84,8 @@ pub struct Tower {
     pub(super) earthquake: Option<super::earthquake::Scroll>,
     pub(super) clock: Option<super::clock::Face>,
     pub(super) flyer: Option<super::flyer::Flyer>,
+    /// Displaced F41 body not encoded by an original stable phase.
+    pub(super) wing_body: Option<TilePos>,
     pub(super) down_flyer: Option<super::down_flyer::Phase>,
     pub(super) down_high: EnemyTile,
     pub(super) visited_f42: bool,
@@ -366,6 +368,7 @@ impl Tower {
             flyer: None,
             stair_visits: None,
             down_flyer: None,
+            wing_body: None,
             visited_f42: false,
             down_high: EnemyTile {
                 id: super::down_flyer::HIGH_ID,

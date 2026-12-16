@@ -1,4 +1,4 @@
-//! The small dead end behind the western High. The two lower Yellows stay sealed.
+//! The west ledge has two genuine approaches. Its potion never pays for entry.
 use super::{Location, Tower, TurnRules, WEST, clear, may_touch as rooted, site, west_wing_open};
 use anyhow::{Result, ensure};
 
@@ -15,6 +15,15 @@ pub(in crate::game) fn may_touch(
     target: Location,
     rules: TurnRules,
 ) -> bool {
+    if super::wing::active(t) {
+        return inside(target)
+            && super::wing::DIRS
+                .into_iter()
+                .any(|d| from.at.step(d) == target.at)
+            && (target == GATE || clear(t, GATE))
+            && clear(t, site(4, 5))
+            && rooted(t, from, rules);
+    }
     let approach = match target {
         GATE => from == WEST,
         POTION => from == GATE && clear(t, GATE),

@@ -121,7 +121,7 @@ fn liquid(t: &Tower) -> bool {
         && region(t, 12, Some(jar::FIRE.site)).contains(&site(12, 5, 1))
 }
 const F47_EAST_KEYS: [Location; 3] = [site(47, 7, 5), site(47, 10, 10), site(47, 10, 8)];
-const EAST_PREFIX: u16 = (1 << 12) | (1 << 13);
+const EAST_PREFIX: u32 = (1 << 12) | (1 << 13);
 /// These three original loose Ys can be reached *before* the Key, but never
 /// before their own eastern payments/guard. The western treasury already
 /// charges these same two Ys; identify them once, not again on each visit.
@@ -182,7 +182,14 @@ impl SourcesAt {
         bank
     }
 }
-fn sources_at(t: &Tower, base: &Tower, src: &Sources, power: i32, pre43: i32) -> SourcesAt {
+fn sources_at(
+    t: &Tower,
+    base: &Tower,
+    src: &Sources,
+    power: i32,
+    pre43: i32,
+    modern: bool,
+) -> SourcesAt {
     let mut areas = HashMap::new();
     let mut trades = Collections::default();
     let cash = liquid(t);
@@ -231,22 +238,69 @@ fn sources_at(t: &Tower, base: &Tower, src: &Sources, power: i32, pre43: i32) ->
     {
         trades.receipt(9, 1 << 7, (1, 0), (n(&down_flyer::inner_east::KEYS), 0));
     }
-    if (claim(down_flyer::WEST_KEY) || claim(down_flyer::EAST_KEY)) && strong(site(41, 2, 6)) {
-        trades.receipt(
-            10,
-            1 << 6,
-            (1, 0),
-            (0, i64::from(claim(down_flyer::WEST_KEY))),
-        );
-    }
-    if claim(down_flyer::EAST_KEY) {
-        trades.receipt(11, (1 << 7) | (1 << 10), (3, 0), (0, 1));
+    if modern {
+        wing_refunds(&mut trades, t, base, power);
+    } else {
+        if (claim(down_flyer::WEST_KEY) || claim(down_flyer::EAST_KEY)) && strong(site(41, 2, 6)) {
+            trades.receipt(
+                10,
+                1 << 6,
+                (1, 0),
+                (0, i64::from(claim(down_flyer::WEST_KEY))),
+            );
+        }
+        if claim(down_flyer::EAST_KEY) {
+            trades.receipt(11, (1 << 7) | (1 << 10), (3, 0), (0, 1));
+        }
     }
     SourcesAt {
         loose: (y, b),
         trades,
         east: east_rebates(t, base, pre43),
     }
+}
+fn wing_refunds(trades: &mut Collections, t: &Tower, base: &Tower, power: i32) {
+    let seen = down_flyer::history::evidence(t, base, power, vacant(t, flyer::SHIELD));
+    for mask in seen.west_key {
+        trades.wing(10, 1 << 6, mask, 1);
+    }
+    for mask in seen.west_fight {
+        trades.wing(15, 1 << 6, mask, 0);
+    }
+    for mask in seen.east_alone {
+        trades.wing(11, 1 << 7, mask << 4, 1);
+    }
+    for mask in seen.east_after_west {
+        trades.wing(11, (1 << 7) | (1 << 15), mask << 4, 1);
+    }
+}
+/// Spare funds after optional F41 credits, before a later F47 transfer.
+/// The two Blues are paid once; the eastern refund can now come first.
+pub(in crate::game::tower) fn wing_budgets(
+    t: &Tower,
+    base: &Tower,
+    power: i32,
+    inner: i64,
+    bank: (i64, i64),
+) -> Vec<(i64, i64)> {
+    let mut trades = Collections::default();
+    for (bit, x) in [(6, 4), (7, 6)] {
+        if vacant(t, site(41, x, 5)) {
+            trades.receipt(bit, 0, (0, 1), (0, 0));
+        }
+    }
+    if inner > 0 {
+        trades.receipt(9, 1 << 7, (1, 0), (inner, 0));
+    }
+    wing_refunds(&mut trades, t, base, power);
+    let mut out = trades
+        .visits(0)
+        .into_iter()
+        .filter_map(|v| v.apply(bank))
+        .collect::<Vec<_>>();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 fn crossing(t: &Tower, base: &Tower, power: i32) -> Vec<Wallet> {
     let fixed = f47_treasury::PRIOR_YELLOWS
@@ -465,14 +519,15 @@ pub(in crate::game::tower) fn witness(
     pre43: i32,
     goal: Option<&f47_treasury::Goal>,
 ) -> bool {
-    let post = sources_at(t, base, &src, power, pre43);
+    let modern = down_flyer::wing::active(t);
+    let post = sources_at(t, base, &src, power, pre43, modern);
     let post_exits = Berth::Upstairs
         .routes(t)
         .map(|m| (m, m.paid(t)))
         .collect::<Vec<_>>();
     let receipt = t.master_key.take();
     let earlier = |t: &mut Tower| {
-        let pre = sources_at(t, base, &src, power, pre43);
+        let pre = sources_at(t, base, &src, power, pre43, modern);
         let ascent = receipt.as_ref().is_none_or(|u| {
             let f = u.origin.floor;
             f >= 46
@@ -629,7 +684,9 @@ pub(in crate::game::tower) fn old_ground_credits(
     sites: &[Location],
 ) -> i64 {
     let src = Sources(sites.iter().map(|&s| (s, (1, 0), false)).collect());
-    sources_at(t, base, &src, 242, 242).loose.0
+    sources_at(t, base, &src, 242, 242, down_flyer::wing::active(t))
+        .loose
+        .0
 }
 
 #[cfg(test)]

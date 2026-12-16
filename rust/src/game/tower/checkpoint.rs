@@ -138,7 +138,8 @@ const F48_CHAMBER: &str = "tower-f01-f50-v46";
 const CORRIDOR_BATS: &str = "tower-f01-f50-v47";
 const MASTER_KEY: &str = "tower-f01-f50-v48";
 const WARD_PASSAGE: &str = "tower-f01-f50-v49";
-pub(super) const CONTENT: &str = "tower-f01-f50-v50";
+const NORTHWEST_ENTRY: &str = "tower-f01-f50-v50";
+pub(super) const CONTENT: &str = "tower-f01-f50-v51";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -188,6 +189,8 @@ pub(crate) struct Checkpoint {
     stair_visits: Option<scepter::Visits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     down_flyer: Option<down_flyer::Phase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wing_body: Option<TilePos>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     visited_f42: bool,
     #[serde(default, skip_serializing)]
@@ -361,10 +364,19 @@ impl YellowFunding {
     }
 }
 
+/// Only independently bought wing entrances can issue their one loose Blue.
+/// Before the connector the East route also required the historical West
+/// reveal. No aggregate pair of refunds can bootstrap the very first Blue.
+fn wing_blue_order(outside: i64, prison: bool, taken: [bool; 2], east_alone: bool) -> bool {
+    let first = outside - i64::from(prison);
+    (!taken[0] || first >= 1)
+        && (!taken[1] || first >= 1 && (east_alone || first + i64::from(taken[0]) >= 2))
+}
+
 fn validate_blue_balance(
     baseline: &Tower,
     staged: &Tower,
-    wallet: u32,
+    stats: &PlayerStats,
     [west_key_taken, east_key_taken]: [bool; 2],
     dragon_won: bool,
 ) -> Result<i64> {
@@ -406,19 +418,31 @@ fn validate_blue_balance(
     // Pay the F41 Blue before picking up its refund. Without the Dragon victory,
     // reaching F41 also required the earlier F2 prison Blue. Other optional
     // Blue doors (even on earlier floors) can be paid *after* this pickup.
-    let required_credits = if dragon_won { 1 } else { 2 };
+    let east_alone = east_key_taken
+        && down_flyer::wing::active(staged)
+        && !down_flyer::history::evidence(
+            staged,
+            baseline,
+            stats.attack,
+            staged.floor(flyer::FLOOR).get(flyer::SHIELD.at).is_none(),
+        )
+        .east_alone
+        .is_empty();
     ensure!(
-        !west_key_taken || external_blue >= required_credits,
+        !west_key_taken || wing_blue_order(external_blue, !dragon_won, [true, false], false),
         "F41 west key cannot fund its own access"
     );
-    // West can fund East, but East cannot fund either entrance. A sufficient
-    // independent balance permits either pickup order without a new save flag.
     ensure!(
-        !east_key_taken || external_blue + i64::from(west_key_taken) > required_credits,
+        wing_blue_order(
+            external_blue,
+            !dragon_won,
+            [west_key_taken, east_key_taken],
+            east_alone
+        ),
         "F41 east key cannot fund its own access"
     );
     ensure!(
-        blue_balance == i64::from(wallet),
+        blue_balance == i64::from(stats.blue_keys),
         "blue-key pickups, sales and paid doors do not balance"
     );
     Ok(external_blue)
@@ -570,6 +594,7 @@ impl Checkpoint {
             // The temporary summoned door overlays a permanently earned static opening.
             let actual = if (site == crate::game::guard_gate::F49_UPPER && demon.is_some())
                 || north_room::east_body(tower, site)
+                || (site.floor == 41 && tower.wing_body == Some(site.at))
             {
                 None
             } else {
@@ -598,6 +623,7 @@ impl Checkpoint {
             clock: tower.clock,
             stair_visits: tower.stair_visits,
             down_flyer: tower.down_flyer,
+            wing_body: tower.wing_body,
             visited_f42: tower.visited_f42,
             f6_merchant_note: None,
             f4_guard_note: None,
@@ -657,7 +683,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let second_entrance = self.content == CONTENT;
+        let wing_era = self.content == CONTENT;
+        let second_entrance = wing_era || self.content == NORTHWEST_ENTRY;
         let passage_era = second_entrance || self.content == WARD_PASSAGE;
         let key_era = passage_era || self.content == MASTER_KEY;
         let corridor_bats = key_era || self.content == CORRIDOR_BATS;
@@ -905,6 +932,13 @@ impl Checkpoint {
                         .as_ref()
                         .is_none_or(|u| !u.current_catalogue())),
             "F46 northwest second entrance before its revision"
+        );
+        use down_flyer::wing::CONNECTORS;
+        let wing_history = claims(|s| CONNECTORS.contains(&s)) || self.wing_body.is_some();
+        ensure!(
+            wing_era
+                || !wing_history && self.master_key.as_ref().is_none_or(|u| !u.includes_wings()),
+            "F41 connectors or displaced High before its revision"
         );
         let wizard_room_claim = claims(north_room::inside) || self.f46_northwest_high.is_some();
         ensure!(
@@ -1283,7 +1317,7 @@ impl Checkpoint {
             .max(if self.archmage.is_some() { 25 } else { 0 })
             .max(if self.visited_f42 {
                 42
-            } else if self.down_flyer.is_some() {
+            } else if self.down_flyer.is_some() || self.wing_body.is_some() {
                 41
             } else {
                 0
@@ -2255,29 +2289,43 @@ impl Checkpoint {
             dragon::release(&mut staged, won);
         }
         clock::restore(&mut staged, self.clock)?;
-        down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
-        // Prove the single-berth leaf while both wing keys are still solid.
-        // Clearing this dead end never connects two previously separate cells.
-        if northeast_potion_claim {
-            ensure!(
-                empty(down_flyer::NORTHEAST_POTION),
-                "F41 northeast potion not collected"
-            );
-            down_flyer::restore_potion(&mut staged)?;
-        }
         let f41_keys_taken = down_flyer::KEYS.map(empty);
-        down_flyer::restore_keys(&mut staged, f41_keys_taken)?;
-        // Neither the leaf nor its paid door can authenticate the West High, cut or keys.
-        if northwest_claim {
-            ensure!(
-                !northwest::inside(self.hero) || empty(self.hero),
-                "uncleared F41 northwest footing"
-            );
-            northwest::restore(
+        if wing_history {
+            down_flyer::history::restore(
                 &mut staged,
-                empty(northwest::GATE),
-                empty(northwest::POTION),
+                &baseline,
+                self.down_flyer,
+                self.wing_body,
+                self.visited_f42,
+                &self.stats,
+                self.hero,
+                empty,
+                |p| self.master_key.as_ref().is_some_and(|u| u.opened(p)),
             )?;
+        } else {
+            down_flyer::restore(&mut staged, self.down_flyer, self.visited_f42, &self.stats)?;
+            // Prove the single-berth leaf while both wing keys are still solid.
+            // Clearing this dead end never connects two previously separate cells.
+            if northeast_potion_claim {
+                ensure!(
+                    empty(down_flyer::NORTHEAST_POTION),
+                    "F41 northeast potion not collected"
+                );
+                down_flyer::restore_potion(&mut staged)?;
+            }
+            down_flyer::restore_keys(&mut staged, f41_keys_taken)?;
+            // Neither the leaf nor its paid door can authenticate the West High, cut or keys.
+            if northwest_claim {
+                ensure!(
+                    !northwest::inside(self.hero) || empty(self.hero),
+                    "uncleared F41 northwest footing"
+                );
+                northwest::restore(
+                    &mut staged,
+                    empty(northwest::GATE),
+                    empty(northwest::POTION),
+                )?;
+            }
         }
         if bat_cache_claim {
             southeast::restore(&mut staged, empty, self.stats.attack)?;
@@ -2742,6 +2790,7 @@ impl Checkpoint {
                     // The paid chamber's exact pose/history above is stronger
                     // than a static flood with its movable High held fixed.
                     || f48_chamber::inside(self.hero) && reachable.contains(&f48_chamber::MOUTH)
+                    || wing_history && down_flyer::history::upper_pose(self.hero) && reachable.contains(&down_flyer::NORTH)
                     || reachable.contains(&self.hero))
                     && breach.is_none_or(|b| reachable.contains(&b.approach))
                     && changes
@@ -2754,6 +2803,9 @@ impl Checkpoint {
                             } else if *s == north_room::GATE && north_room::east_body(&staged, *s) {
                                 // Local history proved the ordinary paid Yellow under the one live body.
                                 reachable.contains(&north_room::SOUTH_BERTH)
+                            } else if wing_history && down_flyer::history::owns(*s) {
+                                // Historical contact was replayed with the real occupying body.
+                                *cell == Cell::Empty && reachable.contains(&down_flyer::NORTH)
                             } else if f48_chamber::inside(*s) {
                                 reachable.contains(&f48_chamber::MOUTH)
                             } else if f47_treasury::inside(*s) {
@@ -2846,7 +2898,7 @@ impl Checkpoint {
             let independent_blue = validate_blue_balance(
                 &baseline,
                 &staged,
-                self.stats.blue_keys,
+                &self.stats,
                 f41_keys_taken,
                 self.dragon.is_some(),
             )?;
@@ -3070,6 +3122,25 @@ mod tests {
         assert_eq!(f.independent, sales + 1);
     }
 
+    fn old_blue_balance(
+        baseline: &Tower,
+        staged: &Tower,
+        wallet: u32,
+        taken: [bool; 2],
+        dragon: bool,
+    ) -> Result<i64> {
+        validate_blue_balance(
+            baseline,
+            staged,
+            &PlayerStats {
+                blue_keys: wallet,
+                ..Default::default()
+            },
+            taken,
+            dragon,
+        )
+    }
+
     #[test]
     fn west_blue_cannot_pay_its_own_gate_or_the_earlier_rescue() {
         let site = |floor, col, row| Location {
@@ -3099,30 +3170,30 @@ mod tests {
         staged.clear(west_gate);
         // The purse is balanced. The only claimed key is past its own paid gate.
         assert!(
-            validate_blue_balance(&baseline, &staged, 0, [true, false], true)
+            old_blue_balance(&baseline, &staged, 0, [true, false], true)
                 .unwrap_err()
                 .to_string()
                 .contains("cannot fund its own access")
         );
         staged.clear(early_blue);
-        validate_blue_balance(&baseline, &staged, 1, [true, false], true).unwrap();
+        old_blue_balance(&baseline, &staged, 1, [true, false], true).unwrap();
 
         // Without the Dragon victory, the first Blue was already spent to
         // release the thief. That same credit cannot also open the west wing.
         staged.clear(late_thief::BLUE);
         assert!(
-            validate_blue_balance(&baseline, &staged, 0, [true, false], false)
+            old_blue_balance(&baseline, &staged, 0, [true, false], false)
                 .unwrap_err()
                 .to_string()
                 .contains("cannot fund its own access")
         );
         staged.clear(second_blue);
-        validate_blue_balance(&baseline, &staged, 1, [true, false], false).unwrap();
+        old_blue_balance(&baseline, &staged, 1, [true, false], false).unwrap();
 
         // A prior floor is not necessarily a prior expense.
         staged.clear(f40_treasury);
-        validate_blue_balance(&baseline, &staged, 0, [true, false], false).unwrap();
-        assert!(validate_blue_balance(&baseline, &staged, 1, [true, false], false).is_err());
+        old_blue_balance(&baseline, &staged, 0, [true, false], false).unwrap();
+        assert!(old_blue_balance(&baseline, &staged, 1, [true, false], false).is_err());
     }
 
     #[test]
@@ -3160,12 +3231,25 @@ mod tests {
                     t.clear(s);
                 }
                 let wallet = (1 + n - required) as u32;
-                let outcome = validate_blue_balance(&baseline, &t, wallet, [true, false], dragon);
+                let outcome = old_blue_balance(&baseline, &t, wallet, [true, false], dragon);
                 assert_eq!(outcome.is_ok(), n >= required, "{outcome:?}");
             }
         }
     }
 
+    #[test]
+    fn a_single_outside_blue_can_fund_either_first_wing_but_zero_never_can() {
+        for prison in [false, true] {
+            let fee = i64::from(prison);
+            for paid in [[true, false], [false, true], [true, true]] {
+                assert!(!wing_blue_order(fee, prison, paid, true));
+                assert!(wing_blue_order(fee + 1, prison, paid, true));
+            }
+            assert!(!wing_blue_order(fee + 1, prison, [false, true], false));
+            assert!(wing_blue_order(fee + 1, prison, [true, true], false));
+            assert!(wing_blue_order(fee + 2, prison, [false, true], false));
+        }
+    }
     #[test]
     fn each_f41_refund_needs_prior_independent_blue_but_west_can_buy_east() {
         let baseline = Tower::bundled().unwrap();
@@ -3211,13 +3295,8 @@ mod tests {
                     let from_play = wallet >= 0
                         && (!(west || east) || after_prison >= 1)
                         && (!east || after_prison - 1 + i32::from(west) >= 1);
-                    let decoded = validate_blue_balance(
-                        &baseline,
-                        &staged,
-                        wallet.max(0) as u32,
-                        claimed,
-                        dragon,
-                    );
+                    let decoded =
+                        old_blue_balance(&baseline, &staged, wallet.max(0) as u32, claimed, dragon);
                     assert_eq!(
                         decoded.is_ok(),
                         from_play,

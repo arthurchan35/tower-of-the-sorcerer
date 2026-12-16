@@ -118,11 +118,28 @@ pub(in crate::game::tower) fn witness(
     // In the final board an actual bulk opening can satisfy the later
     // transfer, but it never costs a hand-paid Yellow. The joint Key witness
     // separately proves that this transfer did not fund its own acquisition.
+    let wings = crate::game::down_flyer::wing::active(t).then(|| {
+        super::super::master_key::wing_budgets(
+            t,
+            base,
+            pre_gem,
+            inner,
+            (c.independent_y, c.independent_b - i64::from(c.prison_blue)),
+        )
+    });
     let fits = |y, b| {
         super::super::f46_passage::Berth::Upstairs
             .routes(t)
             .any(|m| {
                 let (transfer_y, transfer_b) = m.paid(t).additional(Default::default());
+                if let Some(ws) = &wings {
+                    return ws.iter().any(|&(wy, wb)| {
+                        goal.funded_from(
+                            wy - PRIOR_YELLOWS.len() as i64 - y - transfer_y,
+                            wb - 1 - b - transfer_b,
+                        )
+                    });
+                }
                 budgets(
                     c.independent_y,
                     inner,

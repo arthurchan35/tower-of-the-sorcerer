@@ -29,7 +29,7 @@ fn living_west_and_solid_side_berths_do_not_open_the_door() {
     for site in [loc(41, 0, 7), loc(41, 0, 8)] {
         assert_eq!(
             r.tower.floor(41).get(site.at),
-            Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+            Some(&Tile::Door(DoorColor::Yellow))
         );
     }
     assert_eq!(r.tower.floor(41).get(loc(41, 1, 10).at), Some(&Tile::Wall));
@@ -72,12 +72,13 @@ fn pay_enter_then_pick_and_walk_back_to_the_real_north_root() {
     r = load(paid.clone()).unwrap();
     r.follow("R L");
     assert_eq!(save(&r), paid);
-    assert!(matches!(
-        r.step(Down),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(_)
-        }
-    ));
+    let mut reverse = load(paid.clone()).unwrap();
+    assert!(matches!(reverse.step(Down),ActionResult::OpenedDoor{at,..} if at==[0,8].into()));
+    assert_eq!(
+        reverse.tower.floor(41).get([0, 7].into()),
+        Some(&Tile::Door(DoorColor::Yellow))
+    );
+    restore(&mut reverse);
     assert_eq!(save(&r), paid);
     assert!(
         matches!(r.step(Up), ActionResult::PickedUp{at,item: ItemKind::Potion(200)} if at==POTION.at)

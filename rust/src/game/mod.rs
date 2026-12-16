@@ -1104,6 +1104,7 @@ fn describe(result: &ActionResult) -> String {
                     Some(GateOpening::Pair([cut,drop])) if (*cut,*drop)==(down_flyer::CUT,down_flyer::DROP) => {
                         line.push_str(" A wall rises. A Down Flyer lies north of it.");
                     }
+                    Some(GateOpening::Retreat(_)) => line.push_str(" The High Wizard retreats."),
                     Some(GateOpening::Pair(_)) => line.push_str(" Both vault doors open."),
                     Some(GateOpening::KeyCache(_)) => {
                         line.push_str(" The west wall reveals one red and four yellow keys.");

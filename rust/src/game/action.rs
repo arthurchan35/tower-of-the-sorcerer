@@ -26,6 +26,7 @@ impl TurnRules {
 pub enum GateOpening {
     One(Location),
     Pair([Location; 2]),
+    Retreat([Location; 2]),
     Prison([Location; 6]),
     KeyCache([Location; 5]),
     Archmage,
@@ -36,7 +37,7 @@ impl GateOpening {
     pub fn cells(&self) -> &[Location] {
         match self {
             Self::One(site) => std::slice::from_ref(site),
-            Self::Pair(sites) => sites,
+            Self::Pair(sites) | Self::Retreat(sites) => sites,
             Self::Prison(sites) => sites,
             Self::KeyCache(sites) => sites,
             Self::Archmage => &archmage::PRIZES,
@@ -321,6 +322,14 @@ pub(super) fn step_with_melee(
         down_flyer::{inner_east, northwest, southeast},
         wizard::{east_seal, west_attack, west_seal},
     };
+    if (rules.no_clip || rules.invulnerable)
+        && super::down_flyer::wing::affected(tower, site)
+        && ((tile.is_some() && super::down_flyer::history::owns(site))
+            || stats.shield != Some(super::Shield::SacredShield)
+                && super::down_flyer::wing::would_shift(tower, site.at))
+    {
+        return ActionResult::Bumped;
+    }
     if west_seal::staged_cell(site)
         && matches!(tile, Some(Tile::Enemy(_) | Tile::Door(_) | Tile::Item(_)))
         && !west_seal::may_touch(tower, *player, site, rules)
@@ -594,7 +603,9 @@ pub(super) fn step_with_melee(
             {
                 return ActionResult::Bumped;
             }
-            let flyer_door = super::down_flyer::door(site);
+            let flyer_door = super::down_flyer::door(site)
+                || super::down_flyer::wing::CONNECTORS.contains(&site)
+                || site == northwest::GATE && super::down_flyer::wing::active(tower);
             let rooted_f41_door = flyer_door || super::magic_guard::outer_cache(site);
             if rooted_f41_door && !super::down_flyer::may_touch(tower, *player, rules) {
                 return ActionResult::Bumped;
@@ -638,7 +649,7 @@ pub(super) fn step_with_melee(
                     tower.clear(site);
                 }
                 player.at = landing;
-                if flyer_door && pulse > 0 {
+                if site.floor == 41 && pulse > 0 {
                     stats.health -= pulse;
                     let shift = super::down_flyer::flee(tower, site);
                     ActionResult::WardedDoor {
@@ -855,12 +866,15 @@ pub(super) fn step_with_melee(
             *stats = after;
             tower.clear(site);
             player.at = to;
-            if hit > 0 && site == f48_chamber::POTION {
+            if hit > 0
+                && (site == f48_chamber::POTION || super::down_flyer::wing::affected(tower, site))
+            {
                 ActionResult::WardedPickup {
                     at: to,
                     item: kind,
                     hp_lost: hit,
-                    shift: f48_chamber::flee(tower, site),
+                    shift: f48_chamber::flee(tower, site)
+                        .or_else(|| super::down_flyer::flee(tower, site)),
                 }
             } else {
                 ActionResult::PickedUp { at: to, item: kind }
@@ -944,6 +958,7 @@ pub(super) fn step_with_melee(
                         || f48_chamber::inside(target)
                         || west_attack::KNIGHTS.contains(&target)
                         || west_seal::GUARDS.contains(&target)
+                        || (flyer_high || super::down_flyer::wing::affected(tower, target))
                         || target == inner_east::SLIME
                         || southeast::BATS.contains(&target)
                         || f43_link::open(tower, target)
@@ -977,13 +992,16 @@ pub(super) fn step_with_melee(
                 if shield_trap::needs_shield_first(tower, *player, site, stats, hp_lost) {
                     return ActionResult::ShieldTrapNeedsShield;
                 }
+                if flyer_high && tower.down_flyer.is_some() && !super::down_flyer::crossing(tower) {
+                    return ActionResult::FlyerReturnNeeded;
+                }
                 let pulse = match super::wizard::admit(tower, site, stats, hp_lost, Some(to)) {
                     Ok(pulse) => pulse,
                     Err(refusal) => return refusal,
                 };
                 let hp_lost = hp_lost + pulse;
                 if flyer_high
-                    && target != super::down_flyer::WEST
+                    && tower.down_flyer.is_some()
                     && !super::down_flyer::can_split(tower, *player, stats, hp_lost, target)
                 {
                     return ActionResult::FlyerReturnNeeded;
@@ -1007,7 +1025,15 @@ pub(super) fn step_with_melee(
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
                 player.at = to;
-                tower.defeat_enemy(target, enemy.id)
+                let (gate, dialogue) = tower.defeat_enemy(target, enemy.id);
+                let motion =
+                    if pulse > 0 && !flyer_high && super::down_flyer::wing::affected(tower, target)
+                    {
+                        super::down_flyer::flee(tower, target).map(GateOpening::Retreat)
+                    } else {
+                        None
+                    };
+                (gate.or(motion), dialogue)
             } else {
                 (None, None)
             };
@@ -1121,6 +1147,7 @@ fn plan_door_payment(
         || site == f43_link::LINK
         || f43_link::open(tower, site)
         || rooted_f41_door
+        || super::down_flyer::wing::affected(tower, site)
         || site == inner_east::GATE
         || southeast::GATES.contains(&site)
         || site == northwest::GATE
