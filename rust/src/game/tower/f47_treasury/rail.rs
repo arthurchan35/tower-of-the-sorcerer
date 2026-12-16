@@ -56,14 +56,9 @@ pub(super) fn after_arrival(
     immune: bool,
     ground: impl Fn(TilePos) -> bool,
 ) -> Option<TilePos> {
-    let from = body?;
-    if !immune && hero.row == from.row && (from.col - hero.col).abs() == 1 {
-        let dest = TilePos::new(from.col + (from.col - hero.col), from.row);
-        if RAIL.iter().any(|s| s.at == dest) && ground(dest) {
-            return Some(dest);
-        }
-    }
-    body
+    wizard::after_high_arrival(body, hero, immune, |p| {
+        RAIL.iter().any(|s| s.at == p) && ground(p)
+    })
 }
 
 pub(in crate::game) fn flee(t: &mut Tower, at: Location) -> Option<[Location; 2]> {
@@ -80,4 +75,38 @@ pub(in crate::game) fn flee(t: &mut Tower, at: Location) -> Option<[Location; 2]
     t.clear(pair[0]);
     t.set(pair[1], source);
     Some(pair)
+}
+
+#[cfg(test)]
+mod comparison {
+    use super::*;
+    #[test]
+    fn shared_away_preserves_every_original_horizontal_rail_transition() {
+        for mask in 0..16 {
+            for immune in [false, true] {
+                for from in std::iter::once(None).chain(RAIL.map(|s| Some(s.at))) {
+                    for row in 0..crate::game::GRID_SIZE {
+                        for col in 0..crate::game::GRID_SIZE {
+                            let hero = TilePos::new(col, row);
+                            let open = |p| {
+                                RAIL.iter()
+                                    .position(|s| s.at == p)
+                                    .is_some_and(|i| mask & (1 << i) == 0)
+                            };
+                            let expected = from.map(|p| {
+                                if !immune && p.row == row && (p.col - col).abs() == 1 {
+                                    let dest = TilePos::new(p.col + (p.col - col), row);
+                                    if open(dest) {
+                                        return dest;
+                                    }
+                                }
+                                p
+                            });
+                            assert_eq!(after_arrival(from, hero, immune, open), expected);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

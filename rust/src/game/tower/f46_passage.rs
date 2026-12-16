@@ -13,10 +13,25 @@ const fn site(x: i32, y: i32) -> Location {
 }
 pub(in crate::game) const CONNECTOR: Location = site(6, 3);
 pub(super) const EAST: Location = site(10, 3);
+pub(super) const UPPER_EAST: Location = site(10, 8);
 pub(super) const BLUE_PAYER: Location = site(6, 0);
 const UPPER_BERTH: Location = site(9, 0);
 const RETURN: Location = site(10, 1);
-const ARCHES: [Location; 4] = [EAST, wizard::WARD_GATE, CONNECTOR, wizard::SYMMETRY_GATE];
+// Four lower Yellows; the first aisle has a direct Yellow or the Blue and both
+// northwest Yellows. These are identities of actual payments, not floor flags.
+const ARCHES: [Location; 8] = [
+    EAST,
+    wizard::WARD_GATE,
+    CONNECTOR,
+    wizard::SYMMETRY_GATE,
+    UPPER_EAST,
+    wizard::north_room::GATE,
+    wizard::north_room::SOUTH,
+    crate::game::jar::GOLDEN_GATE,
+];
+const TOP: u8 = 1 << 4;
+const GOLDEN: u8 = 1 << 7;
+const NORTHWEST: u8 = (1 << 5) | (1 << 6) | GOLDEN;
 const DIRS: [Direction; 4] = [
     Direction::Left,
     Direction::Right,
@@ -32,8 +47,15 @@ const S: u8 = 8;
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
 pub(super) struct Mask(u8);
 impl Mask {
-    pub(super) fn additional(self, already: Self) -> i64 {
-        (self.0 & !already.0).count_ones().into()
+    pub(super) fn additional(self, already: Self) -> (i64, i64) {
+        let new = self.0 & !already.0;
+        (
+            (new & !GOLDEN).count_ones().into(),
+            i64::from(new & GOLDEN != 0),
+        )
+    }
+    pub(super) fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
     }
     pub(super) fn paid(self, t: &Tower) -> Self {
         Self(ARCHES.into_iter().enumerate().fold(self.0, |m, (i, p)| {
@@ -58,12 +80,20 @@ impl Berth {
         };
         paths
             .into_iter()
+            .flat_map(|lower| [TOP | lower, NORTHWEST | lower])
             .filter(move |&m| {
                 let f = t.floor(CONNECTOR.floor);
-                ARCHES
-                    .iter()
-                    .enumerate()
-                    .all(|(i, p)| m & (1 << i) == 0 || f.get(p.at).is_none())
+                let north_proven = || {
+                    [site(8, 7), wizard::north_room::APPRENTICE]
+                        .into_iter()
+                        .all(|p| f.get(p.at).is_none())
+                        && wizard::north_room::settled_north(f)
+                };
+                (m & NORTHWEST == 0 || north_proven())
+                    && ARCHES
+                        .iter()
+                        .enumerate()
+                        .all(|(i, p)| m & (1 << i) == 0 || f.get(p.at).is_none())
                     && t.early_landing(45, 46).is_some_and(|root| {
                         foothold::walkable_avoiding(t, root, 46..=46, false, |p| {
                             p == master_key::BLUE
@@ -80,8 +110,8 @@ impl Berth {
 }
 pub(super) fn validate_layout(f: &Floor) -> Result<()> {
     ensure!(
-        ARCHES
-            .into_iter()
+        ARCHES[..5]
+            .iter()
             .all(|p| f.get(p.at) == Some(&Tile::Door(DoorColor::Yellow)))
             && matches!(f.get(wizard::WARD_HIGH.at),Some(Tile::Enemy(e)) if e.id==27)
             && [[8, 4], [7, 3]]
@@ -102,13 +132,23 @@ pub(in crate::game) fn permits_payment(
     !added_approach || !r.no_clip && !r.invulnerable && t.ordinary_berths(door).any(|p| p == hero)
 }
 pub(in crate::game) fn affects(t: &Tower, s: Location, removed: Option<TilePos>) -> bool {
-    s.floor == 46
-        && (s == CONNECTOR
+    if s.floor != 46 {
+        return false;
+    }
+    let f = t.floor(46);
+    // Without the top east Yellow the newly reachable corridor returns only via
+    // the northwest room. Its pinned (therefore stationary) High can still cast.
+    let southern_aisle = s.at.row < 7 || s.at.row == 7 && s.at.col >= 3;
+    let northwest_return = southern_aisle
+        && f.get(UPPER_EAST.at).is_some()
+        && f.get(wizard::north_room::SOUTH.at).is_none();
+    northwest_return
+        || (s == CONNECTOR
             || wizard::ward_alcove(s)
             || wizard::symmetry_room(s)
             || master_key::inside(s)
             || matches!((s.at.col, s.at.row), (9..=10, 0..=5)))
-        && (t.floor(46).get(CONNECTOR.at).is_none() || removed == Some(CONNECTOR.at))
+            && (f.get(CONNECTOR.at).is_none() || removed == Some(CONNECTOR.at))
 }
 /// A re-entry into F46 or an onward move to F47–49 inherits the same
 /// F46 return. A shield cancels damage, never a missing physical walk.

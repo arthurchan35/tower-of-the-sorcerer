@@ -274,7 +274,8 @@ pub(super) fn step_with_melee(
 
     if (super::tower::master_key::inside(site)
         && !super::tower::master_key::contact(tower, *player, site, rules))
-        || (north_room::inside(site) && !north_room::may_step(tower, *player, site, rules))
+        || (north_room::protects(tower, site)
+            && !north_room::may_step(tower, *player, stats, rules))
         || (f47_treasury::inside(site) && !f47_treasury::may_enter(tower, *player, site, rules))
         || (f48_chamber::inside(site)
             && !f48_chamber::may_touch(tower, *player, site, stats, rules))
@@ -947,7 +948,7 @@ pub(super) fn step_with_melee(
                         || southeast::BATS.contains(&target)
                         || f43_link::open(tower, target)
                         || super::east_wing::inside(target)
-                        || north_room::inside(target)
+                        || north_room::protects(tower, target)
                         || target == super::wizard::WARD_HIGH
                         || east_seal::GUARDS.contains(&target)
                         || target == super::wizard::LOWER_WEST_KNIGHT
@@ -1123,7 +1124,7 @@ fn plan_door_payment(
         || site == inner_east::GATE
         || southeast::GATES.contains(&site)
         || site == northwest::GATE
-        || site == north_room::GATE
+        || north_room::mouth(site)
         || super::tower::f46_passage::affects(tower, site, Some(site.at))
         || site == super::tower::master_key::BLUE
         || [
@@ -1161,7 +1162,8 @@ fn plan_door_payment(
     } else {
         super::wizard::admit(tower, site, stats, 0, Some(site.at))?
     };
-    let landing = if [super::wizard::WEST_YELLOW, north_room::GATE, f43_high::GATE].contains(&site)
+    let landing = if north_room::mouth(site)
+        || [super::wizard::WEST_YELLOW, f43_high::GATE].contains(&site)
     {
         from.at
     } else {

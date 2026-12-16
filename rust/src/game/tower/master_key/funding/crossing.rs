@@ -220,8 +220,8 @@ pub(super) fn alternatives(
     let mut post = post.unwrap();
     let mut plans = vec![];
     // F41/F42 first paid five, the F43 search prices its own (0,3), then
-    // the first two F46 east payments. The joint itinerary charges the
-    // remaining transfer/treasury-specific arches before their own credits.
+    // the one common F46 middle payment. The joint itinerary charges the
+    // actual upper aisle and transfer/treasury-specific arches before their own credits.
     let fixed_before = f47_treasury::PRIOR_YELLOWS
         .iter()
         .filter(|s| s.floor < 43)

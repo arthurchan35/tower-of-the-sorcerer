@@ -35,7 +35,7 @@ fn up(app: &mut App) {
     app.update();
 }
 #[test]
-fn real_input_consumes_once_only_in_play_and_renders_both_eligible_doors() {
+fn real_input_consumes_once_only_in_play_and_renders_all_eligible_doors() {
     let mut app = game();
     let slot = manual::Slot::new("master-key-scene");
     std::fs::write(&slot.0, include_bytes!("../fixtures/f47-scroll-v22.json")).unwrap();
@@ -91,8 +91,12 @@ fn real_input_consumes_once_only_in_play_and_renders_both_eligible_doors() {
             .contains("Master Key")
     );
     let after = tile_entities(app.world_mut());
-    assert_eq!(before.len(), after.len() + 2);
-    assert!(!after.contains_key(&[8, 5].into()) && !after.contains_key(&[6, 3].into()));
+    assert_eq!(before.len(), after.len() + 3);
+    assert!(
+        !after.contains_key(&[2, 7].into())
+            && !after.contains_key(&[8, 5].into())
+            && !after.contains_key(&[6, 3].into())
+    );
     assert!(after.iter().all(|(k, id)| before.get(k) == Some(id)));
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()

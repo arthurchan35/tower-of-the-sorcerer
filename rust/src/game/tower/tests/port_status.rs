@@ -55,7 +55,7 @@ fn bundled_holds_project_only_the_expected_families() {
     // Migration inventory, not a second list of playable coordinates.
     assert_eq!(
         by_floor,
-        BTreeMap::from([(41, [3, 0, 0, 0]), (46, [1, 0, 0, 0]), (47, [1, 2, 0, 0])])
+        BTreeMap::from([(41, [3, 0, 0, 0]), (47, [1, 2, 0, 0])])
     );
 }
 
@@ -160,6 +160,7 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
         (46, [1, 10], Enemy, 27, "F46 northwest High"),
         (46, [8, 10], Environment, 2, "F46 northwest Blue root"),
         (46, [2, 10], Environment, 1, "F46 northwest Blue root"),
+        (46, [2, 7], Environment, 1, "F46 northwest Blue root"),
         (46, [1, 7], Enemy, 26, "F46 northwest Blue root"),
         (47, [7, 9], Enemy, 27, "F47 east High"),
         (47, [7, 7], Environment, 1, "F47 east High"),

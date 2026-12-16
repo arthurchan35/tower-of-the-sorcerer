@@ -9,6 +9,7 @@ use crate::game::{
     CombatOutcome, Shield, jar::GOLDEN_GATE, stats::MAX_SAVED_STAT, wizard::north_room::*,
 };
 use serde_json::json;
+mod second_entry;
 
 fn mouth() -> Run {
     let mut r = super::eastern_aisle::funded();
@@ -114,12 +115,26 @@ fn either_fight_order_or_south_contact_and_independent_prizes() {
         assert!(r.tower.floor(46).get(APPRENTICE.at).is_none());
         r.follow("D R D");
         assert_eq!(r.hero, APPRENTICE);
-        assert!(matches!(
-            r.step(Right),
-            ActionResult::BlockedBy {
-                blocker: Blocker::SealedGate(DoorColor::Yellow)
-            }
-        ));
+        let before = r.stats.yellow_keys;
+        let result = r.step(Right);
+        if before > 0 {
+            assert!(matches!(
+                result,
+                ActionResult::OpenedDoor {
+                    color: DoorColor::Yellow,
+                    ..
+                }
+            ));
+            assert_eq!(r.stats.yellow_keys, before - 1);
+        } else {
+            assert!(matches!(
+                result,
+                ActionResult::LockedDoor {
+                    color: DoorColor::Yellow
+                }
+            ));
+        }
+        assert_eq!(r.hero, APPRENTICE);
         r.follow("U U U R2 D R3 U R4");
         assert_eq!(r.hero, loc(45, 9, 10));
         restore(&mut r);
@@ -354,12 +369,12 @@ fn only_typed_motion_after_a_rooted_toll_and_current_reachable_receipts() {
     assert!(load(b).is_err());
 }
 
-// Independent finite-room oracle: enumerate simple walks, not the production shortest-path
-// search. Across both physical High positions/death and every combination of the other
-// removals, a solid square or an unpaid checkout may never serve as a return route.
+// Independent finite oracle: relax the complete (hero, live/defeated body)
+// graph to a fixed point. Unlike a simple static flood, a west-of-anchor
+// modeled pose can sometimes push the High clear of the original checkout.
 #[test]
 fn every_room_pose_prices_only_actual_remaining_bodies_and_clear_ground() {
-    const ALL: [(i32, i32); 10] = [
+    const ALL: [(i32, i32); 22] = [
         (3, 10),
         (2, 10),
         (1, 10),
@@ -370,26 +385,69 @@ fn every_room_pose_prices_only_actual_remaining_bodies_and_clear_ground() {
         (0, 8),
         (1, 7),
         (0, 7),
+        // Past the old counter, x4/y9 is still next to a High parked at x4/y10.
+        // Carry the graph to the genuine F45 landing, not the old x3 berth.
+        (4, 10),
+        (3, 9),
+        (4, 9),
+        (5, 9),
+        (6, 9),
+        (7, 9),
+        (6, 10),
+        (7, 10),
+        (8, 10),
+        (9, 10),
+        (9, 9),
+        (10, 9),
     ];
     let p = |i: usize| loc(46, ALL[i].0, ALL[i].1);
-    let adjacent =
-        |i: usize, j: usize| ALL[i].0.abs_diff(ALL[j].0) + ALL[i].1.abs_diff(ALL[j].1) == 1;
-    fn least(
-        i: usize,
-        seen: u16,
-        open: &[bool; 10],
-        cost: &[i32; 10],
-        neigh: &dyn Fn(usize, usize) -> bool,
-    ) -> Option<i32> {
-        if !open[i] || seen & (1 << i) != 0 {
+    fn distance(i: usize, j: usize) -> u32 {
+        ALL[i].0.abs_diff(ALL[j].0) + ALL[i].1.abs_diff(ALL[j].1)
+    }
+    fn expected(i: usize, state: usize, mask: usize, immune: bool) -> Option<i32> {
+        let body = [1, 0, 5][state]; // real x for an initial body, 5 means defeated
+        let open = |j: usize| {
+            [(8, 1), (5, 2), (7, 4)]
+                .iter()
+                .all(|&(cell, bit)| j != cell || mask & bit != 0)
+        };
+        let occupied = |j: usize, b: usize| b < 5 && ALL[j] == (b as i32, 10);
+        if !open(i) || occupied(i, body) {
             return None;
         }
-        if i == 0 {
-            return Some(0);
+        let mut costs = [[i32::MAX; 6]; ALL.len()];
+        costs[i][body] = 0;
+        loop {
+            let prior = costs;
+            for (from, row) in prior.iter().enumerate() {
+                for (b, &prefix) in row.iter().enumerate().filter(|(_, c)| **c != i32::MAX) {
+                    for to in 0..ALL.len() {
+                        if !open(to) || occupied(to, b) || distance(from, to) != 1 {
+                            continue;
+                        }
+                        let (x, y) = ALL[to];
+                        let cast = !immune && b < 5 && x.abs_diff(b as i32) + y.abs_diff(10) == 1;
+                        let mut next = b;
+                        if cast && y == 10 {
+                            let away = 2 * b as i32 - x;
+                            if (0..=4).contains(&away) {
+                                next = away as usize
+                            }
+                        }
+                        let app = !immune && mask & 1 == 0 && distance(to, 8) == 1;
+                        let value = prefix + 200 * i32::from(cast) + 100 * i32::from(app);
+                        costs[to][next] = costs[to][next].min(value);
+                    }
+                }
+            }
+            if prior == costs {
+                break;
+            }
         }
-        (0..10)
-            .filter(|&j| neigh(i, j))
-            .filter_map(|j| least(j, seen | (1 << i), open, cost, neigh).map(|n| n + cost[j]))
+        costs[ALL.len() - 1]
+            .iter()
+            .copied()
+            .filter(|&x| x != i32::MAX)
             .min()
     }
     for state in 0..3 {
@@ -408,19 +466,10 @@ fn every_room_pose_prices_only_actual_remaining_bodies_and_clear_ground() {
                     r.tower.clear(s);
                 }
             }
-            let open = std::array::from_fn(|i| r.tower.floor(46).get(p(i).at).is_none());
             for shield in [false, true] {
                 r.stats.shield = shield.then_some(Shield::SacredShield);
-                let cost = std::array::from_fn(|i| {
-                    if shield {
-                        return 0;
-                    }
-                    200 * i32::from(
-                        (state == 0 && adjacent(i, 2)) || (state == 1 && adjacent(i, 3)),
-                    ) + 100 * i32::from(mask & 1 == 0 && adjacent(i, 8))
-                });
                 for i in 0..10 {
-                    if let Some(c) = least(i, 0, &open, &cost, &adjacent) {
+                    if let Some(c) = expected(i, state, mask, shield) {
                         if c > 0 {
                             r.stats.health = c;
                             assert!(
