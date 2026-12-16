@@ -215,7 +215,7 @@ fn genuinely_carried_key_opens_only_two_hallways_then_both_real_clock_hands_stil
     let spent = save(&r);
     assert_eq!(
         spent["master_key"],
-        json!({"catalogue":"v50","origin":{"floor":39,"at":[9,0]},"doors":[[3,1],[7,1]]})
+        json!({"catalogue":"v51","origin":{"floor":39,"at":[9,0]},"doors":[[3,1],[7,1]]})
     );
     let mut noncanonical = spent.clone();
     noncanonical["master_key"]["doors"] = json!([[7, 1], [3, 1]]);

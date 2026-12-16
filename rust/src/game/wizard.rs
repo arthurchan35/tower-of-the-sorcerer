@@ -393,7 +393,15 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
 }
 
 /// A High retreats one square directly away from a *new* cardinal arrival.
-/// Floor owners provide the actual rail and occupancy; map bounds are not empty ground.
+/// Floor owners supply actual available ground; an out-of-bounds square is never vacant.
+pub(in crate::game) fn cardinal_away(body: TilePos, hero: TilePos) -> Option<TilePos> {
+    let (x, y) = (body.col - hero.col, body.row - hero.row);
+    if x.abs() + y.abs() != 1 {
+        return None;
+    }
+    let away = TilePos::new(body.col + x, body.row + y);
+    away.in_bounds().then_some(away)
+}
 pub(in crate::game) fn after_high_arrival(
     body: Option<TilePos>,
     hero: TilePos,
@@ -401,12 +409,8 @@ pub(in crate::game) fn after_high_arrival(
     vacant: impl Fn(TilePos) -> bool,
 ) -> Option<TilePos> {
     let p = body?;
-    let (dx, dy) = (p.col - hero.col, p.row - hero.row);
-    if !immune && dx.abs() + dy.abs() == 1 {
-        let away = TilePos::new(p.col + dx, p.row + dy);
-        if away.in_bounds() && vacant(away) {
-            return Some(away);
-        }
+    if !immune && let Some(away) = cardinal_away(p, hero).filter(|q| vacant(*q)) {
+        return Some(away);
     }
     body
 }
@@ -767,6 +771,9 @@ pub(super) fn admit(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, super::ActionResult> {
+    if super::down_flyer::wing::affected(tower, to) {
+        return super::down_flyer::wing::admit(tower, to, stats, combat_loss, removed, true);
+    }
     if super::tower::f46_passage::affected_return(tower, to, removed)
         .is_some_and(|(p, r)| super::tower::f46_passage::cost(tower, p, r).is_none())
     {
@@ -809,6 +816,9 @@ pub(super) fn admit(
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     use super::tower::{f43_high, f43_link};
+    if super::down_flyer::wing::affected(tower, hero) {
+        return super::down_flyer::wing::admit(tower, hero, stats, 0, None, false).is_ok();
+    }
     if super::tower::f46_passage::affected_return(tower, hero, None)
         .is_some_and(|(p, r)| super::tower::f46_passage::cost(tower, p, r).is_none())
     {

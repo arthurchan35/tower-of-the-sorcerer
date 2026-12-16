@@ -7,9 +7,11 @@ use super::{
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
+pub(super) mod history;
 pub(super) mod inner_east;
 pub(super) mod northwest;
 pub(super) mod southeast;
+pub(super) mod wing;
 
 const fn site(col: i32, row: i32) -> Location {
     Location {
@@ -88,6 +90,12 @@ pub(super) fn validate_layout(floor: &Floor) -> Result<()> {
                 .all(|site| floor.get(site.at).is_none()),
         "invalid F41 Down Flyer High or eastern retreat"
     );
+    ensure!(
+        wing::CONNECTORS
+            .iter()
+            .all(|p| floor.get(p.at) == Some(&Tile::Door(super::DoorColor::Yellow))),
+        "invalid F41 wing connectors"
+    );
     Ok(())
 }
 
@@ -149,13 +157,16 @@ pub(super) fn may_touch(t: &Tower, from: Location, r: TurnRules) -> bool {
     ordinary(r)
         && gauntlet::complete(t)
         && (grounded(t, NORTH, from)
+            || wing::earned_exit(t, from)
             || t.down_flyer.is_some_and(Phase::split) && t.visited_f42 && grounded(t, SOUTH, from))
 }
 
 /// This loose potion predates the High event. Its only approach is the last
 /// paid Yellow, reachable before the cut or from the certified south side.
 pub(super) fn may_take_potion(t: &Tower, from: Location, r: TurnRules) -> bool {
-    from == OUTER && east_wing_paid(t) && may_touch(t, from, r)
+    from == OUTER
+        && (east_wing_paid(t) || wing::active(t) && clear(t, EAST_BLUE))
+        && may_touch(t, from, r)
 }
 
 fn east_root(t: &Tower) -> Option<Location> {
@@ -181,6 +192,15 @@ fn west_wing_open(t: &Tower) -> bool {
 
 /// Both loose keys keep the original item solid until the paid approach is proven.
 pub(super) fn may_take_key(t: &Tower, from: Location, key: Location, r: TurnRules) -> bool {
+    if wing::active(t) {
+        return match key {
+            WEST_KEY => clear(t, site(4, 5)),
+            EAST_KEY => clear(t, EAST_BLUE),
+            _ => false,
+        } && wing::DIRS.into_iter().any(|d| from.at.step(d) == key.at)
+            && t.floor(41).get(key.at) == Some(&Tile::Item(ItemKind::BlueKey))
+            && may_touch(t, from, r);
+    }
     let legal_berth = match key {
         WEST_KEY => WEST_KEY_BERTHS.contains(&from),
         EAST_KEY => {
@@ -264,47 +284,47 @@ pub(super) fn reflect(t: &Tower, at: Location) -> Option<Location> {
 }
 
 pub(super) fn reveal(t: &mut Tower, from: Location, r: TurnRules) -> bool {
-    if from != OUTER || !may_touch(t, from, r) {
+    let caster = wing::Caster::current(t);
+    if caster.role != wing::Role::Hidden
+        || !wing::DIRS.into_iter().any(|d| from.at.step(d) == EAST.at)
+        || !may_touch(t, from, r)
+    {
         return false;
     }
-    t.down_flyer = match t.down_flyer {
-        Some(Phase::Hidden) => {
-            t.set(EAST, Tile::Enemy(t.down_high));
-            Some(Phase::Exposed)
-        }
-        Some(Phase::HiddenShifted) => {
-            t.clear(EAST);
-            Some(Phase::ExposedShifted)
-        }
-        _ => return false,
-    };
+    wing::Caster {
+        role: wing::Role::East,
+        ..caster
+    }
+    .write(t);
     true
 }
 
-/// Donor Master4 retreats only after a real, unshielded pulse. (7,9) is
-/// empty in the raw map; (6,9) is the actual stopper on this one-entry ledge.
+/// Damage was already charged once by ordinary arrival. The source role,
+/// not its original map square, owns the subsequent death callback.
 pub(super) fn flee(t: &mut Tower, at: Location) -> Option<[Location; 2]> {
-    let (from, to, phase) = match (at, t.down_flyer?) {
-        (OUTER, Phase::Hidden) => (EAST, SHIFT, Phase::HiddenShifted),
-        (OUTER, Phase::Exposed) => (EAST, SHIFT, Phase::ExposedShifted),
-        (EAST, Phase::ExposedShifted) => (SHIFT, PIN, Phase::Pinned),
-        _ => return None,
-    };
-    if !clear(t, to) {
+    if at.floor != 41 {
         return None;
     }
-    if phase.hidden() {
-        t.set(from, Tile::SecretDoor);
-    } else {
-        t.clear(from);
+    let caster = wing::Caster::current(t);
+    let from = Location {
+        at: caster.body?,
+        ..WEST
+    };
+    let next = caster.shifted(at.at, false, |p| t.floor(41).get(p).is_none());
+    let to = Location {
+        at: next.body?,
+        ..WEST
+    };
+    if from == to {
+        return None;
     }
-    t.set(to, Tile::Enemy(t.down_high));
-    t.down_flyer = Some(phase);
+    t.clear(from);
+    next.write(t);
     Some([from, to])
 }
 
 pub(super) fn fights(t: &Tower, at: Location) -> bool {
-    at == WEST || t.down_flyer.and_then(Phase::actor) == Some(at)
+    at.floor == 41 && wing::Caster::current(t).body == Some(at.at)
 }
 
 pub(super) fn can_split(
@@ -317,15 +337,17 @@ pub(super) fn can_split(
     // Reaching the southern stair cannot be proven through the northern arm;
     // forbid the soon-to-be wall and permit the one enemy removed by this turn.
     crossing(t)
-        && t.down_flyer
-            .is_some_and(|p| !p.hidden() && p.actor() == Some(target))
-        && t.f41_south_return(from)
-        && stats.health - total_loss
-            >= if stats.shield == Some(Shield::SacredShield) {
-                1
-            } else {
-                super::wizard::minimum_after(t, target, Some(target.at)) - 1 + pickup_min(t, stats)
-            }
+        && t.down_flyer.is_some_and(|p| !p.hidden())
+        && fights(t, target)
+        && (wing::active(t)
+            || t.f41_south_return(from)
+                && stats.health - total_loss
+                    >= if stats.shield == Some(Shield::SacredShield) {
+                        1
+                    } else {
+                        super::wizard::minimum_after(t, target, Some(target.at)) - 1
+                            + pickup_min(t, stats)
+                    })
 }
 
 pub(super) fn pickup_min(t: &Tower, stats: &PlayerStats) -> i32 {
@@ -338,7 +360,8 @@ pub(super) fn pickup_min(t: &Tower, stats: &PlayerStats) -> i32 {
 
 pub(super) fn victory(t: &mut Tower, at: Location) -> GateOpening {
     t.clear(at);
-    if at == WEST {
+    t.wing_body = None;
+    if t.down_flyer.is_none() {
         t.down_flyer = Some(Phase::Hidden);
         t.set(EAST, Tile::ConcealedEnemy(t.down_high));
         GateOpening::One(EAST)

@@ -53,17 +53,14 @@ fn bundled_holds_project_only_the_expected_families() {
         by_floor.entry(r.level).or_insert([0; 4])[kind] += 1;
     }
     // Migration inventory, not a second list of playable coordinates.
-    assert_eq!(
-        by_floor,
-        BTreeMap::from([(41, [3, 0, 0, 0]), (47, [1, 2, 0, 0])])
-    );
+    assert_eq!(by_floor, BTreeMap::from([(47, [1, 2, 0, 0])]));
 }
 
 #[test]
 fn removing_one_hold_selects_the_ordinary_builder_not_a_floor_switch() {
     let stats = stats();
     for (id, at, expected) in [
-        (41, [0, 7], Tile::Door(DoorColor::Yellow)),
+        (47, [2, 0], Tile::Door(DoorColor::Yellow)),
         (
             47,
             [8, 8],
@@ -156,6 +153,9 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
     let mut accepted = Vec::new();
     for (id, at, kind, resource, diagnostic) in [
         (41, [1, 9], Enemy, 27, "F41 Down Flyer High"),
+        (41, [0, 7], Environment, 1, "F41 wing connectors"),
+        (41, [0, 8], Environment, 1, "F41 wing connectors"),
+        (41, [8, 7], Environment, 1, "F41 wing connectors"),
         (46, [6, 3], Environment, 1, "F46 passage mouths"),
         (46, [1, 10], Enemy, 27, "F46 northwest High"),
         (46, [8, 10], Environment, 2, "F46 northwest Blue root"),

@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Visit {
-    pub(super) mask: u16,
+    pub(super) mask: u32,
     pub(super) need: Wallet,
     pub(super) delta: Wallet,
 }
@@ -44,24 +44,35 @@ impl Visit {
     }
 }
 #[derive(Default, Clone)]
-pub(super) struct Collections(Vec<(u16, Visit)>);
+pub(super) struct Collections(Vec<(u32, u32, Visit)>);
 impl Collections {
     pub(super) fn option(&mut self, id: usize, v: Visit) {
-        self.0.push((0, Visit { mask: 1 << id, ..v }));
+        self.0.push((0, 0, Visit { mask: 1 << id, ..v }));
     }
-    pub(super) fn receipt(&mut self, id: usize, requires: u16, toll: Wallet, issue: Wallet) {
+    pub(super) fn receipt(&mut self, id: usize, requires: u32, toll: Wallet, issue: Wallet) {
         self.0.push((
             requires,
+            0,
             Visit {
                 mask: 1 << id,
                 ..Visit::toll(toll).then(Visit::gain(issue))
             },
         ));
     }
+    pub(super) fn wing(&mut self, id: usize, requires: u32, faces: u8, blue: i64) {
+        self.0.push((
+            requires,
+            u32::from(faces) << 16,
+            Visit {
+                mask: 1 << id,
+                ..Visit::gain((0, blue))
+            },
+        ));
+    }
     /// Six original sellers, each on a different floor from the others and
     /// from the fixed F41+ spine. Six F41 subreceipts share the two entrance
     /// payments by bit identity. An earned toll can never be charged twice.
-    pub(super) fn visits(&self, already: u16) -> Vec<Visit> {
+    pub(super) fn visits(&self, already: u32) -> Vec<Visit> {
         let first = Visit {
             mask: already,
             ..Visit::default()
@@ -69,11 +80,15 @@ impl Collections {
         let mut best = HashMap::from([(already, vec![first])]);
         let mut todo = VecDeque::from([first]);
         while let Some(v) = todo.pop_front() {
-            for &(needs, step) in &self.0 {
+            for &(needs, faces, step) in &self.0 {
                 if v.mask & step.mask != 0 || v.mask & needs != needs {
                     continue;
                 }
-                let n = v.then(step);
+                // A previously paid physical F41 Yellow remains paid in the
+                // next named route; a portable opening never consumes a key.
+                let fee = (faces & !v.mask).count_ones();
+                let mut n = v.then(Visit::toll((i64::from(fee), 0))).then(step);
+                n.mask |= faces;
                 let frontier = best.entry(n.mask).or_default();
                 if frontier.iter().any(|p| p.dominates(n)) {
                     continue;

@@ -27,7 +27,7 @@ pub(super) fn outer_cache(site: Location) -> bool {
     OUTER_CACHE.contains(&site)
 }
 
-const MIDPOINT: TilePos = TilePos { col: 5, row: 7 };
+pub(super) const MIDPOINT: TilePos = TilePos { col: 5, row: 7 };
 const ID: u32 = 31;
 
 fn has_guard(floor: &Floor, at: TilePos) -> bool {
