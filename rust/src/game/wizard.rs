@@ -384,7 +384,10 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
             high::validate_layout(floor)?;
             super::tower::f47_treasury::validate(floor)
         }
-        EAST_ENTRY => super::magic_guard::validate_central_ward(floor),
+        EAST_ENTRY => {
+            super::magic_guard::validate_central_ward(floor)?;
+            super::tower::f48_chamber::validate_layout(floor)
+        }
         _ => Ok(()),
     }
 }
@@ -695,6 +698,9 @@ pub(super) fn admit(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, super::ActionResult> {
+    if super::tower::f48_chamber::inside(to) {
+        return super::tower::f48_chamber::admit(tower, to, stats, combat_loss, removed, true);
+    }
     if super::tower::f47_treasury::inside(to) {
         return super::tower::f47_treasury::admit(tower, to, stats, combat_loss, removed, true);
     }
@@ -729,6 +735,9 @@ pub(super) fn admit(
 
 pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) -> bool {
     use super::tower::{f43_high, f43_link};
+    if super::tower::f48_chamber::inside(hero) {
+        return super::tower::f48_chamber::safe_standing(tower, hero, stats);
+    }
     if super::tower::f47_treasury::inside(hero) {
         return super::tower::f47_treasury::admit(tower, hero, stats, 0, None, false).is_ok();
     }

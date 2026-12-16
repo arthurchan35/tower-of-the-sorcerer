@@ -59,8 +59,7 @@ fn bundled_holds_project_only_the_expected_families() {
             (41, [3, 0, 0, 0]),
             (43, [0, 1, 0, 0]),
             (46, [3, 9, 1, 0]),
-            (47, [1, 2, 0, 0]),
-            (48, [1, 1, 1, 1])
+            (47, [1, 2, 0, 0])
         ])
     );
 }
@@ -70,7 +69,6 @@ fn removing_one_hold_selects_the_ordinary_builder_not_a_floor_switch() {
     let stats = stats();
     for (id, at, expected) in [
         (41, [0, 7], Tile::Door(DoorColor::Yellow)),
-        (48, [1, 7], Tile::Door(DoorColor::Blue)),
         (
             43,
             [9, 1],
@@ -79,7 +77,6 @@ fn removing_one_hold_selects_the_ordinary_builder_not_a_floor_switch() {
                 stats: stats[&29],
             }),
         ),
-        (48, [1, 10], Tile::Item(ItemKind::LARGE_POTION)),
     ] {
         let mut rows = map();
         let src = row(&mut rows, id, at);
@@ -102,6 +99,7 @@ fn tags_cannot_turn_authored_or_unknown_objects_into_generic_blockers() {
         (45, [2, 5]),  // ordinary Knight in the two-shelf crossover
         (45, [6, 1]),  // guard-linked seal
         (46, [7, 2]),  // active advice NPC
+        (48, [2, 9]),  // dice-seal elder
         (48, [7, 3]),  // intentionally broken magic door
         (49, [5, 5]),  // court trigger
     ] {
@@ -112,14 +110,12 @@ fn tags_cannot_turn_authored_or_unknown_objects_into_generic_blockers() {
             "incorrectly deferred F{id} {at:?}"
         );
     }
-    for (id, at) in [(46, [2, 3]), (48, [2, 9])] {
-        let mut rows = map();
-        row(&mut rows, id, at).port_status = AsAuthored;
-        assert!(
-            read(id, &rows, &stats).is_err(),
-            "unimplemented object received an ordinary effect"
-        );
-    }
+    let mut rows = map();
+    row(&mut rows, 46, [2, 3]).port_status = AsAuthored;
+    assert!(
+        read(46, &rows, &stats).is_err(),
+        "unimplemented Master Key acquired an ordinary effect"
+    );
 }
 
 #[test]
@@ -151,7 +147,7 @@ fn load_all(rows: &[MapResourceInfo]) -> Result<Tower> {
 
 #[test]
 fn full_load_rejects_deferred_inputs_of_live_authored_events() {
-    use ResourceKind::{Enemy, Environment};
+    use ResourceKind::{Enemy, Environment, Item};
 
     let original = map();
     let pristine = load_all(&original).unwrap();
@@ -176,6 +172,9 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
         (47, [3, 3], Environment, 2, "F47 treasury"),
         (47, [2, 6], Enemy, 29, "F47 treasury"),
         (47, [5, 6], Enemy, 26, "F47 treasury"),
+        (48, [1, 7], Environment, 2, "F48 northwest chamber"),
+        (48, [1, 8], Enemy, 27, "F48 northwest chamber"),
+        (48, [1, 10], Item, 6, "F48 northwest chamber"),
         (48, [6, 6], Enemy, 31, "F48 central Magic Guard ward"),
         (48, [6, 8], Enemy, 31, "F48 central Magic Guard ward"),
         (43, [3, 7], Enemy, 27, "F43"),

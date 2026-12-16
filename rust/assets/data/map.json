@@ -31704,7 +31704,6 @@
       "Level": 48,
       "Type": 3,
       "ID": 27,
-      "PortStatus": "deferred",
       "Point": {
         "x": -4,
         "y": 3
@@ -31750,7 +31749,6 @@
       "Level": 48,
       "Type": 2,
       "ID": 45,
-      "PortStatus": "deferred",
       "Point": {
         "x": -3,
         "y": 4
@@ -31805,7 +31803,6 @@
       "Level": 48,
       "Type": 0,
       "ID": 2,
-      "PortStatus": "deferred",
       "Point": {
         "x": -4,
         "y": 2
@@ -32238,7 +32235,6 @@
       "Level": 48,
       "Type": 1,
       "ID": 6,
-      "PortStatus": "deferred",
       "Point": {
         "x": -4,
         "y": 5

@@ -221,11 +221,11 @@ fn unpaid_upper_stops_a_true_west_shift_and_legacy_poses_do_not_recast_on_restor
             r.follow("D L");
         }
         assert_eq!(r.hero, p);
-        let mut j = save(&r);
-        j["content"] = "tower-f01-f50-v44".into();
-        let migrated = load(j.clone()).unwrap();
+        let current = save(&r);
+        let mut old = current.clone();
+        old["content"] = "tower-f01-f50-v44".into();
+        let migrated = load(old).unwrap();
         assert_eq!(migrated.hero, p);
-        j["content"] = "tower-f01-f50-v45".into();
-        assert_eq!(save(&migrated), j);
+        assert_eq!(save(&migrated), current);
     }
 }

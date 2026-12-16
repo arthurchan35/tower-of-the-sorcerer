@@ -3,7 +3,7 @@ use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
-use super::tower::{Location, Tower, f43_high, f43_knights, f43_link, f47_treasury};
+use super::tower::{Location, Tower, f43_high, f43_knights, f43_link, f47_treasury, f48_chamber};
 use super::wizard::{high, north_room};
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
@@ -132,6 +132,12 @@ pub enum ActionResult {
         outcome: CombatOutcome,
         opened_gate: Option<GateOpening>,
         dialogue: Option<StoryBeat>,
+    },
+    WardedPickup {
+        at: TilePos,
+        item: ItemKind,
+        hp_lost: i32,
+        shift: Option<[Location; 2]>,
     },
     PickedUp {
         at: TilePos,
@@ -268,6 +274,8 @@ pub(super) fn step_with_melee(
 
     if (north_room::inside(site) && !north_room::may_step(tower, *player, site, rules))
         || (f47_treasury::inside(site) && !f47_treasury::may_enter(tower, *player, site, rules))
+        || (f48_chamber::inside(site)
+            && !f48_chamber::may_touch(tower, *player, site, stats, rules))
     {
         return ActionResult::Bumped;
     }
@@ -399,6 +407,7 @@ pub(super) fn step_with_melee(
                 && let Some(changes) = f43_high::flee(tower, site)
                     .or_else(|| north_room::flee(tower, site))
                     .or_else(|| f47_treasury::flee(tower, site))
+                    .or_else(|| f48_chamber::flee(tower, site))
                     .or_else(|| super::down_flyer::flee(tower, site))
             {
                 ActionResult::WizardRetreated {
@@ -486,7 +495,7 @@ pub(super) fn step_with_melee(
             ActionResult::Bumped
         }
         Some(Tile::Story(StoryBeat::NotepadClue(elder)))
-            if site != elder.site() || !super::notepad::can_touch(tower, *player, site, rules) =>
+            if site != elder.site() || !elder.can_speak(tower, *player, stats, rules) =>
         {
             ActionResult::Bumped
         }
@@ -729,7 +738,8 @@ pub(super) fn step_with_melee(
             let mut after = *stats;
             apply_item(&mut after, kind);
             // This isolated cache must be escapable without borrowing its own potion.
-            let retreat_stats = if outer_potion
+            let retreat_stats = if site == f48_chamber::POTION
+                || outer_potion
                 || northeast_potion
                 || [
                     northwest::POTION,
@@ -743,11 +753,13 @@ pub(super) fn step_with_melee(
             } else {
                 &after
             };
-            match super::wizard::admit(tower, site, retreat_stats, 0, Some(to)) {
-                Ok(pulse) => after.health -= pulse,
+            let hit = match super::wizard::admit(tower, site, retreat_stats, 0, Some(to)) {
+                Ok(hit) => hit,
                 Err(refusal) => return refusal,
-            }
-            if (f43_link::open(tower, site)
+            };
+            after.health -= hit;
+            if (site == f48_chamber::POTION
+                || f43_link::open(tower, site)
                 || [
                     super::wizard::SOUTHEAST_POTION,
                     super::wizard::WARD_POTION,
@@ -836,7 +848,16 @@ pub(super) fn step_with_melee(
             *stats = after;
             tower.clear(site);
             player.at = to;
-            ActionResult::PickedUp { at: to, item: kind }
+            if hit > 0 && site == f48_chamber::POTION {
+                ActionResult::WardedPickup {
+                    at: to,
+                    item: kind,
+                    hp_lost: hit,
+                    shift: f48_chamber::flee(tower, site),
+                }
+            } else {
+                ActionResult::PickedUp { at: to, item: kind }
+            }
         }
         Some(Tile::Enemy(enemy)) => {
             if f43_knights::KNIGHTS.contains(&site)
@@ -912,6 +933,7 @@ pub(super) fn step_with_melee(
                         || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
                         || f47_treasury::inside(target)
+                        || f48_chamber::inside(target)
                         || west_attack::KNIGHTS.contains(&target)
                         || west_seal::GUARDS.contains(&target)
                         || target == inner_east::SLIME
@@ -1080,7 +1102,9 @@ fn plan_door_payment(
         down_flyer::{inner_east, northwest, southeast},
         wizard::{east_seal, west_attack},
     };
-    if let Some(plan) = f47_treasury::plan_door_payment(tower, from, site, stats) {
+    if let Some(plan) = f47_treasury::plan_door_payment(tower, from, site, stats)
+        .or_else(|| f48_chamber::plan_door_payment(tower, from, site, stats))
+    {
         return plan.map(|landing| (landing.at, 0));
     }
 

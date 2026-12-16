@@ -346,6 +346,7 @@ mod tests {
                 StoryBeat::EarthquakeTip,
                 StoryBeat::GoldenJarOffer,
                 StoryBeat::NotepadClue(crate::game::NotepadElder::Symmetry),
+                StoryBeat::NotepadClue(crate::game::NotepadElder::DiceSeal),
             ] {
                 let (line, node, font, leading) = story_card(beat, &frame);
                 let Val::Px(pad) = node.padding.left else {

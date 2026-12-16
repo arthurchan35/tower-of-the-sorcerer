@@ -102,10 +102,11 @@ fn slime_ledge_survives_on_real_east_potions_and_unsafe_door_keeps_the_last_key(
     assert_eq!(save(&r), before);
     r.follow("L2");
     let before = save(&r);
+    assert_eq!(r.stats.blue_keys, 0); // Spent on the east route, not this new door.
     assert!(matches!(
         r.step(Up),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Blue)
+        ActionResult::LockedDoor {
+            color: DoorColor::Blue
         }
     ));
     assert_eq!(save(&r), before);

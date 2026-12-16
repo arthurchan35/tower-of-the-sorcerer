@@ -80,6 +80,9 @@ pub(super) fn required(floor: i32, at: TilePos) -> Option<(ResourceKind, u32, Ti
     {
         return Some((Environment, 34, Tile::Blocker(Blocker::MagicDoor)));
     }
+    if site == super::f48_chamber::ELDER {
+        return Some((Actor, 45, crate::game::notepad::Elder::DiceSeal.tile()));
+    }
     if site == crate::game::demon::TRIGGER {
         return Some((Environment, 35, Tile::Blocker(Blocker::SorcererTrigger)));
     }

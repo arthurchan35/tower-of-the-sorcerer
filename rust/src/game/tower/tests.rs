@@ -334,6 +334,7 @@ mod f43_high;
 mod f43_knights;
 mod f43_link;
 mod f47_treasury;
+mod f48_chamber;
 mod jade_shield;
 mod jade_sword;
 mod lower_magic_door;

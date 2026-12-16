@@ -175,6 +175,7 @@ mod tests {
     fn each_late_clue_stays_whole_at_any_discovery_position() {
         let hidden = StoryBeat::NotepadClue(NotepadElder::HiddenFloor).dialogue();
         let symmetry = StoryBeat::NotepadClue(NotepadElder::Symmetry).dialogue();
+        let dice = StoryBeat::NotepadClue(NotepadElder::DiceSeal).dialogue();
         let previous = [
             StoryBeat::EarlyYellowKeyTip.dialogue(),
             StoryBeat::NotepadClue(NotepadElder::GuardDoors).dialogue(),
@@ -183,7 +184,7 @@ mod tests {
             StoryBeat::NotepadClue(NotepadElder::HiddenRedKeys).dialogue(),
             StoryBeat::NotepadClue(NotepadElder::SlowDown).dialogue(),
         ];
-        for (last, prior) in [(hidden, symmetry), (symmetry, hidden)] {
+        for (last, prior) in [(hidden, symmetry), (symmetry, hidden), (dice, symmetry)] {
             for position in 0..=previous.len() + 1 {
                 let mut notes = previous.to_vec();
                 notes.push(prior);

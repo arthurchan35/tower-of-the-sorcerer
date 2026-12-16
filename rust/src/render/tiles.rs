@@ -110,7 +110,7 @@ fn spawn_tile(commands: &mut Commands, catalog: &SpriteCatalog, site: Location, 
     ) {
         return;
     }
-    let key = tile_atlas_key_at(site, tile);
+    let key = tile_atlas_key(tile);
     let mut sprite = key
         .and_then(|k| catalog.make_sprite(k, TILE_PX))
         .unwrap_or_else(|| fallback_color_sprite(tile));
@@ -286,17 +286,6 @@ pub fn outfit_player(
     ));
 }
 
-fn tile_atlas_key_at(site: Location, tile: &Tile) -> Option<&'static str> {
-    // The elder behind F48's sealed gate is visible, but is not a live hint giver.
-    match (site.floor, site.at.col, site.at.row, tile) {
-        (48, 2, 9, Tile::Blocker(Blocker::OldMan)) => Some("movement_guide"),
-        _ => tile_atlas_key(tile),
-    }
-}
-
-/// Map a `Tile` to the catalog key used to look up its sprite. Returns `None`
-/// for tiles we haven't yet got artwork for, so the caller can fall back to a
-/// plain colored sprite without panicking.
 fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
     Some(match tile {
         Tile::Wall
@@ -717,18 +706,14 @@ mod tests {
         let blocker = Tile::Blocker(Blocker::DormantEnemy(30));
         let key = tile_atlas_key(&live);
         assert_eq!(key, Some("skeleton_captain"));
-        let secret = site(41, 9, 9);
         let Some(Tile::Enemy(high @ EnemyTile { id: 27, .. })) =
             tower.displayed_tile(site(41, 1, 9))
         else {
             panic!("expected the western F41 High Wizard");
         };
         let concealed = Tile::ConcealedEnemy(high);
-        assert_eq!(tile_atlas_key_at(secret, &concealed), Some("wall"));
-        assert_eq!(
-            tile_atlas_key_at(secret, &Tile::Enemy(high)),
-            Some("high_mage")
-        );
+        assert_eq!(tile_atlas_key(&concealed), Some("wall"));
+        assert_eq!(tile_atlas_key(&Tile::Enemy(high)), Some("high_mage"));
         let lower_cache = site(48, 3, 1);
         let upper_f45 = site(45, 2, 7);
         for at in [
@@ -742,51 +727,21 @@ mod tests {
             else {
                 panic!("expected a live Black Knight at {at:?}");
             };
-            assert_eq!(tile_atlas_key_at(at, &actual), key);
+            assert_eq!(tile_atlas_key(&actual), key);
         }
-        for at in [
-            site(45, 2, 5),
-            site(45, 2, 6),
-            upper_f45,
-            site(45, 3, 1),
-            site(48, 2, 5),
-            lower_cache,
-            live_site,
-        ] {
-            assert_eq!(tile_atlas_key_at(at, &blocker), None);
-            assert_eq!(tile_atlas_key_at(at, &live), key);
-        }
+        assert_eq!(tile_atlas_key(&blocker), None);
     }
 
     #[test]
-    fn only_the_authored_f48_elder_blocker_borrows_the_guide_sprite() {
-        let site = |floor, col, row| Location {
-            floor,
-            at: TilePos::new(col, row),
+    fn the_live_f48_elder_uses_the_ordinary_guide_sprite() {
+        let elder = Location {
+            floor: 48,
+            at: TilePos::new(2, 9),
         };
-        let elder = site(48, 2, 9);
-        let blocker = Tile::Blocker(Blocker::OldMan);
-        assert_eq!(
-            Tower::bundled().unwrap().displayed_tile(elder),
-            Some(blocker)
-        );
-        assert_eq!(tile_atlas_key_at(elder, &blocker), Some("movement_guide"));
-        assert_eq!(tile_atlas_key_at(site(47, 2, 9), &blocker), None);
-        assert_eq!(tile_atlas_key_at(site(48, 1, 9), &blocker), None);
-        assert_eq!(tile_atlas_key_at(site(48, 2, 8), &blocker), None);
-        // Empty ground has no tile. Neither it nor a replacement at the
-        // elder's position should acquire artwork from the special case.
-        for tile in [
-            None,
-            Some(Tile::Wall),
-            Some(Tile::Story(StoryBeat::MovementHint)),
-        ] {
-            assert_eq!(
-                tile.as_ref()
-                    .and_then(|tile| tile_atlas_key_at(elder, tile)),
-                tile.as_ref().and_then(tile_atlas_key),
-            );
-        }
+        let tile = Tile::Story(StoryBeat::NotepadClue(crate::game::NotepadElder::DiceSeal));
+        assert_eq!(Tower::bundled().unwrap().displayed_tile(elder), Some(tile));
+        assert_eq!(tile_atlas_key(&tile), Some("movement_guide"));
+        assert_eq!(tile_atlas_key(&Tile::Blocker(Blocker::OldMan)), None);
     }
 
     #[test]

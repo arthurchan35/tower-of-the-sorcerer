@@ -47,7 +47,9 @@ impl TurnSound {
             ActionResult::OpenedDoor { .. }
             | ActionResult::WardedDoor { .. }
             | ActionResult::ClockSolved => Some(Self::Unlock),
-            ActionResult::PickedUp { .. } | ActionResult::WardedFlyer { .. } => Some(Self::Pickup),
+            ActionResult::PickedUp { .. }
+            | ActionResult::WardedPickup { .. }
+            | ActionResult::WardedFlyer { .. } => Some(Self::Pickup),
             // Instant fights keep their single cue, including a simultaneous gate release.
             ActionResult::Fought {
                 outcome: CombatOutcome::PlayerWins { .. },
@@ -88,6 +90,15 @@ mod tests {
             ),
             (ClockSolved, Some(TurnSound::Unlock)),
             (WardedFlyer { at, hp_lost: 1 }, Some(TurnSound::Pickup)),
+            (
+                WardedPickup {
+                    at,
+                    item: crate::game::ItemKind::LARGE_POTION,
+                    hp_lost: 200,
+                    shift: None,
+                },
+                Some(TurnSound::Pickup),
+            ),
             (win, Some(TurnSound::Melee)),
             (fight(CombatOutcome::Impossible), None),
             (fight(CombatOutcome::PlayerDies { hp_needed: 1 }), None),

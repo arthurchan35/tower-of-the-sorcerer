@@ -133,7 +133,8 @@ const F43_NORTH_KNIGHTS: &str = "tower-f01-f50-v41";
 const F43_WEST_HIGH: &str = "tower-f01-f50-v42";
 const F47_TREASURY: &str = "tower-f01-f50-v43";
 const WEST_SHELVES: &str = "tower-f01-f50-v44";
-pub(super) const CONTENT: &str = "tower-f01-f50-v45";
+const F47_CROSSOVER: &str = "tower-f01-f50-v45";
+pub(super) const CONTENT: &str = "tower-f01-f50-v46";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -612,7 +613,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let crossover = self.content == CONTENT;
+        let f48_room_era = self.content == CONTENT;
+        let crossover = f48_room_era || self.content == F47_CROSSOVER;
         let two_shelf_era = crossover || self.content == WEST_SHELVES;
         let treasury_era = two_shelf_era || self.content == F47_TREASURY;
         let west_high_era = treasury_era || self.content == F43_WEST_HIGH;
@@ -830,6 +832,11 @@ impl Checkpoint {
         ensure!(
             east_seal_era || !seal_claim,
             "F45 east guard corridor was sealed in this revision"
+        );
+        let room_claim = claims(f48_chamber::inside);
+        ensure!(
+            f48_room_era || !room_claim,
+            "F48 northwest chamber before its revision"
         );
         let treasury_claim = claims(f47_treasury::inside);
         ensure!(
@@ -1228,6 +1235,15 @@ impl Checkpoint {
         );
         let mut changes = BTreeMap::new();
         for d in &self.cells {
+            ensure!(
+                !f48_chamber::inside(d.site)
+                    || f48_chamber::valid_delta(
+                        d.site,
+                        d.value == Cell::Empty,
+                        d.value == Cell::Enemy(high::ID)
+                    ),
+                "invalid F48 northwest cell"
+            );
             ensure!(
                 !f47_treasury::inside(d.site)
                     || (f47_treasury::ROLES.contains(&d.site) || d.site == f47_treasury::HIGH)
@@ -1719,6 +1735,7 @@ impl Checkpoint {
                 || f43_high::rail(site)
                 || site == super::f43_link::LINK
                 || f47_treasury::inside(site)
+                || f48_chamber::inside(site)
                 || north_room::inside(site)
                 || west_attack::target(site)
                 || west_seal::staged_cell(site)
@@ -2433,6 +2450,16 @@ impl Checkpoint {
                 || (empty(SYMMETRY_GATE) && staged.ordinary_berths(SYMMETRY_GATE).next().is_some()),
             "F46 symmetry chamber without its rooted Yellow door"
         );
+        if room_claim {
+            f48_chamber::restore(
+                &mut staged,
+                |s| cell(s) == Some(Cell::Empty),
+                |s| cell(s) == Some(Cell::Enemy(high::ID)),
+                self.hero,
+                &self.stats,
+                took_sacred_shield,
+            )?;
+        }
         for (site, _) in notepad::SITES {
             if empty(site) {
                 ensure!(
@@ -2462,6 +2489,10 @@ impl Checkpoint {
         };
         for note in journal.entries() {
             ensure!(
+                f48_room_era || note != Note::F48DiceSeal,
+                "F48 northwest advice before its revision"
+            );
+            ensure!(
                 f46_elder_era || note != Note::F46Symmetry,
                 "F46 symmetry note before its revision"
             );
@@ -2478,7 +2509,10 @@ impl Checkpoint {
                 "F7 merchant note before its revision"
             );
             ensure!(
-                empty(notepad::ITEM) && empty(note.speaker()),
+                empty(notepad::ITEM)
+                    && (empty(note.speaker())
+                        || note == Note::F48DiceSeal
+                            && cell(note.speaker()) == Some(Cell::Enemy(high::ID))),
                 "recorded advice without Notepad or actual speaker departure"
             );
         }
@@ -2635,13 +2669,18 @@ impl Checkpoint {
                 (in_chamber
                     || self.finale.is_some()
                     || self.hero.floor < 19
+                    // The paid chamber's exact pose/history above is stronger
+                    // than a static flood with its movable High held fixed.
+                    || f48_chamber::inside(self.hero) && reachable.contains(&f48_chamber::MOUTH)
                     || reachable.contains(&self.hero))
                     && breach.is_none_or(|b| reachable.contains(&b.approach))
                     && changes
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if f47_treasury::inside(*s) {
+                            if f48_chamber::inside(*s) {
+                                reachable.contains(&f48_chamber::MOUTH)
+                            } else if f47_treasury::inside(*s) {
                                 // Historical contact and current pose are checked by the rooted room witness.
                                 reachable.contains(&f47_treasury::MOUTH)
                             } else if staged.down_flyer == Some(down_flyer::Phase::Ground)

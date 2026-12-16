@@ -690,7 +690,7 @@ pub(super) fn confirm(
     }
     let site = match beat {
         StoryBeat::Handbook(cue) => return super::handbook::confirm(tower, *hero, cue, rules),
-        StoryBeat::NotepadClue(elder) => return elder.confirm(tower, *hero, rules),
+        StoryBeat::NotepadClue(elder) => return elder.confirm(tower, *hero, stats, rules),
         StoryBeat::Finale(cue) => return super::finale::confirm(tower, *hero, cue),
         StoryBeat::Puppet(cue) => return super::puppet::confirm(tower, *hero, stats, cue),
         StoryBeat::Demon(cue) => return super::demon::confirm(tower, *hero, cue),

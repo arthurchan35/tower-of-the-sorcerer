@@ -24,6 +24,7 @@ pub(super) enum Note {
     F33SlowDown,
     F45HiddenFloor,
     F46Symmetry,
+    F48DiceSeal,
 }
 
 impl Note {
@@ -37,11 +38,15 @@ impl Note {
             Self::F33SlowDown => Elder::SlowDown.site(),
             Self::F45HiddenFloor => Elder::HiddenFloor.site(),
             Self::F46Symmetry => Elder::Symmetry.site(),
+            Self::F48DiceSeal => Elder::DiceSeal.site(),
         }
     }
 
     pub(super) const fn line(self) -> &'static str {
         match self {
+            Self::F48DiceSeal => {
+                "F48 ELDER\nThe five dots on a die form a sealing spell. Remember that pattern when you face the Demon King."
+            }
             Self::F46Symmetry => "F46 ELDER\nFloor 41 is actually symmetrical from left to right.",
             Self::F45HiddenFloor => {
                 "F45 ELDER\nFloor 44 is hidden in another world. Only a secret artifact can take you there."
@@ -118,11 +123,13 @@ pub enum Elder {
     SlowDown,
     HiddenFloor,
     Symmetry,
+    DiceSeal,
 }
 
 impl Elder {
     pub(super) const fn site(self) -> Location {
         match self {
+            Self::DiceSeal => super::tower::f48_chamber::ELDER,
             Self::Symmetry => Location {
                 floor: 46,
                 at: TilePos { col: 7, row: 2 },
@@ -156,6 +163,7 @@ impl Elder {
             Self::SlowDown => Note::F33SlowDown,
             Self::HiddenFloor => Note::F45HiddenFloor,
             Self::Symmetry => Note::F46Symmetry,
+            Self::DiceSeal => Note::F48DiceSeal,
             Self::GuardDoors => Note::F4GuardDoors,
             Self::MerchantAdvice => Note::F6ElderTrading,
         }
@@ -169,15 +177,32 @@ impl Elder {
         Tile::Story(StoryBeat::NotepadClue(self))
     }
 
+    pub(super) fn can_speak(
+        self,
+        tower: &Tower,
+        hero: Location,
+        stats: &super::PlayerStats,
+        rules: TurnRules,
+    ) -> bool {
+        if self == Self::DiceSeal {
+            use super::tower::f48_chamber;
+            return tower.prison.escaped(tower)
+                && f48_chamber::may_touch(tower, hero, self.site(), stats, rules)
+                && f48_chamber::safe_standing(tower, hero, stats);
+        }
+        can_touch(tower, hero, self.site(), rules)
+    }
+
     pub(super) fn confirm(
         self,
         tower: &mut Tower,
         hero: Location,
+        stats: &super::PlayerStats,
         rules: TurnRules,
     ) -> Option<Confirmation> {
         let site = self.site();
         if tower.floor(site.floor).get(site.at) != Some(&self.tile())
-            || !can_touch(tower, hero, site, rules)
+            || !self.can_speak(tower, hero, stats, rules)
         {
             return None;
         }
