@@ -12,7 +12,7 @@ pub(super) use funding::{funded, no_blue_crossing};
 pub(in crate::game) use rail::{HIGH, UPPER, flee, validate};
 
 use super::{Location, Tower, foothold};
-use crate::game::{Direction, Tile, TilePos, TurnRules, wizard};
+use crate::game::{ActionResult, Direction, PlayerStats, Tile, TilePos, TurnRules, wizard};
 use anyhow::{Result, ensure};
 use std::{
     cmp::Reverse,
@@ -57,6 +57,21 @@ pub(super) const ROLES: [Location; 9] = [
 ];
 pub(super) const MOUTH: Location = site(0, 5);
 const BLUE_BERTH: Location = site(2, 3);
+
+/// The upper Yellow buys passage without stepping onto the live caster's rail.
+pub(in crate::game) fn plan_door_payment(
+    tower: &Tower,
+    from: Location,
+    door: Location,
+    stats: &PlayerStats,
+) -> Option<Result<Location, ActionResult>> {
+    let (landing, arrival) = match door {
+        YELLOW | BLUE => (door, true),
+        UPPER => (from, false),
+        _ => return None,
+    };
+    Some(admit(tower, landing, stats, 0, Some(door.at), arrival).map(|_| landing))
+}
 
 pub(in crate::game) fn inside(s: Location) -> bool {
     s.floor == 47

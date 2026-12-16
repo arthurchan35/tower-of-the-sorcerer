@@ -603,69 +603,17 @@ pub(super) fn step_with_melee(
             {
                 return refusal;
             }
-            // Paying a northern gate commits to its whole return route.
-            // Preflight before changing either the board or the key balance.
-            let guarded = f43_high::guarded(tower, site)
-                || site == f43_link::LINK
-                || f43_link::open(tower, site)
-                || rooted_f41_door
-                || site == inner_east::GATE
-                || southeast::GATES.contains(&site)
-                || site == northwest::GATE
-                || site == north_room::GATE
-                || [
-                    f47_treasury::YELLOW,
-                    f47_treasury::BLUE,
-                    f47_treasury::UPPER,
-                ]
-                .contains(&site)
-                || [
-                    super::flyer::YELLOW,
-                    super::flyer::RED,
-                    high::GATE,
-                    super::wizard::SOUTHEAST_GATE,
-                    east_seal::YELLOW,
-                    super::wizard::WEST_DEFENSE_GATE,
-                    west_attack::GATE,
-                    super::wizard::SYMMETRY_GATE,
-                    super::wizard::NW_YELLOW,
-                    super::wizard::NW_BLUE,
-                    super::wizard::POTION_GATE,
-                    super::wizard::NORTH_SHORTCUT,
-                    super::wizard::WEST_YELLOW,
-                    super::wizard::LOWER_WEST_GATE,
-                    super::wizard::RED_GATE,
-                ]
-                .contains(&site)
-                || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(to));
-            let retreat = guarded.then(|| {
-                if site == f47_treasury::UPPER {
-                    f47_treasury::admit(tower, *player, stats, 0, Some(to), false)
-                } else if site == f43_high::GATE {
-                    // This door cancels the movement. Project its release from
-                    // the hero's current berth, without casting or shifting.
-                    let immune = stats.shield == Some(super::Shield::SacredShield);
-                    let cost = f43_link::return_cost(tower, player.at, Some(to), None, immune)
-                        .ok_or(ActionResult::Bumped)?;
-                    if stats.health <= cost {
-                        return Err(ActionResult::WizardRefused {
-                            hp_needed: 1 + cost - stats.health,
-                        });
-                    }
-                    Ok(0)
-                } else {
-                    super::wizard::admit(tower, site, stats, 0, Some(to))
-                }
-            });
+            let payment = plan_door_payment(tower, *player, site, stats, rooted_f41_door);
             let key = match color {
                 DoorColor::Yellow => &mut stats.yellow_keys,
                 DoorColor::Blue => &mut stats.blue_keys,
                 DoorColor::Red => &mut stats.red_keys,
             };
             if *key > 0 {
-                if let Some(Err(refusal)) = retreat {
-                    return refusal;
-                }
+                let (landing, pulse) = match payment {
+                    Ok(plan) => plan,
+                    Err(refusal) => return refusal,
+                };
                 *key -= 1;
                 if site == archmage::DOOR {
                     archmage::pay(tower);
@@ -675,23 +623,8 @@ pub(super) fn step_with_melee(
                 } else {
                     tower.clear(site);
                 }
-                // The reference Door cancels the opening move. At this
-                // warded mouth the distinction matters: payment is not an
-                // arrival, and the next actual step pays the live spell.
-                if ![
-                    super::wizard::WEST_YELLOW,
-                    north_room::GATE,
-                    f43_high::GATE,
-                    f47_treasury::UPPER,
-                ]
-                .contains(&site)
-                {
-                    player.at = to;
-                }
-                if flyer_door
-                    && let Some(Ok(pulse)) = retreat
-                    && pulse > 0
-                {
+                player.at = landing;
+                if flyer_door && pulse > 0 {
                     stats.health -= pulse;
                     let shift = super::down_flyer::flee(tower, site);
                     ActionResult::WardedDoor {
@@ -1132,6 +1065,75 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
         | ItemKind::DownFlyer
         | ItemKind::PharaohScepter => {}
     }
+}
+
+/// Validate the prospective paid board before debiting a key. The landing
+/// can differ from the door itself; only Down Flyer doors apply a pulse on payment.
+fn plan_door_payment(
+    tower: &Tower,
+    from: Location,
+    site: Location,
+    stats: &PlayerStats,
+    rooted_f41_door: bool,
+) -> Result<(TilePos, i32), ActionResult> {
+    use super::{
+        down_flyer::{inner_east, northwest, southeast},
+        wizard::{east_seal, west_attack},
+    };
+    if let Some(plan) = f47_treasury::plan_door_payment(tower, from, site, stats) {
+        return plan.map(|landing| (landing.at, 0));
+    }
+
+    let guarded = f43_high::guarded(tower, site)
+        || site == f43_link::LINK
+        || f43_link::open(tower, site)
+        || rooted_f41_door
+        || site == inner_east::GATE
+        || southeast::GATES.contains(&site)
+        || site == northwest::GATE
+        || site == north_room::GATE
+        || [
+            super::flyer::YELLOW,
+            super::flyer::RED,
+            high::GATE,
+            super::wizard::SOUTHEAST_GATE,
+            east_seal::YELLOW,
+            super::wizard::WEST_DEFENSE_GATE,
+            west_attack::GATE,
+            super::wizard::SYMMETRY_GATE,
+            super::wizard::NW_YELLOW,
+            super::wizard::NW_BLUE,
+            super::wizard::POTION_GATE,
+            super::wizard::NORTH_SHORTCUT,
+            super::wizard::WEST_YELLOW,
+            super::wizard::LOWER_WEST_GATE,
+            super::wizard::RED_GATE,
+        ]
+        .contains(&site)
+        || (site.floor == super::wizard::ANTECHAMBER && super::wizard::health_gate(site.at));
+    let pulse = if !guarded {
+        0
+    } else if site == f43_high::GATE {
+        // Project release from the current berth, without casting or shifting.
+        let immune = stats.shield == Some(super::Shield::SacredShield);
+        let cost = f43_link::return_cost(tower, from.at, Some(site.at), None, immune)
+            .ok_or(ActionResult::Bumped)?;
+        if stats.health <= cost {
+            return Err(ActionResult::WizardRefused {
+                hp_needed: 1 + cost - stats.health,
+            });
+        }
+        0
+    } else {
+        super::wizard::admit(tower, site, stats, 0, Some(site.at))?
+    };
+    let landing = if [super::wizard::WEST_YELLOW, north_room::GATE, f43_high::GATE].contains(&site)
+    {
+        from.at
+    } else {
+        site.at
+    };
+    Ok((landing, pulse))
 }
 
 fn vampire_refusal(tower: &Tower, stats: &PlayerStats) -> Option<ActionResult> {
