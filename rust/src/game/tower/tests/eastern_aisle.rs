@@ -259,7 +259,7 @@ fn both_older_headers_stop_at_45_and_balanced_deltas_still_need_a_real_approach(
         [7, 2],
         [2, 3],
         [6, 5],
-        [8, 7],
+        [2, 7], // the far gate is still sealed, unlike the ordinary Bat
         [9, 3],
     ] {
         let mut bad = paid.clone();
@@ -327,6 +327,7 @@ fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
         live,
         HashSet::from([
             ([9, 2].into(), 26),
+            ([8, 7].into(), 29),
             ([7, 4].into(), 27),
             ([1, 7].into(), 26),
             ([1, 10].into(), 27),
@@ -358,6 +359,7 @@ fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
         .chain([0, 1, 2, 4, 5, 7, 9, 10].map(|y| [9, y].into()))
         .chain([[8, 5], [7, 5], [6, 5], [6, 4], [7, 4]].map(TilePos::from))
         .chain([[8, 0], [7, 0], [7, 1], [6, 0], [6, 1], [6, 2]].map(TilePos::from))
+        .chain((3..=8).map(|x| [x, 7].into()))
         .chain((3..=7).map(|x| [x, 9].into()))
         .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))
         .chain([[2, 10].into()])

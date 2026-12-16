@@ -134,7 +134,8 @@ const F43_WEST_HIGH: &str = "tower-f01-f50-v42";
 const F47_TREASURY: &str = "tower-f01-f50-v43";
 const WEST_SHELVES: &str = "tower-f01-f50-v44";
 const F47_CROSSOVER: &str = "tower-f01-f50-v45";
-pub(super) const CONTENT: &str = "tower-f01-f50-v46";
+const F48_CHAMBER: &str = "tower-f01-f50-v46";
+pub(super) const CONTENT: &str = "tower-f01-f50-v47";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -613,7 +614,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let f48_room_era = self.content == CONTENT;
+        let corridor_bats = self.content == CONTENT;
+        let f48_room_era = corridor_bats || self.content == F48_CHAMBER;
         let crossover = f48_room_era || self.content == F47_CROSSOVER;
         let two_shelf_era = crossover || self.content == WEST_SHELVES;
         let treasury_era = two_shelf_era || self.content == F47_TREASURY;
@@ -1003,6 +1005,18 @@ impl Checkpoint {
         ensure!(
             east_rim || !rim_claimed,
             "F43 east rim was sealed in this revision"
+        );
+        // These two ordinary enemies used to be solid and could never leave a defeat delta.
+        // Occupancy on or past a live Bat is still checked by the ordinary rooted walk.
+        ensure!(
+            corridor_bats
+                || !self.cells.iter().any(|d| {
+                    matches!(
+                        (d.site.floor, d.site.at.col, d.site.at.row),
+                        (43, 9, 1) | (46, 8, 7)
+                    )
+                }),
+            "corridor Bat was inactive in this revision"
         );
         let wearing_jade_shield = self.stats.shield == Some(Shield::JadeShield);
         ensure!(

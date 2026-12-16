@@ -330,6 +330,8 @@ mod boss_playback;
 mod bottom_cache;
 mod demon_chamber;
 mod east_rim;
+
+mod corridor_bats;
 mod f43_high;
 mod f43_knights;
 mod f43_link;
