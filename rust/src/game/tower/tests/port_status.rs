@@ -55,12 +55,7 @@ fn bundled_holds_project_only_the_expected_families() {
     // Migration inventory, not a second list of playable coordinates.
     assert_eq!(
         by_floor,
-        BTreeMap::from([
-            (41, [3, 0, 0, 0]),
-            (43, [0, 1, 0, 0]),
-            (46, [3, 9, 1, 0]),
-            (47, [1, 2, 0, 0])
-        ])
+        BTreeMap::from([(41, [3, 0, 0, 0]), (46, [3, 8, 1, 0]), (47, [1, 2, 0, 0])])
     );
 }
 
@@ -70,11 +65,11 @@ fn removing_one_hold_selects_the_ordinary_builder_not_a_floor_switch() {
     for (id, at, expected) in [
         (41, [0, 7], Tile::Door(DoorColor::Yellow)),
         (
-            43,
-            [9, 1],
+            46,
+            [3, 0],
             Tile::Enemy(EnemyTile {
-                id: 29,
-                stats: stats[&29],
+                id: 2,
+                stats: stats[&2],
             }),
         ),
     ] {
@@ -119,7 +114,7 @@ fn tags_cannot_turn_authored_or_unknown_objects_into_generic_blockers() {
 }
 
 #[test]
-fn held_objects_still_require_the_original_rows_and_stats() {
+fn live_and_held_objects_still_require_the_original_rows_and_stats() {
     let mut rows = map();
     let mut catalog = stats();
     let bat = *row(&mut rows, 43, [9, 1]);

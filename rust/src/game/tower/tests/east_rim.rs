@@ -207,7 +207,7 @@ fn revision_rooted_gates_and_both_wallets_must_agree() {
 
 #[cfg(feature = "dev-tools")]
 #[test]
-fn no_clip_cannot_waive_a_gate_or_open_the_west_room_or_sleeping_bat() {
+fn no_clip_cannot_waive_a_gate_or_open_the_west_room() {
     let mut r = mouth();
     let dev = TurnRules {
         no_clip: true,
@@ -228,12 +228,22 @@ fn no_clip_cannot_waive_a_gate_or_open_the_west_room_or_sleeping_bat() {
     assert!(matches!(r.step_with(Up, dev), ActionResult::Bumped));
     assert_eq!(save(&r), before);
     r.follow("R2 D5 L2 U");
-    let before = save(&r);
+    let before = r.stats;
     assert!(matches!(
         r.step_with(Right, dev),
-        ActionResult::BlockedBy {
-            blocker: Blocker::DormantEnemy(29)
+        ActionResult::Fought {
+            outcome: PlayerWins {
+                hp_lost: 0,
+                gold_gained: 50
+            },
+            opened_gate: None,
+            dialogue: None,
+            ..
         }
     ));
-    assert_eq!(save(&r), before);
+    assert_eq!(r.hero, loc(43, 9, 1));
+    assert_eq!(
+        (r.stats.health, r.stats.gold),
+        (before.health, before.gold + 50)
+    );
 }

@@ -214,7 +214,7 @@ With only two yellow keys, you can still clear the Slime King and the second doo
 From the cleared north aisle at **(8,10)**, go **right twice, down three** to **(10,7)**. Go **down four, left**: one yellow key opens (10,6), the potion at (10,4) restores **200 HP**, and the [loose yellow key](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Resources/Items/Item-Key-1.prefab) at (9,3) replaces the one you spent. No fight or spell is required. From **(9,3)** choose:
 
 - **Keep the yellow:** right, up four returns to (10,7).
-- **Take the blue:** right, down three spends one yellow at (10,2) and collects the [ground blue key](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Resources/Items/Item-Key-2.prefab) at (10,0). Up seven returns without damage. The lower Bat at (9,1) remains blocked.
+- **Take the blue:** right, down three spends one yellow at (10,2) and collects the [ground blue key](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Resources/Items/Item-Key-2.prefab) at (10,0). Up seven returns without damage. The Vampire Bat at **(9,1)** is optional: from (10,1), left fights it and opens the crossover without picking up the blue key.
 
 The [Apprentice](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Enemies/Master3Controller.cs#L19-L37) at (8,4) takes **100 HP on entry** to (8,3), (9,4) or (8,5). Each has an unwarded step back east: 100 HP is refused, 101 leaves 1. Reloading on a ward does not trigger it. On the returning F49 run, the direct route took **59 HP to 259**, kept **1,087 gold**, and returned with **Y1/B0** or **Y0/B1**. Fighting is optional: from (9,3), left takes one pulse, then up fights the Apprentice. With 242 attack and 307 defense, the fight costs 63 HP and pays 80 gold; the spells stop when it falls.
 
@@ -264,6 +264,8 @@ One normal run came back to **(5,10)** with the Jade Sword, **1,941 HP, 242 atta
 ## Floor 46: three yellow doors on the east aisle
 
 From **(10,9)** walk south on the eastern edge. The yellow doors at **(10,8), (10,6) and (10,3)** cost one key each. With only the one key left from the F43 west aisle, you can reach (10,7), then walk north three times to return to **F45 (9,10)**. Paid doors stay open. No fight or dialogue is required.
+
+From (10,7), left twice fights the Vampire Bat at **(8,7)**. A win opens the west spur as far as (3,7); the yellow gate at (2,7) remains sealed. Neither of the two deeper eastern doors is required.
 
 For three keys, use the [F39 blue-key merchant](#floor-39-the-blue-key-merchant-and-the-clock-clue) to fund the western F40 treasury, collect its yellow key, and return for the remaining yellow on F38. One normal run reaches **F45 (9,10) with 245 HP, 148 attack, 196 defense, 569 gold, three yellow and two blue keys**. Step right to F46, then down seven times. At **(10,2)** the [Apprentice Wizard](https://gitee.com/SuYiHanr/mo-ta/blob/master/Assets/Scripts/Controller/Enemies/Master3Controller.cs#L8-L37) at (9,2) takes **100 HP**. Fighting it at these stats would cost 870 HP, so pass instead. One step south reaches (10,1). The stair at (10,0) goes to **F47 (9,0)**; bring another yellow key to open either passage’s gate.
 

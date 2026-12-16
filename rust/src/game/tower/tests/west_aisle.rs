@@ -251,7 +251,6 @@ fn walkable_f43_geometry_exposes_only_the_signed_pickups() {
             ]
             .map(TilePos::from),
         )
-        .filter(|at| *at != TilePos::new(9, 1)) // dormant Bat, not a fight
         .collect();
     assert_eq!(reached, expected);
     assert_eq!(
