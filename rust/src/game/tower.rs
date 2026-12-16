@@ -9,6 +9,7 @@ pub(super) mod f43_high;
 pub(super) mod f43_knights;
 pub(super) mod f43_link;
 pub(super) mod f47_treasury;
+pub(super) mod f48_chamber;
 mod foothold;
 mod layers;
 

@@ -49,7 +49,7 @@ fn only_the_physical_f43_stair_and_cleared_center_certify_the_one_real_berth() {
     let mut r = ground();
     assert_eq!(
         r.tower.floor(48).get([2, 9].into()),
-        Some(&Tile::Blocker(Blocker::OldMan))
+        Some(&Elder::DiceSeal.tile())
     );
     assert_eq!(
         r.tower.floor(45).get(HEALING_MERCHANT.at),

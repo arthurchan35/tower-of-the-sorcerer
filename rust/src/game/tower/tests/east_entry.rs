@@ -411,10 +411,7 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
     }
     assert!(floor.get([9, 7].into()).is_none() && floor.get([10, 7].into()).is_none());
     assert_eq!(floor.get([4, 9].into()), Some(&Tile::Door(DoorColor::Blue)));
-    assert_eq!(
-        floor.get([1, 7].into()),
-        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Blue)))
-    );
+    assert_eq!(floor.get([1, 7].into()), Some(&Tile::Door(DoorColor::Blue)));
     let mut seen = HashSet::new();
     let mut pending = vec![entry];
     while let Some(at) = pending.pop() {
@@ -450,6 +447,15 @@ fn every_original_placement_and_only_the_released_footprint_is_walkable() {
                 [8, 8],
             ]
             .map(Into::into),
+        )
+        // The northwest door and eight traversable tiles are now live. The
+        // original elder remains solid until the separate, stationary cue.
+        .chain([[1, 7]].map(Into::into))
+        .chain(
+            (0..=2)
+                .flat_map(|x| (8..=10).map(move |y| [x, y]))
+                .filter(|p| *p != [2, 9])
+                .map(Into::into),
         )
         .chain([[0, 6], [1, 6], [2, 6], [0, 5], [3, 5]].map(Into::into))
         .chain((1..=4).map(|y| [0, y].into()))

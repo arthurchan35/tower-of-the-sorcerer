@@ -771,7 +771,8 @@ fn advance_turn(
                     break;
                 }
             }
-            ActionResult::WardedDoor { at, shift, .. } => {
+            ActionResult::WardedDoor { at, shift, .. }
+            | ActionResult::WardedPickup { at, shift, .. } => {
                 feedback.changed.write(TileChanged(Location {
                     floor: location.floor,
                     at,
@@ -956,6 +957,12 @@ fn describe(result: &ActionResult) -> String {
             item: ItemKind::Mirror,
             ..
         } => "Picked up the Mirror. Press M at a safe reflection.".into(),
+        ActionResult::WardedPickup { item: ItemKind::Potion(heal), hp_lost, .. } => {
+            format!("Potion: +{heal} HP. Wizard spell: -{hp_lost} HP.")
+        }
+        ActionResult::WardedPickup { item, hp_lost, .. } => {
+            format!("Picked up {item:?}. Wizard spell: -{hp_lost} HP.")
+        }
         ActionResult::Bumped => "Blocked.".into(),
         ActionResult::OpenedDoor { at, color } => {
             format!("Opened {color:?} door at ({}, {}).", at.col, at.row)
