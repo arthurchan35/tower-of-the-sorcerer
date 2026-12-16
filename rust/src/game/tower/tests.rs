@@ -335,6 +335,7 @@ mod corridor_bats;
 mod f43_high;
 mod f43_knights;
 mod f43_link;
+mod f46_passage;
 mod f47_treasury;
 mod f48_chamber;
 mod jade_shield;

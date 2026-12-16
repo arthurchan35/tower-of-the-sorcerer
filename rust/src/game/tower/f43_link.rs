@@ -2,9 +2,8 @@
 //! proving its first payment must not cross the link it is trying to prove.
 use super::foothold::{F43_CENTER_GATE, F43_RIM_GATE};
 use super::{Location, Tower, f43_high, f43_knights};
-use crate::game::{Direction, GRID_SIZE, TilePos, TurnRules, wizard};
+use crate::game::{TilePos, TurnRules, wizard};
 use anyhow::Result;
-use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(in crate::game) const LINK: Location = Location {
     floor: 43,
@@ -12,12 +11,6 @@ pub(in crate::game) const LINK: Location = Location {
 };
 const WEST: TilePos = TilePos { col: 6, row: 5 };
 const EAST: TilePos = TilePos { col: 8, row: 5 };
-const CARDINAL: [Direction; 4] = [
-    Direction::Left,
-    Direction::Right,
-    Direction::Up,
-    Direction::Down,
-];
 
 #[derive(Default)]
 pub(super) struct Approaches {
@@ -85,10 +78,6 @@ pub(in crate::game) fn return_cost(
             f.get(p).copied()
         }
     };
-    let ground = |p: TilePos| p.in_bounds() && tile(p).is_none();
-    if !ground(at) {
-        return None;
-    }
     let exits = [(10, 42, 9), (0, 45, 1)].map(|(stair, exit, berth)| {
         tower
             .landing(Location {
@@ -98,33 +87,5 @@ pub(in crate::game) fn return_cost(
             .filter(|s| s.floor == exit)
             .map(|_| TilePos::new(0, berth))
     });
-    let mut distances = [[i32::MAX; GRID_SIZE as usize]; GRID_SIZE as usize];
-    distances[at.row as usize][at.col as usize] = 0;
-    let mut pending = BinaryHeap::from([Reverse((0, at))]);
-    while let Some(Reverse((cost, p))) = pending.pop() {
-        if exits.contains(&Some(p)) {
-            return Some(cost);
-        }
-        if cost != distances[p.row as usize][p.col as usize] {
-            continue;
-        }
-        for next in CARDINAL
-            .map(|d| p.step(d))
-            .into_iter()
-            .filter(|&n| ground(n))
-        {
-            let distance = cost
-                + if immune {
-                    0
-                } else {
-                    wizard::pulse_with(next, tile)
-                };
-            let best = &mut distances[next.row as usize][next.col as usize];
-            if distance < *best {
-                *best = distance;
-                pending.push(Reverse((distance, next)));
-            }
-        }
-    }
-    None
+    wizard::ground_exit_cost(at, tile, |p| exits.contains(&Some(p)), immune)
 }

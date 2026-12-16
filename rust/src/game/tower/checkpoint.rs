@@ -136,7 +136,8 @@ const WEST_SHELVES: &str = "tower-f01-f50-v44";
 const F47_CROSSOVER: &str = "tower-f01-f50-v45";
 const F48_CHAMBER: &str = "tower-f01-f50-v46";
 const CORRIDOR_BATS: &str = "tower-f01-f50-v47";
-pub(super) const CONTENT: &str = "tower-f01-f50-v48";
+const MASTER_KEY: &str = "tower-f01-f50-v48";
+pub(super) const CONTENT: &str = "tower-f01-f50-v49";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -653,7 +654,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let key_era = self.content == CONTENT;
+        let passage_era = self.content == CONTENT;
+        let key_era = passage_era || self.content == MASTER_KEY;
         let corridor_bats = key_era || self.content == CORRIDOR_BATS;
         let f48_room_era = corridor_bats || self.content == F48_CHAMBER;
         let crossover = f48_room_era || self.content == F47_CROSSOVER;
@@ -861,9 +863,8 @@ impl Checkpoint {
             "Notepad receipt format does not match its revision"
         );
         use crate::game::wizard::{
-            LOWER_WEST_GATE, LOWER_WEST_KNIGHT, SOUTHEAST_GATE, SYMMETRY_GATE, WARD_GATE,
-            WEST_APPRENTICE, WEST_YELLOW, lower_west_footprint, southeast_pocket, symmetry_room,
-            ward_alcove, west_defense_cache,
+            LOWER_WEST_GATE, LOWER_WEST_KNIGHT, SOUTHEAST_GATE, WEST_APPRENTICE, WEST_YELLOW,
+            lower_west_footprint, southeast_pocket, symmetry_room, ward_alcove, west_defense_cache,
         };
         use crate::game::wizard::{east_seal, west_attack, west_seal};
         ensure!(
@@ -956,6 +957,12 @@ impl Checkpoint {
         ensure!(
             key_era || self.master_key.is_none() && !claims(master_key::inside),
             "F46 Master Key or treasury before its revision"
+        );
+        let connector_claimed = claims(|s| s == super::f46_passage::CONNECTOR);
+        ensure!(
+            passage_era
+                || !connector_claimed && self.master_key.as_ref().is_none_or(|u| u.legacy()),
+            "F46 passage before its revision"
         );
         let ward_claimed = claims(ward_alcove);
         ensure!(
@@ -2494,22 +2501,6 @@ impl Checkpoint {
                 &self.stats,
             )?;
         }
-        // With the new door held shut only its outside berth can vouch for payment.
-        ensure!(
-            !ward_claimed
-                || (empty(WARD_GATE)
-                    && staged
-                        .ordinary_berths(WARD_GATE)
-                        .any(|s| s.at == [9, 5].into())),
-            "F46 ward alcove without its rooted Yellow door"
-        );
-        // The paid mouth must have a reachable berth from F45, not an F47 return
-        // or an already-retired speaker. ordinary_berths keeps the door itself blocked.
-        ensure!(
-            !symmetry_claimed
-                || (empty(SYMMETRY_GATE) && staged.ordinary_berths(SYMMETRY_GATE).next().is_some()),
-            "F46 symmetry chamber without its rooted Yellow door"
-        );
         if room_claim {
             f48_chamber::restore(
                 &mut staged,
@@ -2528,6 +2519,9 @@ impl Checkpoint {
                 );
                 staged.clear(site);
             }
+        }
+        if ward_claimed || symmetry_claimed || connector_claimed {
+            super::f46_passage::restore(&staged, self.master_key.as_ref(), self.hero, empty)?;
         }
         // Never infer notes from vanished speakers: any of them could have left
         // before the player picked up the pad (or before that note was supported).

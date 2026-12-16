@@ -8,6 +8,7 @@ pub(super) mod checkpoint;
 pub(super) mod f43_high;
 pub(super) mod f43_knights;
 pub(super) mod f43_link;
+pub(super) mod f46_passage;
 pub(super) mod f47_treasury;
 pub(super) mod f48_chamber;
 mod foothold;
@@ -1115,6 +1116,7 @@ fn read_floor(
     foothold::validate_layout(id, &floor)?;
     if id == super::wizard::EAST_AISLE {
         master_key::validate_layout(&floor)?;
+        f46_passage::validate_layout(&floor)?;
     }
     if id == super::finale::FLOOR {
         super::finale::validate_layout(&floor, start)?;

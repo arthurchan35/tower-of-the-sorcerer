@@ -578,7 +578,9 @@ pub(super) fn step_with_melee(
             ActionResult::RevealedPassage { at: to }
         }
         Some(Tile::Door(color)) => {
-            if site == f43_link::LINK && !f43_link::may_pay(tower, *player, rules) {
+            if (site == f43_link::LINK && !f43_link::may_pay(tower, *player, rules))
+                || !super::tower::f46_passage::permits_payment(tower, *player, site, rules)
+            {
                 return ActionResult::Bumped;
             }
             if (site == super::clock::BLUE || super::clock::owns(site))
@@ -655,7 +657,9 @@ pub(super) fn step_with_melee(
         Some(Tile::Stairs(_)) if tower.captain.awaiting_outro(site) => ActionResult::AwaitingThief,
         Some(Tile::Stairs(stair)) => match tower.landing(site) {
             Some(to) => {
-                if site.floor == super::wizard::EAST_ENTRY || to.floor == super::wizard::EAST_ENTRY
+                if site.floor == super::wizard::EAST_ENTRY
+                    || to.floor == super::wizard::EAST_ENTRY
+                    || super::tower::f46_passage::affected_return(tower, to, None).is_some()
                 {
                     // These landings have no incoming spell. Check the real
                     // destination against the whole walk home before moving.
@@ -1120,6 +1124,7 @@ fn plan_door_payment(
         || southeast::GATES.contains(&site)
         || site == northwest::GATE
         || site == north_room::GATE
+        || super::tower::f46_passage::affects(tower, site, Some(site.at))
         || site == super::tower::master_key::BLUE
         || [
             super::flyer::YELLOW,

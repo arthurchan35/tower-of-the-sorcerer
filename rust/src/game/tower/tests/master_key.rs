@@ -23,7 +23,7 @@ fn threshold() -> Run {
     );
     r
 }
-fn held() -> Run {
+pub(super) fn held() -> Run {
     let mut r = threshold();
     r.step(Left);
     assert_eq!((r.hero, r.stats.blue_keys), (key::BLUE, 1));
@@ -46,7 +46,8 @@ fn use_at(r: &mut Run) -> Result<Vec<Location>, key::Refusal> {
 #[test]
 fn single_corridor_uses_the_eight_original_fighters_one_payment_and_return() {
     let mut r = held();
-    assert!(matches!(use_at(&mut r), Err(key::Refusal::NoDoors)));
+    assert_eq!(use_at(&mut r).ok(), Some(vec![loc(46, 6, 3)])); // only the unreserved connector
+    restore(&mut r);
     r.follow("D R2 U3 L4 D5 R9 U R U9");
     assert_eq!(
         (
@@ -59,12 +60,11 @@ fn single_corridor_uses_the_eight_original_fighters_one_payment_and_return() {
         (loc(45, 9, 10), 1372, 630, 1, 1)
     );
     restore(&mut r);
-    for gate in [loc(46, 6, 3), loc(46, 2, 7)] {
-        assert!(matches!(
-            r.tower.floor(46).get(gate.at),
-            Some(Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
-        ));
-    }
+    assert!(r.tower.floor(46).get([6, 3].into()).is_none());
+    assert!(matches!(
+        r.tower.floor(46).get([2, 7].into()),
+        Some(Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+    ));
 }
 #[test]
 fn rooted_nonmoving_ward_use_is_not_a_yellow_payment_or_a_spell() {
@@ -89,7 +89,10 @@ fn rooted_nonmoving_ward_use_is_not_a_yellow_payment_or_a_spell() {
         ));
         assert_eq!(save(&r), before);
     }
-    assert_eq!(use_at(&mut r).ok(), Some(vec![wizard::WARD_GATE]));
+    assert_eq!(
+        use_at(&mut r).ok(),
+        Some(vec![loc(46, 6, 3), wizard::WARD_GATE])
+    );
     assert_eq!((r.hero, r.stats), (loc(46, 9, 5), s));
     assert!(!r.tower.has_master_key());
     restore(&mut r);
@@ -203,7 +206,7 @@ fn genuinely_carried_key_opens_only_two_hallways_then_both_real_clock_hands_stil
     let spent = save(&r);
     assert_eq!(
         spent["master_key"],
-        json!({"origin":{"floor":39,"at":[9,0]},"doors":[[3,1],[7,1]]})
+        json!({"catalogue":"v49","origin":{"floor":39,"at":[9,0]},"doors":[[3,1],[7,1]]})
     );
     let mut noncanonical = spent.clone();
     noncanonical["master_key"]["doors"] = json!([[7, 1], [3, 1]]);
@@ -384,7 +387,7 @@ fn one_fresh_playing_input_emits_one_unlock_and_cold_load_emits_none() {
     assert_eq!(stored["hero"], held["hero"]);
     assert_eq!(stored["stats"], held["stats"]);
     #[cfg(not(feature = "dev-tools"))]
-    assert_eq!(stored["master_key"]["doors"], json!([[8, 5]]));
+    assert_eq!(stored["master_key"]["doors"], json!([[6, 3], [8, 5]]));
     #[cfg(feature = "dev-tools")]
     assert_eq!(stored, held, "developer builds cannot write F5");
     assert!(t.frame(16, &[KeyY]).is_empty());

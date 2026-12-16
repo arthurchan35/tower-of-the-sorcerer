@@ -265,6 +265,65 @@ fn crossing(t: &Tower, base: &Tower, power: i32) -> Vec<Wallet> {
     }
     v
 }
+/// Price both F46 journeys in one possible order. The pre-Key board has
+/// the entire spend reclosed (and any not-yet-introduced door unavailable).
+/// A transfer to F47 precedes *all* of its refunds, east as well as west.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+struct Itinerary {
+    transfer_before: Option<i64>,
+    pocket: i64,
+    transfer_after: i64,
+}
+impl Itinerary {
+    fn choices(
+        t: &Tower,
+        post: &[(f46_passage::Mask, f46_passage::Mask)],
+        needs_f47: bool,
+        use_above: bool,
+    ) -> Vec<Self> {
+        let exits = Berth::Upstairs.routes(t).collect::<Vec<_>>();
+        let mut plans = Vec::new();
+        for key in Berth::Treasury.routes(t) {
+            let cost = key.additional(Default::default());
+            if !needs_f47 && !use_above {
+                plans.push(Self {
+                    transfer_before: None,
+                    pocket: cost,
+                    transfer_after: 0,
+                });
+            }
+            for &(exit, paid) in post {
+                if needs_f47 && !use_above {
+                    plans.push(Self {
+                        transfer_before: None,
+                        pocket: cost,
+                        transfer_after: paid.additional(key),
+                    });
+                }
+                if exits.contains(&exit) {
+                    if use_above {
+                        // The Key was spent on F47+; we must already have
+                        // paid both physical journeys before any bulk change
+                        // or later reward, in either actual pre-use order.
+                        plans.push(Self {
+                            transfer_before: None,
+                            pocket: cost + exit.additional(key),
+                            transfer_after: 0,
+                        });
+                    }
+                    plans.push(Self {
+                        transfer_before: Some(exit.additional(Default::default())),
+                        pocket: key.additional(exit),
+                        transfer_after: 0,
+                    });
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        plans.retain(|p| seen.insert(*p));
+        plans
+    }
+}
 fn feasible(
     pre: &SourcesAt,
     post: &SourcesAt,
@@ -272,10 +331,13 @@ fn feasible(
     prison: bool,
     can_visit: bool,
     goal: Option<&f47_treasury::Goal>,
+    plans: &[Itinerary],
 ) -> bool {
-    cross
-        .into_iter()
-        .any(|p| feasible_on(pre, post, p, prison, can_visit, goal))
+    cross.into_iter().any(|p| {
+        plans
+            .iter()
+            .any(|&journey| feasible_on(pre, post, p, prison, can_visit, goal, journey))
+    })
 }
 fn feasible_on(
     pre: &SourcesAt,
@@ -284,18 +346,26 @@ fn feasible_on(
     prison: bool,
     can_visit: bool,
     goal: Option<&f47_treasury::Goal>,
+    journey: Itinerary,
 ) -> bool {
     let later_loose = Visit::gain((post.loose.0 - pre.loose.0, post.loose.1 - pre.loose.1));
-    let pocket = Visit::toll((1, 1));
+    let pocket = Visit::toll((journey.pocket, 1));
     let west = Visit::toll((1, 1)); // NW_YELLOW and NW_BLUE; east payments carry their identity.
     let loose = (pre.loose.0, pre.loose.1 - i64::from(prison));
-    let pre_bank = pre.after_crossing();
+    let pre_bank = if journey.transfer_before.is_some() {
+        pre.after_crossing()
+    } else {
+        pre.trades.clone()
+    };
+    let mut post_mainland = post.trades.clone();
     let mut post_bank = post.after_crossing();
     if path.after.delta != (0, 0) {
         post_bank.option(14, path.after);
+        post_mainland.option(14, path.after);
     }
     let mut after = HashMap::new();
     let mut at_mouth = HashMap::new();
+    let mut mainland = HashMap::new();
     let mut solved = HashSet::new();
     let mut attempted = HashSet::new();
     let mut phase_two = HashSet::new();
@@ -304,30 +374,54 @@ fn feasible_on(
         let Some(gross) = first.apply(loose) else {
             continue;
         };
+        let Some(f46) = path
+            .prior
+            .then(Visit::toll((journey.transfer_before.unwrap_or(0), 0)))
+            .apply(gross)
+        else {
+            continue;
+        };
+        for &east in at_mouth
+            .entry(first.mask)
+            .or_insert_with(|| pre_bank.visits(first.mask))
+            .iter()
         {
-            let Some(f46) = path.prior.apply(gross) else {
+            let Some(before_key) = east.apply(f46) else {
                 continue;
             };
-            for &east in at_mouth
-                .entry(first.mask)
-                .or_insert_with(|| pre_bank.visits(first.mask))
-                .iter()
-            {
-                let Some(before_key) = east.apply(f46) else {
-                    continue;
-                };
-                if !phase_two.insert((east.mask, before_key)) {
-                    continue;
-                }
-                if let Some(paid) = pocket.then(later_loose).apply(before_key) {
-                    let Some(g) = goal else { return true };
-                    for v in after
+            if !phase_two.insert((east.mask, before_key)) {
+                continue;
+            }
+            if let Some(paid) = pocket.then(later_loose).apply(before_key) {
+                let Some(g) = goal else { return true };
+                // A first post-Key transfer might require an earlier
+                // mainland seller, never a rebate waiting on F47.
+                let directly = [Visit {
+                    mask: east.mask,
+                    ..Visit::default()
+                }];
+                let supplies = if journey.transfer_after == 0 {
+                    directly.as_slice()
+                } else {
+                    mainland
                         .entry(east.mask)
-                        .or_insert_with(|| post_bank.visits(east.mask))
+                        .or_insert_with(|| post_mainland.visits(east.mask))
+                        .as_slice()
+                };
+                for &supply in supplies {
+                    let Some(arrived) = supply
+                        .then(Visit::toll((journey.transfer_after, 0)))
+                        .apply(paid)
+                    else {
+                        continue;
+                    };
+                    for v in after
+                        .entry(supply.mask)
+                        .or_insert_with(|| post_bank.visits(supply.mask))
                         .iter()
                     {
                         if v.mask & EAST_PREFIX == EAST_PREFIX
-                            && let Some((y, b)) = v.then(west).apply(paid)
+                            && let Some((y, b)) = v.then(west).apply(arrived)
                             && solved.insert((y, b))
                             && g.funded_from(y, b)
                         {
@@ -335,27 +429,27 @@ fn feasible_on(
                         }
                     }
                 }
-                let Some(g) = goal.filter(|_| can_visit && east.mask & EAST_PREFIX == EAST_PREFIX)
-                else {
-                    continue;
-                };
-                let Some((y, b)) = west.apply(before_key) else {
-                    continue;
-                };
-                // If a F47 refund is indispensable, first physically leave its
-                // room. That old credit may pay a seller or F46, never itself.
-                for old in pre_bank.visits(east.mask) {
-                    for &new in after
-                        .entry(old.mask)
-                        .or_insert_with(|| post_bank.visits(old.mask))
-                        .iter()
+            }
+            let Some(g) = goal.filter(|_| can_visit && east.mask & EAST_PREFIX == EAST_PREFIX)
+            else {
+                continue;
+            };
+            let Some((y, b)) = west.apply(before_key) else {
+                continue;
+            };
+            // If a F47 refund is indispensable, first physically leave its
+            // room. That old credit may pay a seller or F46, never itself.
+            for old in pre_bank.visits(east.mask) {
+                for &new in after
+                    .entry(old.mask)
+                    .or_insert_with(|| post_bank.visits(old.mask))
+                    .iter()
+                {
+                    let bridge = old.then(pocket).then(later_loose).then(new);
+                    if attempted.insert((y, b, bridge.need, bridge.delta))
+                        && g.via_master_key(y, b, bridge.need, bridge.delta)
                     {
-                        let bridge = old.then(pocket).then(later_loose).then(new);
-                        if attempted.insert((y, b, bridge.need, bridge.delta))
-                            && g.via_master_key(y, b, bridge.need, bridge.delta)
-                        {
-                            return true;
-                        }
+                        return true;
                     }
                 }
             }
@@ -373,33 +467,43 @@ pub(in crate::game::tower) fn witness(
     goal: Option<&f47_treasury::Goal>,
 ) -> bool {
     let post = sources_at(t, base, &src, power, pre43);
+    let post_exits = Berth::Upstairs
+        .routes(t)
+        .map(|m| (m, m.paid(t)))
+        .collect::<Vec<_>>();
     let receipt = t.master_key.take();
-    if let Some(u) = &receipt {
-        for &at in &u.doors {
-            t.set(Location { at, ..u.origin }, Tile::Door(DoorColor::Yellow));
-        }
-    }
-    let pre = sources_at(t, base, &src, power, pre43);
-    // Only the affected source floor changes in the counterfactual. If it was
-    // on the indispensable ordinary ascent, its own batch cannot establish
-    // that earlier exit. F44 is a separate one-way Flyer room.
-    let ascent = receipt.as_ref().is_none_or(|u| {
-        let f = u.origin.floor;
-        f >= 46 || f == 44 || exits_to(t, f, if f == 43 { 45 } else { f + 1 }, &region(t, f, None))
-    });
-    let rooted = ascent
-        && ground(t, BLUE_PAYER, |p| p == BLUE)
-        && f47_treasury::PRIOR_YELLOWS
+    let earlier = |t: &mut Tower| {
+        let pre = sources_at(t, base, &src, power, pre43);
+        let ascent = receipt.as_ref().is_none_or(|u| {
+            let f = u.origin.floor;
+            f >= 46
+                || f == 44
+                || exits_to(t, f, if f == 43 { 45 } else { f + 1 }, &region(t, f, None))
+        });
+        let fixed = f47_treasury::PRIOR_YELLOWS
             .iter()
             .filter(|p| p.floor <= BLUE.floor)
             .all(|&p| vacant(t, p));
-    let can_visit = f47_treasury::rooted(t);
-    let basic = crossing(t, base, pre43)
-        .into_iter()
-        .map(crossing::Path::from)
-        .collect();
-    let fits = rooted
-        && (feasible(&pre, &post, basic, prison, can_visit, goal)
+        if !ascent || !fixed {
+            return false;
+        }
+        let plans = Itinerary::choices(
+            t,
+            &post_exits,
+            goal.is_some(),
+            receipt
+                .as_ref()
+                .is_some_and(|u| u.origin.floor > BLUE.floor),
+        );
+        if plans.is_empty() {
+            return false;
+        }
+        let can_visit = f47_treasury::rooted(t);
+        let basic = crossing(t, base, pre43)
+            .into_iter()
+            .map(crossing::Path::from)
+            .collect();
+        feasible(&pre, &post, basic, prison, can_visit, goal, &plans)
             || feasible(
                 &pre,
                 &post,
@@ -407,15 +511,17 @@ pub(in crate::game::tower) fn witness(
                 prison,
                 can_visit,
                 goal,
-            ));
-    if let Some(u) = receipt {
-        for &at in &u.doors {
-            t.clear(Location { at, ..u.origin })
-        }
-        t.master_key = Some(u);
-    }
+                &plans,
+            )
+    };
+    let fits = match &receipt {
+        Some(u) => u.before(t, earlier),
+        None => earlier(t),
+    };
+    t.master_key = receipt;
     fits
 }
+
 #[cfg(test)]
 pub(in crate::game::tower) fn verify_cash_and_named_order(
     t: &Tower,
@@ -465,39 +571,55 @@ pub(in crate::game::tower) fn verify_cash_and_named_order(
         trades: Collections::default(),
         east: [Some(0), Some(0)],
     };
+    let direct = [
+        Itinerary {
+            transfer_before: None,
+            pocket: 2,
+            transfer_after: 0,
+        },
+        Itinerary {
+            transfer_before: Some(1),
+            pocket: 1,
+            transfer_after: 0,
+        },
+    ];
     // Earning a real F47 upper-route refund before F46 costs its northwest
     // Blue first. A subsequently available extra Blue/shortcut is not a loan.
     assert!(!feasible(
         &pool((16, 1)),
         &pool((16, 2)),
-        vec![(9, 1).into()],
+        vec![(8, 1).into()],
         false,
         true,
-        Some(goal)
+        Some(goal),
+        &direct
     ));
     assert!(feasible(
         &pool((16, 2)),
         &pool((16, 2)),
-        vec![(9, 1).into()],
+        vec![(8, 1).into()],
         false,
         true,
-        Some(goal)
+        Some(goal),
+        &direct
     ));
     assert!(!feasible(
         &pool((16, 2)),
         &pool((16, 2)),
-        vec![(9, 1).into()],
+        vec![(8, 1).into()],
         false,
         false,
-        Some(goal)
+        Some(goal),
+        &direct
     ));
     assert!(feasible(
         &pool((16, 2)),
         &pool((16, 3)),
-        vec![(9, 1).into()],
+        vec![(8, 1).into()],
         false,
         false,
-        Some(goal)
+        Some(goal),
+        &direct
     ));
 }
 
@@ -509,4 +631,77 @@ pub(in crate::game::tower) fn old_ground_credits(
 ) -> i64 {
     let src = Sources(sites.iter().map(|&s| (s, (1, 0), false)).collect());
     sources_at(t, base, &src, 242, 242).loose.0
+}
+
+#[cfg(test)]
+mod passages {
+    use super::*;
+
+    #[test]
+    fn treasury_is_not_yet_a_transfer_and_overlapping_yellows_are_paid_once() {
+        let mut t = Tower::bundled().unwrap();
+        t.vampire = vampire::Phase::Complete; // materialize the real linked F45 stair
+        let w = wizard::WARD_GATE;
+        let c = f46_passage::CONNECTOR;
+        let s = wizard::SYMMETRY_GATE;
+        let e = f46_passage::EAST;
+        for p in [site(46, 10, 8), site(46, 10, 6), w, wizard::WARD_POTION, c] {
+            t.clear(p);
+        }
+        let exits = |t: &Tower| {
+            Berth::Upstairs
+                .routes(t)
+                .map(|m| (m, m.paid(t)))
+                .collect::<Vec<_>>()
+        };
+        let fits = |t: &Tower, y, use_above| {
+            let bank = SourcesAt {
+                loose: (y, 1),
+                trades: Default::default(),
+                east: [Some(1), Some(2)],
+            };
+            let plans = Itinerary::choices(t, &exits(t), false, use_above);
+            feasible(
+                &bank,
+                &bank,
+                vec![(0, 0).into()],
+                false,
+                false,
+                None,
+                &plans,
+            )
+        };
+        assert!(fits(&t, 2, false));
+        // Even a settled spend on another floor must use its original F46
+        // route era. A later hand-opened C was not an old acquisition path.
+        let floor39 = site(39, 3, 1);
+        t.clear(floor39);
+        let mut receipt = Use {
+            origin: site(39, 9, 0),
+            catalogue: Catalogue::Original,
+            doors: vec![floor39.at],
+        };
+        let treasury = |t: &mut Tower| Berth::Treasury.routes(t).next().is_some();
+        assert!(!receipt.before(&mut t, treasury));
+        receipt.catalogue = Catalogue::WithConnector;
+        assert!(receipt.before(&mut t, treasury));
+        assert!(!fits(&t, 100, true)); // treasure and future upper landings aren't an F46 route.
+        t.clear(s);
+        assert!(!fits(&t, 2, true)); // no later F47 refund can pay the original transfer.
+        assert!(fits(&t, 3, true)); // W and C paid once across both routes, not twice.
+        let actual = Itinerary::choices(&t, &exits(&t), true, false);
+        assert!(actual.contains(&Itinerary {
+            transfer_before: None,
+            pocket: 2,
+            transfer_after: 1
+        }));
+        assert!(actual.contains(&Itinerary {
+            transfer_before: Some(3),
+            pocket: 0,
+            transfer_after: 0
+        }));
+        t.clear(e);
+        assert!(!fits(&t, 1, true));
+        assert!(fits(&t, 2, true)); // direct E already paid only once for E+S treasury and E transfer.
+    }
 }

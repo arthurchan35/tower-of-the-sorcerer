@@ -4,8 +4,8 @@ use crate::game::{Direction, DoorColor, GRID_SIZE, Tile, TilePos, Tower, tower::
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 /// The two possible pre-room wallets share one route through F43. The
-/// northwest Blue and twelve prior Yellows are already spent. F41 may
-/// supply n−1 more Yellows, but doing so really costs another East Blue.
+/// northwest Blue, eleven fixed Yellows and one actual F46 transfer are paid.
+/// F41 can supply n−1 extra Yellows, but that costs another eastern Blue.
 fn budgets(
     y: i64,
     inner: i64,
@@ -31,7 +31,8 @@ pub(in crate::game::tower) fn funded(
     prior_y: i64,
     prior_b: i64,
 ) -> bool {
-    budgets(y, inner, b, prison, prior_y, prior_b).any(|(y, b)| y >= 1 && b >= i64::from(room_blue))
+    budgets(y, inner, b, prison, prior_y + 1, prior_b)
+        .any(|(y, b)| y >= 1 && b >= i64::from(room_blue))
 }
 
 /// F43's west Blue is a direct free aisle after payment. Its alternative may
@@ -114,9 +115,26 @@ pub(in crate::game::tower) fn witness(
     } else {
         0
     };
+    // In the final board an actual bulk opening can satisfy the later
+    // transfer, but it never costs a hand-paid Yellow. The joint Key witness
+    // separately proves that this transfer did not fund its own acquisition.
+    let Some(transfer) = super::super::f46_passage::Berth::Upstairs
+        .routes(t)
+        .map(|m| m.paid(t).additional(Default::default()))
+        .min()
+    else {
+        return false;
+    };
     let fits = |y, b| {
-        budgets(c.independent_y, inner, c.independent_b, c.prison_blue, y, b)
-            .any(|(y, b)| goal.funded_from(y, b))
+        budgets(
+            c.independent_y,
+            inner,
+            c.independent_b,
+            c.prison_blue,
+            y + transfer,
+            b,
+        )
+        .any(|(y, b)| goal.funded_from(y, b))
     };
     let west = on(43, 0, 7);
     (t.floor(west.floor).get(west.at).is_none() && fits(0, 1))
