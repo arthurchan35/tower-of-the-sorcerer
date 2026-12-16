@@ -12,6 +12,7 @@ pub(super) mod f47_treasury;
 pub(super) mod f48_chamber;
 mod foothold;
 mod layers;
+pub(super) mod master_key;
 
 use super::captain::{CaptainBeat, CaptainChapter};
 use super::guard_gate::{GuardGates, SLIME_SEAL, VETERAN_SEAL};
@@ -90,6 +91,7 @@ pub struct Tower {
     pub(super) earthquake_masonry: std::collections::BTreeSet<TilePos>,
     // A Quake may erase the very wall that used to prove this single spend.
     pub(super) pickaxe_breach: Option<pickaxe_cache::Breach>,
+    pub(super) master_key: Option<master_key::Use>,
     pub(super) bomb_use: Option<super::wizard::high::BombUse>,
     pub(super) vampire_enemy: EnemyTile,
     pub(super) knight_captain: knight_captain::Encounter,
@@ -388,6 +390,7 @@ impl Tower {
             ),
             plot18: None,
             puppet_cue: None,
+            master_key: None,
             bomb_use: None,
             prison_blessing: None,
             demon: super::demon::Court::new(
@@ -621,7 +624,7 @@ fn deferred_blocker(
     Ok(match (row.kind, row.id) {
         (Environment, id) if let Some(color) = key_color(id) => Blocker::SealedGate(color),
         (Enemy, id) if stats.contains_key(&id) => Blocker::DormantEnemy(id),
-        // 1–3 are loose keys, 4 is the unported Master Key, 5–8 are supplies.
+        // Original key and ordinary consumable placements may be deferred.
         (Item, id @ 1..=8) => Blocker::DormantItem(id),
         (Actor, 45) => Blocker::OldMan,
         (kind, id) => bail!("cannot defer {kind:?} {id}"),
@@ -962,6 +965,9 @@ fn read_floor(
             (ResourceKind::Item, 1) => Tile::Item(ItemKind::YellowKey),
             (ResourceKind::Item, 2) => Tile::Item(ItemKind::BlueKey),
             (ResourceKind::Item, 3) => Tile::Item(ItemKind::RedKey),
+            (ResourceKind::Item, 4) if (Location { floor: id, at }) == master_key::ITEM => {
+                Tile::Item(ItemKind::MasterKey)
+            }
             (ResourceKind::Item, 5) => Tile::Item(ItemKind::Potion(200)),
             (ResourceKind::Item, 6) => Tile::Item(ItemKind::LARGE_POTION),
             (ResourceKind::Item, 7) => Tile::Item(ItemKind::RED_GEM),
@@ -1107,6 +1113,9 @@ fn read_floor(
         ensure!(start == Some(marker), "invalid floor {id} landing marker");
     }
     foothold::validate_layout(id, &floor)?;
+    if id == super::wizard::EAST_AISLE {
+        master_key::validate_layout(&floor)?;
+    }
     if id == super::finale::FLOOR {
         super::finale::validate_layout(&floor, start)?;
     }

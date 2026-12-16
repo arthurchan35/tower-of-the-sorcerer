@@ -10,6 +10,7 @@ const fn site(col: i32, row: i32) -> Location {
         at: TilePos { col, row },
     }
 }
+pub(super) const NORTH_GATE: Location = site(2, 10);
 pub(in crate::game) const KNIGHTS: [Location; 2] = [site(5, 8), site(6, 7)];
 const OUTSIDE: [Location; 2] = [site(5, 9), site(7, 7)];
 const ELBOW: Location = site(5, 7);
@@ -49,7 +50,7 @@ pub(in crate::game) fn may_fight(
         && ((from == ELBOW && clear(KNIGHTS[1 - i]))
             || (from == OUTSIDE[i]
                 && if i == 0 {
-                    clear(site(2, 10)) && clear(site(4, 10))
+                    clear(NORTH_GATE) && clear(site(4, 10))
                 } else {
                     clear(site(8, 10))
                 }))

@@ -97,6 +97,7 @@ pub enum ItemKind {
     Weapon { kind: Weapon, attack_bonus: i32 },
     Shield { kind: Shield, defense_bonus: i32 },
     PharaohScepter,
+    MasterKey,
 }
 
 impl ItemKind {
@@ -201,7 +202,7 @@ impl Tile {
 }
 
 /// Sparse tile map for one floor — empty positions are walkable open ground.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Floor {
     tiles: HashMap<TilePos, Tile>,
 }

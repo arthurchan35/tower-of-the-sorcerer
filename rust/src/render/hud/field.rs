@@ -334,6 +334,7 @@ pub(in crate::render) fn sync_values(
         tower.has_notepad().then_some("Notepad [N]"),
         tower.has_scepter().then_some("Scepter [PgUp/Dn]"),
         tower.has_mirror().then_some("Mirror [M]"),
+        tower.has_master_key().then_some("Master Key [Y]"),
         tower.has_earthquake().then_some("Earthquake [E]"),
         tower.has_flyer().then_some("Up Flyer [U]"),
         tower.has_down_flyer().then_some("Down Flyer [J]"),

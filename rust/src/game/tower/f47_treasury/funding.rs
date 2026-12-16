@@ -64,7 +64,11 @@ pub(in crate::game::tower) fn no_blue_crossing(t: &Tower, base: &Tower, power: i
             }
             let extra = match original.get(q) {
                 Some(Tile::Door(DoorColor::Blue | DoorColor::Red)) => continue,
-                Some(Tile::Door(DoorColor::Yellow)) if q != TilePos::new(0, 3) => 1,
+                Some(Tile::Door(DoorColor::Yellow)) if q != TilePos::new(0, 3) => i64::from(
+                    !t.master_key
+                        .as_ref()
+                        .is_some_and(|u| u.opened(super::on(43, q.col, q.row))),
+                ),
                 Some(Tile::Enemy(e)) if power <= e.stats.defense => continue,
                 _ => 0,
             };

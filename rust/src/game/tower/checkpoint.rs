@@ -135,7 +135,8 @@ const F47_TREASURY: &str = "tower-f01-f50-v43";
 const WEST_SHELVES: &str = "tower-f01-f50-v44";
 const F47_CROSSOVER: &str = "tower-f01-f50-v45";
 const F48_CHAMBER: &str = "tower-f01-f50-v46";
-pub(super) const CONTENT: &str = "tower-f01-f50-v47";
+const CORRIDOR_BATS: &str = "tower-f01-f50-v47";
+pub(super) const CONTENT: &str = "tower-f01-f50-v48";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -159,6 +160,8 @@ pub(crate) struct Checkpoint {
     red_key_purchase: Option<RedKeyPurchase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bomb_use: Option<high::BombUse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    master_key: Option<master_key::Use>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     f46_northwest_high: Option<north_room::High>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -302,6 +305,17 @@ fn yellow_on_board(tower: &Tower) -> (i64, i64) {
         })
 }
 
+/// Source-specific free openings. Neither type is a loose key.
+#[derive(Default)]
+pub(super) struct FreeYellows {
+    clock: Option<clock::Face>,
+    artifact: i64,
+}
+impl From<Option<clock::Face>> for FreeYellows {
+    fn from(clock: Option<clock::Face>) -> Self {
+        Self { clock, artifact: 0 }
+    }
+}
 /// Returned only after the final wallet balances. The F47 route witness may
 /// count the F41 inner pickups only if their own earlier route was affordable.
 pub(super) struct YellowFunding {
@@ -314,14 +328,18 @@ impl YellowFunding {
         (initial_keys, initial_doors): (i64, i64),
         (remaining_keys, remaining_doors): (i64, i64),
         sales: i64,
-        clock: Option<clock::Face>,
+        free: impl Into<FreeYellows>,
         inner_refunds: Option<i64>,
         late_refund: bool,
         wallet: u32,
     ) -> Result<Self> {
         let earned = initial_keys - remaining_keys + sales;
         // A solved F39 face opens seven doors without paying. It never issues keys.
-        let paid = initial_doors - remaining_doors - clock.map_or(0, clock::Face::released);
+        let free = free.into();
+        let paid = initial_doors
+            - remaining_doors
+            - free.clock.map_or(0, clock::Face::released)
+            - free.artifact;
         ensure!(
             earned - paid == i64::from(wallet),
             "yellow-key pickups and paid doors do not balance"
@@ -581,6 +599,7 @@ impl Checkpoint {
             f4_guard_note: None,
             journal: (tower.journal.entries().len() > 0).then(|| tower.journal.clone()),
             bomb_use: tower.bomb_use,
+            master_key: tower.master_key.clone(),
             f46_northwest_high: north_room::capture(tower.floor(north_room::GATE.floor))?,
             demon,
             prison_blessing: tower.prison_blessing,
@@ -634,7 +653,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let corridor_bats = self.content == CONTENT;
+        let key_era = self.content == CONTENT;
+        let corridor_bats = key_era || self.content == CORRIDOR_BATS;
         let f48_room_era = corridor_bats || self.content == F48_CHAMBER;
         let crossover = f48_room_era || self.content == F47_CROSSOVER;
         let two_shelf_era = crossover || self.content == WEST_SHELVES;
@@ -932,6 +952,10 @@ impl Checkpoint {
         ensure!(
             west_defense_era || !defense_claimed,
             "F45 west defense cache was sealed in this revision"
+        );
+        ensure!(
+            key_era || self.master_key.is_none() && !claims(master_key::inside),
+            "F46 Master Key or treasury before its revision"
         );
         let ward_claimed = claims(ward_alcove);
         ensure!(
@@ -1726,6 +1750,8 @@ impl Checkpoint {
         let initial_yellow =
             (highest_floor >= 34 || bundle_era || red_sold || f7_market || early_blue_sold)
                 .then(|| yellow_on_board(&staged));
+        let treasury_sources =
+            empty(master_key::BLUE).then(|| master_key::Sources::from_projection(&staged));
         let knight_collected = empty(knight_vault::SWORD);
         let Some(&Tile::Item(ItemKind::Weapon {
             attack_bonus: knight_bonus,
@@ -2584,6 +2610,8 @@ impl Checkpoint {
                 ),
             "unreachable F7 yellow-key merchant"
         );
+        master_key::restore_room(&staged, &baseline, self.hero, self.stats.attack)?;
+        master_key::restore_use(&mut staged, &baseline, self.master_key.take(), &self.stats)?;
         let mut f47_yellow = None;
         if let Some(initial) = initial_yellow {
             let sales: i64 = [
@@ -2601,7 +2629,13 @@ impl Checkpoint {
                 initial,
                 yellow_on_board(&staged),
                 sales,
-                self.clock,
+                FreeYellows {
+                    clock: self.clock,
+                    artifact: staged
+                        .master_key
+                        .as_ref()
+                        .map_or(0, |u| u.doors.len() as i64),
+                },
                 refunds,
                 empty(f47_treasury::YELLOW_KEY),
                 self.stats.yellow_keys,
@@ -2710,7 +2744,10 @@ impl Checkpoint {
                         .iter()
                         .filter(|(s, _)| s.floor >= 19)
                         .all(|(s, cell)| {
-                            if f48_chamber::inside(*s) {
+                            if staged.master_key.as_ref().is_some_and(|u| u.opened(*s)) {
+                                // A genuine remote unlock does not imply the hero walked here.
+                                *cell == Cell::Empty
+                            } else if f48_chamber::inside(*s) {
                                 reachable.contains(&f48_chamber::MOUTH)
                             } else if f47_treasury::inside(*s) {
                                 // Historical contact and current pose are checked by the rooted room witness.
@@ -2806,30 +2843,48 @@ impl Checkpoint {
                 f41_keys_taken,
                 self.dragon.is_some(),
             )?;
-            if empty(f47_treasury::YELLOW) {
-                let yellow = f47_yellow.context("missing F47 Yellow budget")?;
+            if empty(f47_treasury::YELLOW) || treasury_sources.is_some() {
+                let yellow = f47_yellow.context("missing upper treasury Yellow budget")?;
                 let before_gem = self.stats.attack - late_gem;
                 let before_f43 = before_gem - i32::from(jade_taken) * pickaxe_cache::JADE_BONUS;
-                let credits = f47_treasury::Credit {
-                    independent_y: yellow.independent,
-                    inner_y: yellow.f41_inner,
-                    independent_b: independent_blue,
-                    prison_blue: self.dragon.is_none(),
-                };
-                let goal = f47_treasury::Goal::new(
-                    &baseline,
-                    &staged,
-                    self.hero,
-                    took_sacred_shield,
-                    wearing_sacred,
-                    before_gem,
-                );
-                ensure!(
-                    f47_treasury::witness(
-                        &staged, &baseline, credits, before_gem, before_f43, &goal
-                    ),
-                    "F47 treasury lacks a funded earlier route"
-                );
+                let goal = empty(f47_treasury::YELLOW).then(|| {
+                    f47_treasury::Goal::new(
+                        &baseline,
+                        &staged,
+                        self.hero,
+                        took_sacred_shield,
+                        wearing_sacred,
+                        before_gem,
+                    )
+                });
+                if let Some(goal) = goal.as_ref() {
+                    let credits = f47_treasury::Credit {
+                        independent_y: yellow.independent,
+                        inner_y: yellow.f41_inner,
+                        independent_b: independent_blue,
+                        prison_blue: self.dragon.is_none(),
+                    };
+                    ensure!(
+                        f47_treasury::witness(
+                            &staged, &baseline, credits, before_gem, before_f43, goal
+                        ),
+                        "F47 treasury lacks a funded earlier route"
+                    );
+                }
+                if let Some(sources) = treasury_sources {
+                    ensure!(
+                        master_key::witness(
+                            &mut staged,
+                            &baseline,
+                            sources,
+                            self.dragon.is_none(),
+                            before_gem,
+                            before_f43,
+                            goal.as_ref()
+                        ),
+                        "F46 treasury lacks an independently funded earlier route"
+                    );
+                }
             }
         }
         // Validate the old board first: neither a cleared door nor a hero standing
@@ -2963,6 +3018,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn artifact_and_clock_waivers_leave_the_earned_principal_unchanged() {
+        let face = serde_json::from_value(serde_json::json!({"paid":34,"mirror":"held"})).unwrap();
+        let funds = |wallet| {
+            YellowFunding::from_projection(
+                (4, 12),
+                (0, 1),
+                1,
+                FreeYellows {
+                    clock: Some(face),
+                    artifact: 2,
+                },
+                None,
+                false,
+                wallet,
+            )
+        };
+        assert_eq!(funds(3).unwrap().independent, 5);
+        assert!(funds(4).is_err());
+    }
     #[test]
     fn projected_cache_pickups_and_actual_sales_remain_earned_keys() {
         let mut t = Tower::bundled().unwrap();

@@ -576,6 +576,30 @@ fn advance_turn(
                 }
                 break;
             }
+            (AppState::Playing, TurnIntent::UseMasterKey) => {
+                use tower::master_key::{Refusal, use_key};
+                feedback.status.0 = match use_key(&mut tower, location, &next_stats, rules) {
+                    Ok(changed) => {
+                        let n = changed.len();
+                        for site in changed {
+                            feedback.changed.write(TileChanged(site));
+                        }
+                        feedback.sounds.write(TurnSound::Unlock);
+                        format!(
+                            "The Master Key opened {n} Yellow door{}.",
+                            if n == 1 { "" } else { "s" }
+                        )
+                    }
+                    Err(Refusal::NoKey) => "You don't have the Master Key.".into(),
+                    Err(Refusal::Ground) => {
+                        "Use the Master Key from normal, reachable ground. You keep it.".into()
+                    }
+                    Err(Refusal::NoDoors) => {
+                        "No eligible Yellow door here. You keep the Master Key.".into()
+                    }
+                };
+                break;
+            }
             (AppState::Playing, TurnIntent::UseMirror) => {
                 if tower.has_mirror() {
                     feedback.status.0 = if clock::reflect(&mut tower, &mut location, rules) {
@@ -915,6 +939,7 @@ fn describe(result: &ActionResult) -> String {
         ActionResult::WardedDoor{hp_lost,shift:Some(_),..} => format!("Door opened; the High Wizard retreats: -{hp_lost} HP."),
         ActionResult::WardedDoor{hp_lost,..} => format!("Door opened. Wizard magic: -{hp_lost} HP."),
         ActionResult::PickedUp{ item:ItemKind::Notepad,.. } => "Picked up the Notepad. Press N to read it.".into(),
+        ActionResult::PickedUp{ item:ItemKind::MasterKey,.. } => "Master Key: press Y to open the ordinary Yellow doors on this floor.".into(),
         ActionResult::PickedUp{ item:ItemKind::LuckyCoin,.. } => "Lucky Coin: future battle gold is doubled.".into(),
         ActionResult::WardedFlyer{hp_lost,..} => format!("Down Flyer collected. The paired guards take {hp_lost} HP."),
         ActionResult::PickedUp{ item:ItemKind::DownFlyer,.. } => "Down Flyer collected. Press J on F1 to descend once.".into(),

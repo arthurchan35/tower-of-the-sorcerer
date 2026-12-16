@@ -371,3 +371,5 @@ mod vault_side;
 mod melee;
 
 mod port_status;
+
+mod master_key;

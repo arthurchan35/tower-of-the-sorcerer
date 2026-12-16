@@ -272,7 +272,9 @@ pub(super) fn step_with_melee(
         return ActionResult::Bumped;
     }
 
-    if (north_room::inside(site) && !north_room::may_step(tower, *player, site, rules))
+    if (super::tower::master_key::inside(site)
+        && !super::tower::master_key::contact(tower, *player, site, rules))
+        || (north_room::inside(site) && !north_room::may_step(tower, *player, site, rules))
         || (f47_treasury::inside(site) && !f47_treasury::may_enter(tower, *player, site, rules))
         || (f48_chamber::inside(site)
             && !f48_chamber::may_touch(tower, *player, site, stats, rules))
@@ -932,6 +934,7 @@ pub(super) fn step_with_melee(
                     if stats.has_lucky_coin
                         || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
+                        || super::tower::master_key::inside(target)
                         || f47_treasury::inside(target)
                         || f48_chamber::inside(target)
                         || west_attack::KNIGHTS.contains(&target)
@@ -1082,6 +1085,7 @@ fn apply_item(stats: &mut PlayerStats, kind: ItemKind) {
             }
         }
         ItemKind::Notepad
+        | ItemKind::MasterKey
         | ItemKind::Mirror
         | ItemKind::UpFlyer
         | ItemKind::DownFlyer
@@ -1116,6 +1120,7 @@ fn plan_door_payment(
         || southeast::GATES.contains(&site)
         || site == northwest::GATE
         || site == north_room::GATE
+        || site == super::tower::master_key::BLUE
         || [
             super::flyer::YELLOW,
             super::flyer::RED,

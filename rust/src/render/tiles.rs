@@ -382,6 +382,7 @@ fn tile_atlas_key(tile: &Tile) -> Option<&'static str> {
             ItemKind::Notepad => "notepad",
             ItemKind::LuckyCoin => "lucky_coin",
             ItemKind::Mirror => "mirror",
+            ItemKind::MasterKey => "master_key",
             ItemKind::UpFlyer | ItemKind::DownFlyer => "up_flyer",
             ItemKind::DragonDagger => "iron_sword",
             ItemKind::FreezeCharm => "blue_gem",
@@ -522,6 +523,7 @@ fn fallback_color_sprite(tile: &Tile) -> Sprite {
         Tile::Blocker(Blocker::DormantItem(_)) | Tile::Story(StoryBeat::GoldenJarOffer) => {
             Color::srgb(0.95, 0.72, 0.25)
         }
+        Tile::Item(ItemKind::MasterKey) => Color::srgb(0.95, 0.71, 0.23),
         Tile::Item(ItemKind::Mirror) => Color::srgb(0.55, 0.89, 0.96),
         Tile::Item(ItemKind::UpFlyer | ItemKind::DownFlyer) => Color::srgb(0.52, 0.79, 0.89),
         Tile::Item(ItemKind::Bomb) => Color::srgb(0.36, 0.47, 0.56),

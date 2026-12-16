@@ -22,6 +22,7 @@ For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package
 | K | Open the Monster Handbook after the F3 thief gives it to you. Up / Down turn pages; K or Esc closes it. Forecasts cover one melee fight, not spells or formations. |
 | P | Spend the Pickaxe once: F37 northwest for the Bomb, F37 northeast for a red key, or the F48 landing for the Jade Sword. Elsewhere you keep it. |
 | Page Up / Page Down | With the Pharaoh’s Scepter, revisit F1–F3 beside a stair. After the F41 wall rises, Page Up beside its north stair returns to the visited F42; Page Down beside its south stair returns to F40. |
+| Y | Spend the F46 Master Key on this floor’s ordinary yellow doors. Authored payments stay manual; if no door qualifies, keep the key. |
 | M | Use the Clock Mirror once to reflect on F39, or cross the raised F41 wall from (5,2) to (5,8). An unsafe reflection keeps the Mirror. |
 | J | On F1, spend the F41 Down Flyer to visit F0 once. Take the Lucky Coin before returning; it doubles future combat gold only. |
 | U | Use the western F45 Up Flyer on F43. Leaving F44 forfeits the visit; its two Elite Guards protect four potions and the Sacred Shield (+100 defense, immunity to wizard spells and Magic Guard halves). |
