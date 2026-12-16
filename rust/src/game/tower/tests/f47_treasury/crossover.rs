@@ -229,3 +229,69 @@ fn unpaid_upper_stops_a_true_west_shift_and_legacy_poses_do_not_recast_on_restor
         assert_eq!(save(&migrated), current);
     }
 }
+
+#[test]
+fn solved_clock_cannot_fund_a_missing_earlier_yellow_in_the_treasury() {
+    use crate::game::{clock, tower::checkpoint::YellowFunding};
+    // Normal puzzle inputs, including both actual hand payments.
+    let mut puzzle = super::super::clock_mirror::entrance();
+    puzzle.follow("U R U5 R D R2 D L2");
+    restore(&mut puzzle);
+    assert_eq!(save(&puzzle)["clock"], json!({"paid":34,"mirror":"held"}));
+    assert!(
+        clock::FACE
+            .iter()
+            .all(|s| puzzle.tower.floor(s.floor).get(s.at).is_none())
+    );
+
+    // Normal outside approach, two Yellow contacts, then the inaccessible-until-later refund.
+    let mut r = north();
+    pay(&mut r);
+    r.follow("R R D3 R D L");
+    restore(&mut r); // Complete board, real paid prefix, reachable pose.
+    assert_eq!(r.hero, ATTACK);
+    assert!(high(&r, 5));
+    assert!(r.tower.floor(47).get(YELLOW_KEY.at).is_none());
+    assert_eq!(
+        r.tower.floor(47).get(BLUE.at),
+        Some(&Tile::Door(DoorColor::Blue))
+    );
+    let pristine = Tower::bundled().unwrap();
+    let power = r.stats.attack - 3;
+    let goal = Goal::new(&pristine, &r.tower, r.hero, false, false, power);
+
+    // Model ONLY the funding boundary; do not present this as a whole playable slot.
+    // West Blue is paid: 12 Yellow before the room plus the two local doors.
+    // The loose key inside counts in the final wallet, not as its own payer.
+    let west = loc(43, 0, 7);
+    assert!(r.tower.floor(43).get(west.at).is_none());
+    assert_eq!(no_blue_crossing(&r.tower, &pristine, power - 50), None);
+    for (external, expected) in [(14, true), (13, false)] {
+        // Hold the two pre-treasury Blues fixed. Three F41 refunds can be
+        // collected with the later F47 Blue but cannot fund the way to that Blue.
+        let earned = external + 3 + 1;
+        let paid = 12 + 2 + 2 + 1; // prefix, treasury, clock hands, inner F41 gate
+        let wallet = (earned - paid) as u32;
+        let f = YellowFunding::from_projection(
+            (earned, paid + 7),
+            (0, 0),
+            0,
+            puzzle.tower.clock,
+            Some(3),
+            true,
+            wallet,
+        )
+        .unwrap(); // The exact final-wallet equation passes in BOTH cases.
+        let credit = Credit {
+            independent_y: f.independent,
+            inner_y: f.f41_inner,
+            independent_b: 2, // NW Blue and F43 west Blue; no local Blue door.
+            prison_blue: false,
+        };
+        assert_eq!(
+            witness(&r.tower, &pristine, credit, power, power - 50, &goal),
+            expected,
+            "earlier F47 route at {external} independent Yellow"
+        );
+    }
+}

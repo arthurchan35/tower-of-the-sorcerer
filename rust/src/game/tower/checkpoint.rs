@@ -302,23 +302,43 @@ fn yellow_on_board(tower: &Tower) -> (i64, i64) {
         })
 }
 
-fn validate_yellow_balance(
-    credits: i64,
-    spent: i64,
-    inner_refunds: Option<i64>,
-    wallet: u32,
-) -> Result<()> {
-    ensure!(
-        credits - spent == i64::from(wallet),
-        "yellow-key pickups and paid doors do not balance"
-    );
-    // Other payments can follow the room. Its own refunds, however, cannot
-    // be the *only* credits that could have bought the first Yellow.
-    ensure!(
-        inner_refunds.is_none_or(|n| credits > n),
-        "F41 inner Yellow cannot fund itself"
-    );
-    Ok(())
+/// Returned only after the final wallet balances. The F47 route witness may
+/// count the F41 inner pickups only if their own earlier route was affordable.
+pub(super) struct YellowFunding {
+    pub(super) independent: i64,
+    pub(super) f41_inner: i64,
+}
+
+impl YellowFunding {
+    pub(super) fn from_projection(
+        (initial_keys, initial_doors): (i64, i64),
+        (remaining_keys, remaining_doors): (i64, i64),
+        sales: i64,
+        clock: Option<clock::Face>,
+        inner_refunds: Option<i64>,
+        late_refund: bool,
+        wallet: u32,
+    ) -> Result<Self> {
+        let earned = initial_keys - remaining_keys + sales;
+        // A solved F39 face opens seven doors without paying. It never issues keys.
+        let paid = initial_doors - remaining_doors - clock.map_or(0, clock::Face::released);
+        ensure!(
+            earned - paid == i64::from(wallet),
+            "yellow-key pickups and paid doors do not balance"
+        );
+        let f41_inner = inner_refunds.unwrap_or(0);
+        let independent = earned - f41_inner - i64::from(late_refund);
+        // The gate may precede other payments but cannot be bought solely with
+        // its own or the later treasury's refunds.
+        ensure!(
+            inner_refunds.is_none() || independent > 0,
+            "F41 inner Yellow cannot fund itself"
+        );
+        Ok(Self {
+            independent,
+            f41_inner,
+        })
+    }
 }
 
 fn validate_blue_balance(
@@ -2565,7 +2585,7 @@ impl Checkpoint {
             "unreachable F7 yellow-key merchant"
         );
         let mut f47_yellow = None;
-        if let Some((initial_keys, initial_doors)) = initial_yellow {
+        if let Some(initial) = initial_yellow {
             let sales: i64 = [
                 (EARLY_YELLOW_MERCHANT, EARLY_YELLOWS),
                 (BUNDLE_MERCHANT, BUNDLE_YELLOWS),
@@ -2575,19 +2595,17 @@ impl Checkpoint {
             .filter(|(site, _)| changes.contains_key(site))
             .map(|(_, keys)| i64::from(keys))
             .sum();
-            let (keys, doors) = yellow_on_board(&staged);
-            let credits = initial_keys - keys + sales + self.clock.map_or(0, clock::Face::released);
             let refunds = empty(inner_east::GATE)
                 .then(|| inner_east::KEYS.into_iter().filter(|&k| empty(k)).count() as i64);
-            let late_refund = i64::from(empty(f47_treasury::YELLOW_KEY));
-            let inner_count = refunds.unwrap_or(0);
-            f47_yellow = Some((credits - late_refund - inner_count, inner_count));
-            validate_yellow_balance(
-                credits,
-                initial_doors - doors,
-                refunds.map(|n| n + late_refund),
+            f47_yellow = Some(YellowFunding::from_projection(
+                initial,
+                yellow_on_board(&staged),
+                sales,
+                self.clock,
+                refunds,
+                empty(f47_treasury::YELLOW_KEY),
                 self.stats.yellow_keys,
-            )?;
+            )?);
         }
         if highest_floor >= 19 {
             let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
@@ -2789,12 +2807,12 @@ impl Checkpoint {
                 self.dragon.is_some(),
             )?;
             if empty(f47_treasury::YELLOW) {
-                let (y, n) = f47_yellow.context("missing F47 Yellow budget")?;
+                let yellow = f47_yellow.context("missing F47 Yellow budget")?;
                 let before_gem = self.stats.attack - late_gem;
                 let before_f43 = before_gem - i32::from(jade_taken) * pickaxe_cache::JADE_BONUS;
                 let credits = f47_treasury::Credit {
-                    independent_y: y,
-                    inner_y: n,
+                    independent_y: yellow.independent,
+                    inner_y: yellow.f41_inner,
                     independent_b: independent_blue,
                     prison_blue: self.dragon.is_none(),
                 };
@@ -2891,13 +2909,83 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inner_yellow_refunds_cannot_bootstrap_the_only_key_for_the_gate() {
-        // One collected inside, one paid, zero in hand: net balances, causality doesn't.
-        assert!(validate_yellow_balance(1, 1, Some(1), 0).is_err());
-        assert!(validate_yellow_balance(2, 1, Some(1), 1).is_ok());
-        // A second optional gate might have been paid later. Don't invent a chronology.
-        assert!(validate_yellow_balance(2, 2, Some(1), 0).is_ok());
-        assert!(validate_yellow_balance(2, 2, Some(1), 1).is_err());
+    fn yellow_clock_openings_never_pay_for_loot_or_their_own_gate() {
+        use serde_json::{from_value, json};
+        for (face, opened, hand_payments) in [
+            (None, 0, 0),
+            (Some(json!({"paid": 2})), 1, 1),
+            (Some(json!({"paid": 98})), 3, 3), // Wrong combination: all three really cost keys.
+            (Some(json!({"paid": 34, "mirror":"ground"})), 9, 2),
+            (Some(json!({"paid": 34, "mirror":"held"})), 9, 2),
+            (Some(json!({"paid": 34, "mirror":"spent"})), 9, 2),
+            (Some(json!({"paid": 34, "mirror":"spent_f41"})), 9, 2),
+        ] {
+            let face = face.map(|f| from_value(f).unwrap());
+            let funding = |wallet| {
+                YellowFunding::from_projection(
+                    (8, 20),
+                    (5, 20 - opened),
+                    0,
+                    face,
+                    None,
+                    false,
+                    wallet,
+                )
+            };
+            let wallet = 3 - hand_payments;
+            assert_eq!(funding(wallet).unwrap().independent, 3);
+            assert!(funding(wallet + 1).is_err());
+            if wallet > 0 {
+                assert!(funding(wallet - 1).is_err());
+            }
+        }
+        let held = Some(from_value(json!({"paid":34,"mirror":"held"})).unwrap());
+        for (clock, inside, hands, waived) in [(None, 1, 0, 0), (held, 3, 2, 7)] {
+            let funding = |earned: i64, paid: i64, wallet: u32| {
+                YellowFunding::from_projection(
+                    (earned, paid + waived),
+                    (0, 0),
+                    0,
+                    clock,
+                    Some(inside),
+                    false,
+                    wallet,
+                )
+            };
+            // Even after paying the hands and the gate, the wallet can balance solely
+            // on inside refunds. None existed before the first payment.
+            let paid = hands + 1;
+            let error = funding(inside, paid, 0).err().unwrap();
+            assert_eq!(error.to_string(), "F41 inner Yellow cannot fund itself");
+            assert_eq!(funding(inside + 1, paid, 1).unwrap().independent, 1);
+            assert!(funding(inside + 1, paid + 1, 0).is_ok());
+            assert!(funding(inside + 1, paid + 1, 1).is_err());
+        }
+    }
+
+    #[test]
+    fn projected_cache_pickups_and_actual_sales_remain_earned_keys() {
+        let mut t = Tower::bundled().unwrap();
+        assert!(guard_cache::stage(&mut t, &|_| true).unwrap());
+        let initial = yellow_on_board(&t);
+        let y = guard_cache::REWARDS[1];
+        assert_eq!(
+            t.floor(y.floor).get(y.at),
+            Some(&Tile::Item(ItemKind::YellowKey))
+        );
+        t.clear(y);
+        let sales = i64::from(EARLY_YELLOWS);
+        let f = YellowFunding::from_projection(
+            initial,
+            yellow_on_board(&t),
+            sales,
+            None,
+            None,
+            false,
+            EARLY_YELLOWS + 1,
+        )
+        .unwrap();
+        assert_eq!(f.independent, sales + 1);
     }
 
     #[test]
