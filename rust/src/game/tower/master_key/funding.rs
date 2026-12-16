@@ -270,9 +270,9 @@ fn crossing(t: &Tower, base: &Tower, power: i32) -> Vec<Wallet> {
 /// A transfer to F47 precedes *all* of its refunds, east as well as west.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 struct Itinerary {
-    transfer_before: Option<i64>,
-    pocket: i64,
-    transfer_after: i64,
+    transfer_before: Option<Wallet>,
+    pocket: Wallet,
+    transfer_after: Wallet,
 }
 impl Itinerary {
     fn choices(
@@ -289,7 +289,7 @@ impl Itinerary {
                 plans.push(Self {
                     transfer_before: None,
                     pocket: cost,
-                    transfer_after: 0,
+                    transfer_after: (0, 0),
                 });
             }
             for &(exit, paid) in post {
@@ -307,14 +307,14 @@ impl Itinerary {
                         // or later reward, in either actual pre-use order.
                         plans.push(Self {
                             transfer_before: None,
-                            pocket: cost + exit.additional(key),
-                            transfer_after: 0,
+                            pocket: key.union(exit).additional(Default::default()),
+                            transfer_after: (0, 0),
                         });
                     }
                     plans.push(Self {
                         transfer_before: Some(exit.additional(Default::default())),
                         pocket: key.additional(exit),
-                        transfer_after: 0,
+                        transfer_after: (0, 0),
                     });
                 }
             }
@@ -349,7 +349,7 @@ fn feasible_on(
     journey: Itinerary,
 ) -> bool {
     let later_loose = Visit::gain((post.loose.0 - pre.loose.0, post.loose.1 - pre.loose.1));
-    let pocket = Visit::toll((journey.pocket, 1));
+    let pocket = Visit::toll((journey.pocket.0, journey.pocket.1 + 1));
     let west = Visit::toll((1, 1)); // NW_YELLOW and NW_BLUE; east payments carry their identity.
     let loose = (pre.loose.0, pre.loose.1 - i64::from(prison));
     let pre_bank = if journey.transfer_before.is_some() {
@@ -376,7 +376,7 @@ fn feasible_on(
         };
         let Some(f46) = path
             .prior
-            .then(Visit::toll((journey.transfer_before.unwrap_or(0), 0)))
+            .then(Visit::toll(journey.transfer_before.unwrap_or_default()))
             .apply(gross)
         else {
             continue;
@@ -400,7 +400,7 @@ fn feasible_on(
                     mask: east.mask,
                     ..Visit::default()
                 }];
-                let supplies = if journey.transfer_after == 0 {
+                let supplies = if journey.transfer_after == (0, 0) {
                     directly.as_slice()
                 } else {
                     mainland
@@ -409,9 +409,8 @@ fn feasible_on(
                         .as_slice()
                 };
                 for &supply in supplies {
-                    let Some(arrived) = supply
-                        .then(Visit::toll((journey.transfer_after, 0)))
-                        .apply(paid)
+                    let Some(arrived) =
+                        supply.then(Visit::toll(journey.transfer_after)).apply(paid)
                     else {
                         continue;
                     };
@@ -574,13 +573,13 @@ pub(in crate::game::tower) fn verify_cash_and_named_order(
     let direct = [
         Itinerary {
             transfer_before: None,
-            pocket: 2,
-            transfer_after: 0,
+            pocket: (2, 0),
+            transfer_after: (0, 0),
         },
         Itinerary {
-            transfer_before: Some(1),
-            pocket: 1,
-            transfer_after: 0,
+            transfer_before: Some((1, 0)),
+            pocket: (1, 0),
+            transfer_after: (0, 0),
         },
     ];
     // Earning a real F47 upper-route refund before F46 costs its northwest
@@ -671,7 +670,7 @@ mod passages {
                 &plans,
             )
         };
-        assert!(fits(&t, 2, false));
+        assert!(fits(&t, 3, false));
         // Even a settled spend on another floor must use its original F46
         // route era. A later hand-opened C was not an old acquisition path.
         let floor39 = site(39, 3, 1);
@@ -687,21 +686,108 @@ mod passages {
         assert!(receipt.before(&mut t, treasury));
         assert!(!fits(&t, 100, true)); // treasure and future upper landings aren't an F46 route.
         t.clear(s);
-        assert!(!fits(&t, 2, true)); // no later F47 refund can pay the original transfer.
-        assert!(fits(&t, 3, true)); // W and C paid once across both routes, not twice.
+        assert!(!fits(&t, 3, true)); // no later F47 refund can pay the original transfer.
+        assert!(fits(&t, 4, true)); // W and C paid once across both routes, not twice.
         let actual = Itinerary::choices(&t, &exits(&t), true, false);
         assert!(actual.contains(&Itinerary {
             transfer_before: None,
-            pocket: 2,
-            transfer_after: 1
+            pocket: (3, 0),
+            transfer_after: (1, 0)
         }));
         assert!(actual.contains(&Itinerary {
-            transfer_before: Some(3),
-            pocket: 0,
-            transfer_after: 0
+            transfer_before: Some((4, 0)),
+            pocket: (0, 0),
+            transfer_after: (0, 0)
         }));
         t.clear(e);
-        assert!(!fits(&t, 1, true));
-        assert!(fits(&t, 2, true)); // direct E already paid only once for E+S treasury and E transfer.
+        assert!(!fits(&t, 2, true));
+        assert!(fits(&t, 3, true)); // direct E already paid only once for E+S treasury and E transfer.
+    }
+    #[test]
+    fn northern_ingress_prices_each_color_once_and_a_later_blue_is_not_an_earlier_one() {
+        let mut t = Tower::bundled().unwrap();
+        t.vampire = vampire::Phase::Complete;
+        let nw = wizard::north_room::SOUTH;
+        for p in [
+            site(46, 10, 6),
+            wizard::WARD_GATE,
+            wizard::WARD_POTION,
+            f46_passage::CONNECTOR,
+            wizard::SYMMETRY_GATE,
+            crate::game::jar::GOLDEN_GATE,
+            wizard::north_room::GATE,
+            nw,
+            wizard::north_room::APPRENTICE,
+            site(46, 8, 7),
+        ] {
+            t.clear(p)
+        }
+        // A still-anchored High cannot be the sole first north crossing.
+        assert!(Berth::Upstairs.routes(&t).next().is_none());
+        let body = *t.floor(46).get(wizard::north_room::ANCHOR.at).unwrap();
+        t.clear(wizard::north_room::ANCHOR);
+        t.set(wizard::north_room::PIN, body);
+        let exits = |t: &Tower| {
+            Berth::Upstairs
+                .routes(t)
+                .map(|m| (m, m.paid(t)))
+                .collect::<Vec<_>>()
+        };
+        let plans = Itinerary::choices(&t, &exits(&t), true, false);
+        // Pocket via W+C: two local Ys + two northern Ys and Golden B.
+        // The same route's later transfer needs only the remaining symmetry Y.
+        assert!(plans.contains(&Itinerary {
+            transfer_before: None,
+            pocket: (4, 1),
+            transfer_after: (1, 0)
+        }));
+        assert!(plans.contains(&Itinerary {
+            transfer_before: Some((5, 1)),
+            pocket: (0, 0),
+            transfer_after: (0, 0)
+        }));
+        let bank = |blue| SourcesAt {
+            loose: (20, blue),
+            trades: Default::default(),
+            east: [Some(1), Some(2)],
+        };
+        let p = Itinerary::choices(&t, &exits(&t), false, false);
+        assert!(!feasible(
+            &bank(1),
+            &bank(2),
+            vec![(0, 0).into()],
+            false,
+            false,
+            None,
+            &p
+        ));
+        assert!(feasible(
+            &bank(2),
+            &bank(2),
+            vec![(0, 0).into()],
+            false,
+            false,
+            None,
+            &p
+        ));
+        let old = Use {
+            origin: site(39, 9, 0),
+            catalogue: Catalogue::WithConnector,
+            doors: vec![site(39, 3, 1).at],
+        };
+        assert!(!old.before(&mut t, |t| Berth::Upstairs.routes(t).next().is_some()));
+        let use_s = Use {
+            origin: site(46, 10, 9),
+            catalogue: Catalogue::WithNorthwest,
+            doors: vec![nw.at],
+        };
+        assert!(!use_s.before(&mut t, |t| Berth::Treasury.routes(t).next().is_some()));
+        t.master_key = Some(use_s);
+        assert!(
+            exits(&t)
+                .iter()
+                .any(|(raw, paid)| raw.additional(Default::default()) == (5, 1)
+                    && paid.additional(Default::default()) == (4, 1))
+        );
     }
 }

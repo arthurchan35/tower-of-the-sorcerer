@@ -134,13 +134,22 @@ fn a_bat_defeat_needs_its_revision_a_rooted_approach_and_the_actual_empty_cell()
             assert_eq!(r.hero, loc(46, 3, 7));
             let end = save(&r);
             assert_eq!(save(&load(end.clone()).unwrap()), end);
-            assert!(matches!(
-                r.step(Left),
-                ActionResult::BlockedBy {
-                    blocker: Blocker::SealedGate(DoorColor::Yellow)
-                }
-            ));
-            assert_eq!(save(&r), end);
+            let wallet = r.stats;
+            assert!(
+                matches!(r.step(Left),ActionResult::OpenedDoor{at,color:DoorColor::Yellow}
+                if at==crate::game::wizard::north_room::SOUTH.at)
+            );
+            assert_eq!(
+                (r.hero, r.stats),
+                (
+                    loc(46, 3, 7),
+                    PlayerStats {
+                        yellow_keys: wallet.yellow_keys - 1,
+                        ..wallet
+                    }
+                )
+            );
+            assert_eq!(load(save(&r)).unwrap().hero, r.hero);
             r.follow("R7 U3");
             assert_eq!(r.hero, loc(45, 9, 10));
             assert_eq!(load(save(&r)).unwrap().hero, r.hero);

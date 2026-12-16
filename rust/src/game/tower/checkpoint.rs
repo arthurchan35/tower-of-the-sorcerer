@@ -137,7 +137,8 @@ const F47_CROSSOVER: &str = "tower-f01-f50-v45";
 const F48_CHAMBER: &str = "tower-f01-f50-v46";
 const CORRIDOR_BATS: &str = "tower-f01-f50-v47";
 const MASTER_KEY: &str = "tower-f01-f50-v48";
-pub(super) const CONTENT: &str = "tower-f01-f50-v49";
+const WARD_PASSAGE: &str = "tower-f01-f50-v49";
+pub(super) const CONTENT: &str = "tower-f01-f50-v50";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -567,7 +568,9 @@ impl Checkpoint {
                 continue;
             }
             // The temporary summoned door overlays a permanently earned static opening.
-            let actual = if site == crate::game::guard_gate::F49_UPPER && demon.is_some() {
+            let actual = if (site == crate::game::guard_gate::F49_UPPER && demon.is_some())
+                || north_room::east_body(tower, site)
+            {
                 None
             } else {
                 tower.floor(site.floor).get(site.at)
@@ -654,7 +657,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let passage_era = self.content == CONTENT;
+        let second_entrance = self.content == CONTENT;
+        let passage_era = second_entrance || self.content == WARD_PASSAGE;
         let key_era = passage_era || self.content == MASTER_KEY;
         let corridor_bats = key_era || self.content == CORRIDOR_BATS;
         let f48_room_era = corridor_bats || self.content == F48_CHAMBER;
@@ -891,6 +895,16 @@ impl Checkpoint {
         ensure!(
             treasury_era || !treasury_claim,
             "F47 west treasury was sealed in this revision"
+        );
+        ensure!(
+            second_entrance
+                || (!claims(|s| s == north_room::SOUTH)
+                    && self.f46_northwest_high.is_none_or(|p| !p.east())
+                    && self
+                        .master_key
+                        .as_ref()
+                        .is_none_or(|u| !u.current_catalogue())),
+            "F46 northwest second entrance before its revision"
         );
         let wizard_room_claim = claims(north_room::inside) || self.f46_northwest_high.is_some();
         ensure!(
@@ -1337,14 +1351,7 @@ impl Checkpoint {
             );
             ensure!(
                 !north_room::inside(d.site)
-                    || ([
-                        north_room::GATE,
-                        north_room::APPRENTICE,
-                        north_room::POTION,
-                        north_room::GEM
-                    ]
-                    .contains(&d.site)
-                        && d.value == Cell::Empty),
+                    || north_room::ROLES.contains(&d.site) && d.value == Cell::Empty,
                 "F46 northwest cells require their original role; High position is typed"
             );
             ensure!(
@@ -2486,20 +2493,23 @@ impl Checkpoint {
                     && (empty(LOWER_WEST_KNIGHT) || !behind_lower_knight)),
             "F48 lower west cache requires both paid Yellows, the cleared gallery and its own guard"
         );
-        if treasury_claim {
-            f47_treasury::project(&mut staged, empty, |s| {
-                changes.get(&s) == Some(&Cell::Enemy(high::ID))
-            })?;
-        }
         if wizard_room_claim {
             north_room::restore(
                 &mut staged,
                 self.f46_northwest_high,
-                empty(north_room::GATE),
-                [north_room::APPRENTICE, north_room::POTION, north_room::GEM].map(empty),
+                north_room::ROLES.map(empty),
+                self.master_key
+                    .as_ref()
+                    .is_some_and(|u| u.opened(north_room::SOUTH)),
                 self.hero,
                 &self.stats,
             )?;
+        }
+        // F47 must see the already-proved real F46 crossing, including its live High.
+        if treasury_claim {
+            f47_treasury::project(&mut staged, empty, |s| {
+                changes.get(&s) == Some(&Cell::Enemy(high::ID))
+            })?;
         }
         if room_claim {
             f48_chamber::restore(
@@ -2741,6 +2751,9 @@ impl Checkpoint {
                             if staged.master_key.as_ref().is_some_and(|u| u.opened(*s)) {
                                 // A genuine remote unlock does not imply the hero walked here.
                                 *cell == Cell::Empty
+                            } else if *s == north_room::GATE && north_room::east_body(&staged, *s) {
+                                // Local history proved the ordinary paid Yellow under the one live body.
+                                reachable.contains(&north_room::SOUTH_BERTH)
                             } else if f48_chamber::inside(*s) {
                                 reachable.contains(&f48_chamber::MOUTH)
                             } else if f47_treasury::inside(*s) {

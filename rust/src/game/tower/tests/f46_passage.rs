@@ -9,7 +9,7 @@ use crate::game::{
         f46_passage::{Berth, CONNECTOR as C, EAST},
         master_key,
     },
-    wizard::{SYMMETRY_GATE as S, WARD_GATE as W},
+    wizard::{SYMMETRY_GATE as S, WARD_GATE as W, north_room::SOUTH},
 };
 use serde_json::json;
 
@@ -81,10 +81,12 @@ fn ward_first_reaches_the_real_key_and_f47_without_the_third_east_payment() {
     r.follow("L5 U5 R4 D3 L2 U");
     assert!(r.tower.has_master_key());
     let held = save(&r);
-    assert!(matches!(
-        master_key::use_key(&mut r.tower, r.hero, &r.stats, TurnRules::STANDARD),
-        Err(master_key::Refusal::NoDoors)
-    ));
+    let mut key_branch = load(held.clone()).unwrap();
+    assert_eq!(
+        master_key::use_key(&mut key_branch.tower, r.hero, &r.stats, TurnRules::STANDARD).ok(),
+        Some(vec![SOUTH])
+    );
+    restore(&mut key_branch);
     assert_eq!(save(&r), held); // This route actually paid W and C before collection.
     assert_eq!(
         (
@@ -172,7 +174,7 @@ fn past_spend_keeps_its_original_catalogue_after_two_rewrites_and_later_hand_pay
     let doors = master_key::use_key(&mut r.tower, from, &r.stats, TurnRules::STANDARD)
         .ok()
         .unwrap();
-    assert_eq!(doors, [C, W]);
+    assert_eq!(doors, [SOUTH, C, W]);
     let current = save(&r);
     let mut wrong = current.clone();
     wrong["content"] = json!("tower-f01-f50-v48");
@@ -186,6 +188,7 @@ fn past_spend_keeps_its_original_catalogue_after_two_rewrites_and_later_hand_pay
     old["content"] = json!("tower-f01-f50-v48");
     old["master_key"]["doors"] = json!([[8, 5]]);
     super::lower_magic_door::drop_delta(&mut old, C);
+    super::lower_magic_door::drop_delta(&mut old, SOUTH);
     let mut restored = load(old).unwrap();
     for _ in 0..2 {
         restore(&mut restored);

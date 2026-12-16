@@ -259,12 +259,12 @@ fn both_older_headers_stop_at_45_and_balanced_deltas_still_need_a_real_approach(
         [7, 2],
         [2, 3],
         [6, 5],
-        [2, 7], // the far gate is still sealed, unlike the ordinary Bat
+        [2, 7], // the second entrance still needs a genuine payer
         [9, 3],
     ] {
         let mut bad = paid.clone();
         append(&mut bad, loc(46, at[0], at[1]), "empty");
-        assert!(load(bad).is_err(), "cleared deferred tile {at:?}");
+        assert!(load(bad).is_err(), "unwitnessed clear at {at:?}");
     }
     for hero in [loc(44, 0, 0), loc(46, 5, 9), loc(46, 7, 1)] {
         let mut bad = paid.clone();
@@ -353,7 +353,7 @@ fn the_73_authored_rows_open_the_restored_aisles_and_both_real_treasuries() {
     );
     assert_eq!(
         floor.get([2, 7].into()),
-        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+        Some(&Tile::Door(DoorColor::Yellow))
     );
     let mut open = HashSet::new();
     let mut pending = vec![start];
@@ -383,7 +383,7 @@ fn the_73_authored_rows_open_the_restored_aisles_and_both_real_treasuries() {
         .chain((1..=5).map(|y| [0, y].into()))
         .chain((1..=4).map(|x| [x, 5].into()))
         .chain([[4, 4], [4, 3], [4, 2], [3, 2], [2, 2], [2, 3]].map(TilePos::from))
-        .chain((3..=8).map(|x| [x, 7].into()))
+        .chain((2..=8).map(|x| [x, 7].into()))
         .chain((3..=7).map(|x| [x, 9].into()))
         .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))
         .chain([[2, 10].into()])

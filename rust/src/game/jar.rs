@@ -139,7 +139,9 @@ impl Jar {
                         .get(super::knight_captain::TRIGGER.at)
                         .is_none()
             }
-            StoryBeat::GoldenJarOffer => tower.floor(site.floor).get(GOLDEN_GATE.at).is_none(),
+            // The counter itself has no payment event. Either genuine entrance
+            // may now lead to the ordinary berth verified below.
+            StoryBeat::GoldenJarOffer => true,
             StoryBeat::FireJarOffer => return true,
             _ => return false,
         };

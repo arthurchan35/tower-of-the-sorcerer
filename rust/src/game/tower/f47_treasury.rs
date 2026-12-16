@@ -30,7 +30,7 @@ const fn site(col: i32, row: i32) -> Location {
 }
 /// Unavoidable historical payments, not every optional open door on these
 /// floors. Visiting F42 for the first time predates the F41 cut and Page travel.
-pub(super) const PRIOR_YELLOWS: [Location; 11] = [
+pub(super) const PRIOR_YELLOWS: [Location; 10] = [
     on(41, 5, 2),
     on(41, 5, 3),
     on(41, 5, 4),
@@ -38,14 +38,14 @@ pub(super) const PRIOR_YELLOWS: [Location; 11] = [
     on(42, 2, 8),
     on(43, 0, 3),
     on(46, 10, 6),
-    on(46, 10, 8),
     EAST_OUTER,
     wizard::high::GATE,
     wizard::NW_YELLOW,
 ];
 pub(super) const EAST_OUTER: Location = site(10, 4);
 pub(super) fn prior_yellow(s: Location) -> bool {
-    PRIOR_YELLOWS.contains(&s) || s == super::f46_passage::EAST
+    PRIOR_YELLOWS.contains(&s)
+        || [super::f46_passage::EAST, super::f46_passage::UPPER_EAST].contains(&s)
 }
 pub(in crate::game) const YELLOW: Location = site(1, 5);
 pub(in crate::game) const BLUE: Location = site(3, 3);

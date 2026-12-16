@@ -98,13 +98,16 @@ enum Catalogue {
     Original,
     #[serde(rename = "v49")]
     WithConnector,
+    #[serde(rename = "v50")]
+    WithNorthwest,
 }
 impl Catalogue {
     fn original(&self) -> bool {
         *self == Self::Original
     }
     fn includes(self, s: Location) -> bool {
-        self != Self::Original || s != f46_passage::CONNECTOR
+        (self != Self::Original || s != f46_passage::CONNECTOR)
+            && (self == Self::WithNorthwest || s != wizard::north_room::SOUTH)
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -120,24 +123,41 @@ impl Use {
     pub(super) fn legacy(&self) -> bool {
         self.catalogue.original()
     }
-    /// Evaluate both original use and prior acquisition on the *pre*-use
-    /// board. A subsequently hand-opened connector did not exist for v48.
+    pub(super) fn current_catalogue(&self) -> bool {
+        self.catalogue == Catalogue::WithNorthwest
+    }
+    /// Recreate the pre-use board for both the original berth and prior
+    /// acquisition. An older use cannot borrow a subsequently introduced door.
     fn before<R>(&self, t: &mut Tower, evaluate: impl FnOnce(&mut Tower) -> R) -> R {
-        let historical = self.legacy() && vacant(t, f46_passage::CONNECTOR);
+        let later = [f46_passage::CONNECTOR, wizard::north_room::SOUTH]
+            .map(|p| (!self.catalogue.includes(p) && vacant(t, p)).then_some(p));
         let positions = || {
             self.doors
                 .iter()
                 .map(|&at| Location { at, ..self.origin })
-                .chain(historical.then_some(f46_passage::CONNECTOR))
+                .chain(later.into_iter().flatten())
         };
         for p in positions() {
-            t.set(p, Tile::Door(DoorColor::Yellow));
+            t.set(p, Tile::Door(DoorColor::Yellow))
         }
-        let r = evaluate(t);
+        // A live east High could only have left its original anchor *after*
+        // South opened. Its current body is not a historical obstruction.
+        let returned = if !self.catalogue.includes(wizard::north_room::SOUTH)
+            || self.opened(wizard::north_room::SOUTH)
+        {
+            wizard::north_room::return_east_to_anchor(t)
+        } else {
+            None
+        };
+        let result = evaluate(t);
+        if let Some((p, body)) = returned {
+            t.clear(wizard::north_room::ANCHOR);
+            t.set(p, body)
+        }
         for p in positions() {
-            t.clear(p);
+            t.clear(p)
         }
-        r
+        result
     }
     pub(super) fn opened(&self, p: Location) -> bool {
         self.origin.floor == p.floor && self.doors.binary_search(&p.at).is_ok()
@@ -241,12 +261,12 @@ pub(in crate::game) fn use_key(
     if !standard(r) {
         return Err(Refusal::Ground);
     }
-    let catalogue = Catalogue::WithConnector;
+    let catalogue = Catalogue::WithNorthwest;
     let doors = candidates(t, from, stats, catalogue);
     if doors.is_empty() {
         return Err(Refusal::NoDoors);
     }
-    if !ground(t, from, mutable_berth) {
+    if !use_ground(t, from, catalogue) {
         return Err(Refusal::Ground);
     }
     let patches = doors
@@ -302,11 +322,27 @@ pub(super) fn restore_room(t: &Tower, base: &Tower, hero: Location, power: i32) 
     Ok(())
 }
 
+/// A new spend must never stand on a mutable berth. Crossing *empty* NW
+/// rail is different once its only High is permanently pinned or defeated.
+/// Older catalogues retain their exact path and origin rules.
+fn use_ground(t: &Tower, origin: Location, catalogue: Catalogue) -> bool {
+    if mutable_berth(origin, catalogue) {
+        return false;
+    }
+    let fixed = catalogue == Catalogue::WithNorthwest
+        && origin.floor == wizard::north_room::GATE.floor
+        && wizard::north_room::settled_north(t.floor(origin.floor));
+    ground(t, origin, |p| {
+        mutable_berth(p, catalogue) && !(fixed && wizard::north_room::rail(p) && vacant(t, p))
+    })
+}
+
 /// Occupants which may later replace empty ground cannot be permanent proof of
 /// a spend. Hand-use only from a berth whose route survives an authored closure.
-fn mutable_berth(s: Location) -> bool {
+fn mutable_berth(s: Location, catalogue: Catalogue) -> bool {
     use crate::game::{guard_cache, knight_vault, shield_trap};
-    s == knight_vault::REAR
+    (catalogue == Catalogue::WithNorthwest && wizard::north_room::rail(s))
+        || s == knight_vault::REAR
         || knight_vault::SEALS.contains(&s)
         || s == shield_trap::WALL
         || guard_cache::was_open_ground(s)
@@ -350,7 +386,7 @@ pub(super) fn restore_use(
         "invalid Master Key target"
     );
     ensure!(
-        u.before(t, |before| ground(before, u.origin, mutable_berth)
+        u.before(t, |before| use_ground(before, u.origin, u.catalogue)
             && u.doors == candidates(before, u.origin, stats, u.catalogue)),
         "Master Key origin or exact batch not independently reachable"
     );
@@ -361,6 +397,50 @@ pub(super) fn restore_use(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_paid_terminal_north_rail_is_through_ground_and_never_a_v50_origin() {
+        use wizard::north_room::{ANCHOR, APPRENTICE, GATE, PIN, SOUTH};
+        let mut t = Tower::bundled().unwrap();
+        t.vampire = crate::game::vampire::Phase::Complete;
+        for p in [
+            crate::game::jar::GOLDEN_GATE,
+            GATE,
+            SOUTH,
+            APPRENTICE,
+            at(8, 7),
+        ] {
+            t.clear(p)
+        }
+        let to = at(10, 7);
+        let present = Catalogue::WithNorthwest;
+        let check = |t: &Tower| use_ground(t, to, present);
+        let high = *t.floor(46).get(ANCHOR.at).unwrap();
+        assert!(!check(&t)); // The sole physical passage cannot use an unsettled body.
+        t.clear(ANCHOR);
+        t.set(at(3, 10), high);
+        assert!(!check(&t));
+        t.clear(at(3, 10));
+        for pinned in [true, false] {
+            if pinned {
+                t.set(PIN, high)
+            } else {
+                t.clear(PIN)
+            }
+            assert!(check(&t));
+            assert!(!use_ground(&t, PIN, present));
+            assert!(!use_ground(&t, at(4, 10), present));
+            assert!(!use_ground(&t, to, Catalogue::WithConnector));
+            for (door, color) in [
+                (crate::game::jar::GOLDEN_GATE, DoorColor::Blue),
+                (GATE, DoorColor::Yellow),
+                (SOUTH, DoorColor::Yellow),
+            ] {
+                t.set(door, Tile::Door(color));
+                assert!(!check(&t));
+                t.clear(door)
+            }
+        }
+    }
     #[test]
     fn all_materialized_yellow_roles_are_counted_once_and_the_clock_is_not_a_hallway() {
         let t = Tower::bundled().unwrap();
@@ -380,6 +460,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(count, [171, 62, 1]);
+        assert_eq!(count, [172, 62, 1]);
     }
 }

@@ -392,6 +392,25 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
     }
 }
 
+/// A High retreats one square directly away from a *new* cardinal arrival.
+/// Floor owners provide the actual rail and occupancy; map bounds are not empty ground.
+pub(in crate::game) fn after_high_arrival(
+    body: Option<TilePos>,
+    hero: TilePos,
+    immune: bool,
+    vacant: impl Fn(TilePos) -> bool,
+) -> Option<TilePos> {
+    let p = body?;
+    let (dx, dy) = (p.col - hero.col, p.row - hero.row);
+    if !immune && dx.abs() + dy.abs() == 1 {
+        let away = TilePos::new(p.col + dx, p.row + dy);
+        if away.in_bounds() && vacant(away) {
+            return Some(away);
+        }
+    }
+    body
+}
+
 /// Count live Master3/4 spells on a successful arrival, before any caster retreats.
 pub(super) fn pulse(floor: &Floor, at: TilePos, defeated: Option<TilePos>) -> i32 {
     pulse_with(at, |p| {
@@ -759,7 +778,7 @@ pub(super) fn admit(
     if super::tower::f47_treasury::inside(to) {
         return super::tower::f47_treasury::admit(tower, to, stats, combat_loss, removed, true);
     }
-    if north_room::inside(to) {
+    if north_room::affected(tower, to) {
         return north_room::admit(tower, to, stats, combat_loss, removed);
     }
     let hit = arrival(tower, to, stats, combat_loss, removed)
@@ -801,7 +820,7 @@ pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) ->
     if super::tower::f47_treasury::inside(hero) {
         return super::tower::f47_treasury::admit(tower, hero, stats, 0, None, false).is_ok();
     }
-    if north_room::inside(hero) {
+    if north_room::affected(tower, hero) {
         return north_room::can_retreat(tower, hero, stats);
     }
     if f43_link::open(tower, hero) || f43_high::guarded(tower, hero) {
