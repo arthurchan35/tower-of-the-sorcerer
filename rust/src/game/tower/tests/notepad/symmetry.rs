@@ -2,6 +2,7 @@
 use super::*;
 use crate::game::{
     jar::{GOLDEN, GOLDEN_GATE},
+    tower::master_key::BLUE as TREASURY_BLUE,
     wizard::{self, SYMMETRY_GATE as GATE},
 };
 use serde_json::Value;
@@ -66,15 +67,16 @@ fn refund(data: &mut Value, gate: Location) {
 }
 
 #[test]
-fn a_paid_f45_root_opens_only_two_berths_and_one_advice() {
+fn a_paid_f45_root_opens_two_advice_berths_without_paying_the_treasury_blue() {
     let mut r = outside();
     let before = save(&r);
     let snap = |r: &Run, site: Location| r.tower.floor(site.floor).get(site.at).cloned();
     assert_eq!(snap(&r, GATE), Some(Tile::Door(DoorColor::Yellow)));
-    for (x, y, c) in [(5, 0, DoorColor::Blue), (6, 3, DoorColor::Yellow)] {
+    assert_eq!(snap(&r, TREASURY_BLUE), Some(Tile::Door(DoorColor::Blue)));
+    for (x, y) in [(6, 3), (2, 7)] {
         assert_eq!(
             snap(&r, loc(46, x, y)),
-            Some(Tile::Blocker(Blocker::SealedGate(c)))
+            Some(Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
         );
     }
     assert_eq!(snap(&r, GOLDEN_GATE), Some(Tile::Door(DoorColor::Blue)));
@@ -91,6 +93,7 @@ fn a_paid_f45_root_opens_only_two_berths_and_one_advice() {
         assert_eq!(save(&r), before);
     }
     pay(&mut r);
+    assert_eq!(snap(&r, TREASURY_BLUE), Some(Tile::Door(DoorColor::Blue)));
     let berths = r.tower.ordinary_berths(SITE).collect::<Vec<_>>();
     assert_eq!(berths, [loc(46, 7, 1), loc(46, 6, 2)]);
     let paid = save(&r);

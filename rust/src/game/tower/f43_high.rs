@@ -15,7 +15,7 @@ pub(in crate::game) const GATE: Location = site(2, 8);
 pub(super) const NORTH: Location = site(3, 8);
 pub(super) const ANCHOR: Location = site(3, 7);
 pub(super) const SOUTH: Location = site(3, 6);
-const WEST: Location = site(1, 8);
+pub(super) const WEST: Location = site(1, 8);
 const LOWER: Location = site(2, 6);
 const RAIL: [Location; 3] = [NORTH, ANCHOR, SOUTH];
 

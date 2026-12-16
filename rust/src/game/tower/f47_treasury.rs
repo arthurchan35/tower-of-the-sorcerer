@@ -6,9 +6,9 @@ mod history;
 pub(super) use history::Goal;
 mod rail;
 pub(in crate::game) use egress::{admit, minimum};
-pub(super) use funding::{Credit, witness};
 #[cfg(test)]
-pub(super) use funding::{funded, no_blue_crossing};
+pub(super) use funding::funded;
+pub(super) use funding::{Credit, no_blue_crossing, witness};
 pub(in crate::game) use rail::{HIGH, UPPER, flee, validate};
 
 use super::{Location, Tower, foothold};
@@ -30,7 +30,7 @@ const fn site(col: i32, row: i32) -> Location {
 }
 /// Unavoidable historical payments, not every optional open door on these
 /// floors. Visiting F42 for the first time predates the F41 cut and Page travel.
-const PRIOR_YELLOWS: [Location; 12] = [
+pub(super) const PRIOR_YELLOWS: [Location; 12] = [
     on(41, 5, 2),
     on(41, 5, 3),
     on(41, 5, 4),
@@ -40,10 +40,14 @@ const PRIOR_YELLOWS: [Location; 12] = [
     on(46, 10, 3),
     on(46, 10, 6),
     on(46, 10, 8),
-    site(10, 4),
+    EAST_OUTER,
     wizard::high::GATE,
     wizard::NW_YELLOW,
 ];
+pub(super) const EAST_OUTER: Location = site(10, 4);
+pub(super) fn prior_yellow(s: Location) -> bool {
+    PRIOR_YELLOWS.contains(&s)
+}
 pub(in crate::game) const YELLOW: Location = site(1, 5);
 pub(in crate::game) const BLUE: Location = site(3, 3);
 pub(in crate::game) const BAT: Location = site(2, 6);
@@ -104,7 +108,7 @@ fn empty(t: &Tower, s: Location) -> bool {
 /// Reach the west column from the lower F45→46 staircase, with no F48
 /// return or new room as a seed. A displaced-but-still-live east High
 /// blocks the paid northwest corridor just as in the previous revision.
-fn rooted(t: &Tower) -> bool {
+pub(super) fn rooted(t: &Tower) -> bool {
     PRIOR_YELLOWS
         .into_iter()
         .chain([wizard::NW_BLUE, wizard::high::ANCHOR, wizard::high::PIN])

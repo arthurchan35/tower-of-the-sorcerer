@@ -37,6 +37,7 @@ struct State {
     high: Option<TilePos>,
     cleared: u16,
     kit: Kit,
+    acquired: bool,
 }
 
 fn bit(s: Location) -> u16 {
@@ -86,7 +87,22 @@ impl<'a> Goal<'a> {
         let s = Location { at: p, ..MOUTH };
         self.base.get(p).filter(|_| s != HIGH && !held(mask, s))
     }
-    pub(super) fn funded_from(&self, y: i64, b: i64) -> bool {
+    pub(in crate::game::tower) fn funded_from(&self, y: i64, b: i64) -> bool {
+        self.search(y, b, None)
+    }
+    /// A real eligible F47 prefix may precede the F46 pocket. Leave and
+    /// re-enter only at the outer mouth. The missing F46 Blue and Yellow have
+    /// to exist *before* applying any post-artifact source.
+    pub(in crate::game::tower) fn via_master_key(
+        &self,
+        y: i64,
+        b: i64,
+        need: (i64, i64),
+        delta: (i64, i64),
+    ) -> bool {
+        self.search(y, b, Some((need, delta)))
+    }
+    fn search(&self, y: i64, b: i64, excursion: Option<((i64, i64), (i64, i64))>) -> bool {
         if y < 1 || b < 0 {
             return false;
         }
@@ -95,6 +111,7 @@ impl<'a> Goal<'a> {
             high: Some(HIGH.at),
             cleared: 0,
             kit: Kit::Before,
+            acquired: false,
         };
         let mut todo = VecDeque::from([initial]);
         let mut seen = HashSet::from([initial]);
@@ -104,7 +121,8 @@ impl<'a> Goal<'a> {
             }
         };
         while let Some(s) = todo.pop_front() {
-            if s.cleared == self.cleared
+            if (excursion.is_none() || s.acquired)
+                && s.cleared == self.cleared
                 && s.high == self.high
                 && s.hero == self.hero
                 && s.kit == self.kit
@@ -118,10 +136,26 @@ impl<'a> Goal<'a> {
             {
                 push(State { kit, ..s }, &mut todo);
             }
-            let yellow = y + i64::from(held(s.cleared, YELLOW_KEY))
+            let (dy, db) = excursion
+                .filter(|_| s.acquired)
+                .map_or((0, 0), |(_, gain)| gain);
+            let yellow = y + dy + i64::from(held(s.cleared, YELLOW_KEY))
                 - i64::from(held(s.cleared, YELLOW))
                 - i64::from(held(s.cleared, UPPER));
-            let blue = b + i64::from(held(s.cleared, BLUE_KEY)) - i64::from(held(s.cleared, BLUE));
+            let blue =
+                b + db + i64::from(held(s.cleared, BLUE_KEY)) - i64::from(held(s.cleared, BLUE));
+            if !s.acquired
+                && s.hero == MOUTH.at
+                && excursion.is_some_and(|((yy, bb), _)| yellow >= yy && blue >= bb)
+            {
+                push(
+                    State {
+                        acquired: true,
+                        ..s
+                    },
+                    &mut todo,
+                );
+            }
             let attack = self.power + 3 * i32::from(held(s.cleared, ATTACK));
             for q in neighbors(s.hero).filter(|&p| domain(p)) {
                 let loc = Location { at: q, ..MOUTH };

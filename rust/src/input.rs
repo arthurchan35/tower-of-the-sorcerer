@@ -14,6 +14,7 @@ pub enum TurnIntent {
     Move(Direction),
     UseScepter(Stair),
     UseMirror,
+    UseMasterKey,
     UseEarthquake,
     UseUpFlyer,
     UseDownFlyer,
@@ -138,6 +139,10 @@ fn keyboard_input(
                 Stair::Down
             }));
         }
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyY) {
+        writer.write(TurnIntent::UseMasterKey);
         return;
     }
     if keys.just_pressed(KeyCode::KeyM) {

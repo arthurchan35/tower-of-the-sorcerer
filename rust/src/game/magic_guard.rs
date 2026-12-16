@@ -3,6 +3,10 @@ use super::{Floor, Location, PlayerStats, Shield, Tile, TilePos, Tower};
 use anyhow::{Result, ensure};
 
 pub(super) const FLOOR: i32 = 41;
+pub(super) const WEST_SUPPLY_GATE: Location = Location {
+    floor: FLOOR,
+    at: TilePos { col: 3, row: 3 },
+};
 pub(super) const ENTRY: Location = Location {
     floor: FLOOR,
     at: TilePos { col: 5, row: 9 },

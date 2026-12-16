@@ -12,7 +12,7 @@ use crate::game::{CombatOutcome, Shield, pickaxe_cache, stats::MAX_SAVED_STAT};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn start() -> Run {
+pub(super) fn start() -> Run {
     static SLOT: OnceLock<Value> = OnceLock::new();
     load(
         SLOT.get_or_init(|| {

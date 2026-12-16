@@ -502,7 +502,9 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         (EAST_AISLE, 6, 4 | 5) => cost(7, 5),
         // The F46 corner and its optional dead end must pass both (9,1) and (10,2).
         // From (10,2) itself the walk north has no further spell.
-        (EAST_AISLE, _, _) if at == [9, 0].into() || symmetry_room(Location { floor: id, at }) => {
+        (EAST_AISLE, _, _)
+            if at == [9, 0].into() || symmetry_room(s) || super::tower::master_key::inside(s) =>
+        {
             cost(9, 1) + cost(10, 2)
         }
         (EAST_AISLE, 9 | 10, 1) => cost(10, 2),

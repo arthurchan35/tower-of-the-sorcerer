@@ -8,7 +8,7 @@ use crate::game::{CombatOutcome, farewell, gauntlet};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
-fn mouth() -> Run {
+pub(super) fn mouth() -> Run {
     static V9: OnceLock<Value> = OnceLock::new();
     load(
         V9.get_or_init(|| {

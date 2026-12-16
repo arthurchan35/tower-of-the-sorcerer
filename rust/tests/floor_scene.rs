@@ -983,3 +983,6 @@ mod dragon_gate;
 
 #[path = "floor_scene/melee.rs"]
 mod melee;
+
+#[path = "floor_scene/master_key.rs"]
+mod master_key;

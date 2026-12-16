@@ -287,7 +287,7 @@ fn both_older_headers_stop_at_45_and_balanced_deltas_still_need_a_real_approach(
 }
 
 #[test]
-fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
+fn the_73_authored_rows_open_the_restored_aisles_and_both_real_treasuries() {
     let map = data::load_map(include_str!("../../../../assets/data/map.json")).unwrap();
     let rows: Vec<_> = map.into_iter().filter(|r| r.level == 46).collect();
     assert_eq!(rows.len(), 73);
@@ -331,12 +331,28 @@ fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
             ([7, 4].into(), 27),
             ([1, 7].into(), 26),
             ([1, 10].into(), 27),
+            ([3, 0].into(), 2),
+            ([1, 0].into(), 5),
+            ([0, 1].into(), 10),
+            ([0, 3].into(), 12),
+            ([0, 5].into(), 19),
+            ([2, 5].into(), 22),
+            ([4, 5].into(), 24),
+            ([4, 3].into(), 28),
         ])
     );
+    assert_eq!(floor.get([5, 0].into()), Some(&Tile::Door(DoorColor::Blue)));
     assert_eq!(
-        floor.get([2, 7].into()),
-        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+        floor.get([2, 3].into()),
+        Some(&Tile::Item(ItemKind::MasterKey))
     );
+    assert_eq!(floor.get([2, 4].into()), Some(&Tile::Wall));
+    for at in [[2, 7], [6, 3]] {
+        assert_eq!(
+            floor.get(at.into()),
+            Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+        );
+    }
     let mut open = HashSet::new();
     let mut pending = vec![start];
     while let Some(at) = pending.pop() {
@@ -346,7 +362,9 @@ fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
                 None | Some(
                     Tile::Door(_)
                         | Tile::Enemy(_)
-                        | Tile::Item(ItemKind::Potion(200) | ItemKind::AttackGem(3))
+                        | Tile::Item(
+                            ItemKind::Potion(200) | ItemKind::AttackGem(3) | ItemKind::MasterKey
+                        )
                 )
             )
             && open.insert(at)
@@ -359,6 +377,10 @@ fn the_73_authored_rows_open_only_the_restored_aisles_and_northwest_room() {
         .chain([0, 1, 2, 4, 5, 7, 9, 10].map(|y| [9, y].into()))
         .chain([[8, 5], [7, 5], [6, 5], [6, 4], [7, 4]].map(TilePos::from))
         .chain([[8, 0], [7, 0], [7, 1], [6, 0], [6, 1], [6, 2]].map(TilePos::from))
+        .chain((0..=5).map(|x| [x, 0].into()))
+        .chain((1..=5).map(|y| [0, y].into()))
+        .chain((1..=4).map(|x| [x, 5].into()))
+        .chain([[4, 4], [4, 3], [4, 2], [3, 2], [2, 2], [2, 3]].map(TilePos::from))
         .chain((3..=8).map(|x| [x, 7].into()))
         .chain((3..=7).map(|x| [x, 9].into()))
         .chain([3, 4, 6, 7, 8].map(|x| [x, 10].into()))
