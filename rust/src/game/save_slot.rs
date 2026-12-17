@@ -161,8 +161,10 @@ pub(super) fn checkpoint_input(
                 &mut control.status,
                 &mut control.next,
             );
-            if pending_credits {
-                return; // F5 skips to unread credits; only CampaignComplete is saveable.
+            // A field win is stable now. A queued victory scene (or credits)
+            // is still unread; finishing playback must not save past it.
+            if matches!(*control.next, NextState::Pending(AppState::Dialogue(_))) {
+                return;
             }
         }
         #[cfg(not(feature = "dev-tools"))]

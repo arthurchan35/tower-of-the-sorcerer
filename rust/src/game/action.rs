@@ -1028,7 +1028,6 @@ pub(super) fn step_with_melee(
                     && !rules.invulnerable
                     && !rules.no_clip
                     && !flyer_high
-                    && !tower.captain.scripted_fighter(target, enemy.id)
                     && (target != octopus::CENTER || enemy.id == octopus::ID)
                     && (target != super::dragon::CENTER || enemy.id == super::dragon::ID)
                     && !super::flyer::GUARDS.contains(&target)
@@ -1079,6 +1078,9 @@ pub(super) fn step_with_melee(
         match (target, dialogue) {
             (super::finale::ACTOR, Some(StoryBeat::Finale(super::finale::CREDITS))) => {
                 on_melee(plan, Ending::FinalCredits);
+            }
+            (_, Some(StoryBeat::Captain(CaptainBeat::Victory))) => {
+                on_melee(plan, Ending::CaptainVictory);
             }
             // Only victory over the court's actual King (ID 33) returns this cue.
             // Court guards, even the one that triggers Weakness, are not ordinary fights.

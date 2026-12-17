@@ -434,12 +434,6 @@ impl CaptainChapter {
         })
     }
 
-    pub(super) fn scripted_fighter(&self, site: Location, id: u32) -> bool {
-        self.contact(site, id).is_some()
-            || (site.floor == self.arena.floor
-                && matches!(&self.phase, Phase::Guards(remaining) if remaining.contains(&(site.at, id))))
-    }
-
     pub(super) fn record_victory(
         &mut self,
         site: Location,
