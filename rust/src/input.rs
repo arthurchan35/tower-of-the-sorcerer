@@ -22,9 +22,46 @@ pub enum TurnIntent {
     UseFreezeCharm,
     UseBomb,
     DrinkHolyWater,
+    OpenPractice,
+    AdjustPractice(Direction),
     Confirm,
     Decline,
     NewGame,
+}
+
+/// Collapse even prequeued intents to one decision: Escape wins, and opting in
+/// or adjusting can never also pay. Every state change consumes the old batch.
+pub(crate) fn water_choice(
+    inputs: impl Iterator<Item = TurnIntent>,
+    quoted: bool,
+    first_frame: bool,
+) -> Option<TurnIntent> {
+    use TurnIntent::*;
+    let mut select = false;
+    let mut adjust = None;
+    let mut ambiguous = false;
+    let mut pay = false;
+    for i in inputs {
+        match i {
+            Decline => return Some(Decline),
+            OpenPractice => select = true,
+            AdjustPractice(d) if quoted => {
+                ambiguous |= adjust.is_some();
+                adjust = Some(d);
+            }
+            Confirm => pay = true,
+            _ => {}
+        }
+    }
+    if quoted && first_frame || ambiguous {
+        None
+    } else if select {
+        (!quoted && !first_frame).then_some(OpenPractice)
+    } else if let Some(d) = adjust {
+        Some(AdjustPractice(d))
+    } else {
+        pay.then_some(Confirm)
+    }
 }
 
 pub struct InputPlugin;
@@ -78,8 +115,39 @@ fn keyboard_input(
                 && keys.just_pressed(KeyCode::Escape)
             {
                 writer.write(TurnIntent::Decline);
+            } else if *beat == StoryBeat::WaterJarOffer && keys.just_pressed(KeyCode::KeyT) {
+                if window.single().is_ok_and(|w| w.focused) {
+                    writer.write(TurnIntent::OpenPractice);
+                }
             } else if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
                 writer.write(TurnIntent::Confirm);
+            }
+            return;
+        }
+        AppState::WaterPractice(_) => {
+            if !window.single().is_ok_and(|w| w.focused) {
+                return;
+            }
+            if keys.just_pressed(KeyCode::Escape) {
+                writer.write(TurnIntent::Decline);
+            } else {
+                let mut adjustments = [
+                    (KeyCode::ArrowLeft, Direction::Left),
+                    (KeyCode::ArrowRight, Direction::Right),
+                    (KeyCode::ArrowDown, Direction::Down),
+                    (KeyCode::ArrowUp, Direction::Up),
+                ]
+                .into_iter()
+                .filter(|(k, _)| keys.just_pressed(*k));
+                if let Some((_, d)) = adjustments.next() {
+                    if adjustments.next().is_none() {
+                        writer.write(TurnIntent::AdjustPractice(d));
+                    }
+                } else if keys.just_pressed(KeyCode::Enter)
+                    || keys.just_pressed(KeyCode::NumpadEnter)
+                {
+                    writer.write(TurnIntent::Confirm);
+                }
             }
             return;
         }
@@ -233,6 +301,21 @@ mod tests {
         app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
         assert!(event(&mut app, &[PageUp]).is_empty());
         app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+        for other in [
+            StoryBeat::ClayJarOffer,
+            StoryBeat::FireJarOffer,
+            StoryBeat::GoldenJarOffer,
+            StoryBeat::MysteriousTrade,
+        ] {
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::Dialogue(other));
+            assert!(event(&mut app, &[KeyCode::KeyT]).is_empty());
+            assert!(matches!(
+                &event(&mut app, &[KeyCode::KeyT, KeyCode::Enter])[..],
+                [TurnIntent::Confirm]
+            ));
+        }
         for state in [
             AppState::Dialogue(StoryBeat::Ambush),
             AppState::GameOver,

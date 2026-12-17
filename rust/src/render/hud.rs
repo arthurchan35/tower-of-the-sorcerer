@@ -2,7 +2,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, text::LineHeight};
 
 use super::board_view::Frame;
 use crate::app_state::AppState;
-use crate::game::{MerchantTradeReceipt, StatusMessage, story::StoryBeat};
+use crate::game::{MerchantTradeReceipt, PracticeQuote, StatusMessage, story::StoryBeat};
 
 #[derive(Component)]
 pub(super) struct HudRoot;
@@ -85,6 +85,8 @@ pub(super) fn display_scene(state: AppState, next: &NextState<AppState>) -> AppS
     let victory = |s| matches!(s, AppState::Dialogue(StoryBeat::VampireVictory(_)));
     match (state, after) {
         _ if victory(after) || victory(state) => after,
+        // Show the adjusted amount this frame, before another fresh edge can pay it.
+        (AppState::WaterPractice(_), AppState::WaterPractice(_)) => after,
         (
             AppState::Dialogue(StoryBeat::Handbook(_) | StoryBeat::MysteriousTrade),
             AppState::Playing,
@@ -111,17 +113,51 @@ fn prompt(beat: StoryBeat) -> &'static str {
     }
 }
 fn story_card(beat: StoryBeat, f: &Frame) -> (String, Node, TextFont, LineHeight) {
-    let rect = f.footer;
+    if beat == StoryBeat::WaterJarOffer {
+        let content = if f.tiny() {
+            "WATER JAR\nEnter: Random gift (100G)\nHP, ATK, DEF or gold\nT: Fixed practice\nEsc: Leave"
+        } else {
+            "WATER JAR   Enter: Random gift (100G)\nHP, ATK, DEF or gold   |   T: Fixed practice   Esc: Leave"
+        };
+        return footer_card(content.into(), f);
+    }
     let line = beat.dialogue();
     let prompt = prompt(beat);
     let tiny = f.tiny();
-    let metrics = f.dialogue_metrics();
     let content = match (tiny, line.split_once('\n')) {
         // Keep a key with its action when the minimum window cannot fit both choices.
         (true, _) => format!("{line}\n{}", prompt.replace("    ", "\n")),
         (false, Some((speaker, body))) => format!("{speaker}    {prompt}\n{body}"),
         _ => format!("{line}\n{prompt}"),
     };
+    footer_card(content, f)
+}
+
+fn practice_card(quote: PracticeQuote, f: &Frame) -> (String, Node, TextFont, LineHeight) {
+    let t = quote.total().expect("constructed quote is bounded");
+    let n = t.count;
+    let each = PracticeQuote::PRICE;
+    let (gold, hp, stat) = (t.gold, t.hp, t.stat);
+    let content = if f.tiny() {
+        format!(
+            "Fixed practice x{n}\n{each}G each; {gold}G total\n+{hp} HP +{stat} ATK +{stat} DEF\nLeft/Right -1/+1\nDown/Up -5/+5\nEnter: Pay  Esc: Leave"
+        )
+    } else if f.footer.width() < 440. {
+        format!(
+            "Fixed practice x{n}: {each}G each\n{gold}G total: +{hp} HP +{stat} ATK +{stat} DEF\nLeft/Right -1/+1   Down/Up -5/+5\nEnter: Pay   Esc: Leave"
+        )
+    } else {
+        format!(
+            "Fixed practice x{n}: {each}G each, {gold}G total\n+{hp} HP   +{stat} ATK   +{stat} DEF\nLeft/Right -1/+1   Down/Up -5/+5   Enter: Pay   Esc: Leave"
+        )
+    };
+    footer_card(content, f)
+}
+
+fn footer_card(content: String, f: &Frame) -> (String, Node, TextFont, LineHeight) {
+    let rect = f.footer;
+    let tiny = f.tiny();
+    let metrics = f.dialogue_metrics();
     let node = Node {
         position_type: PositionType::Absolute,
         left: px(rect.min.x),
@@ -202,7 +238,9 @@ pub(super) fn sync_dialogue(
             Visibility::Inherited
         });
     }
-    if let Some(beat) = spoken(scene) {
+    if let AppState::WaterPractice(quote) = scene {
+        (**text, *node, *font, *line) = practice_card(quote, &frame);
+    } else if let Some(beat) = spoken(scene) {
         (**text, *node, *font, *line) = story_card(beat, &frame);
     } else if trade || compact_trade || scene == AppState::CampaignComplete {
         *line = LineHeight::default();
@@ -338,7 +376,11 @@ mod tests {
             (180., 120.),
         ] {
             let frame = Frame::fit(Vec2::new(w, h), 1.).unwrap();
-            for beat in [
+            let largest = (0..4).fold(PracticeQuote::FIRST, |q, _| {
+                q.adjusted(crate::game::Direction::Up)
+            });
+            for scene in [
+                StoryBeat::WaterJarOffer,
                 StoryBeat::ReadinessHint,
                 StoryBeat::CaptiveBoon,
                 StoryBeat::HolyWaterGift,
@@ -347,8 +389,18 @@ mod tests {
                 StoryBeat::GoldenJarOffer,
                 StoryBeat::NotepadClue(crate::game::NotepadElder::Symmetry),
                 StoryBeat::NotepadClue(crate::game::NotepadElder::DiceSeal),
-            ] {
-                let (line, node, font, leading) = story_card(beat, &frame);
+            ]
+            .into_iter()
+            .map(AppState::Dialogue)
+            .chain([
+                AppState::WaterPractice(PracticeQuote::FIRST),
+                AppState::WaterPractice(largest),
+            ]) {
+                let (line, node, font, leading) = match scene {
+                    AppState::WaterPractice(q) => practice_card(q, &frame),
+                    AppState::Dialogue(b) => story_card(b, &frame),
+                    _ => unreachable!(),
+                };
                 let Val::Px(pad) = node.padding.left else {
                     unreachable!()
                 };
@@ -391,12 +443,12 @@ mod tests {
                 };
                 assert!(
                     shape.width() > 0. && shape.width() <= bounds.width.unwrap() + 0.5,
-                    "{beat:?} at {w}x{h}, width {}",
+                    "{scene:?} at {w}x{h}, width {}",
                     shape.width()
                 );
                 assert!(
                     shape.height() > 0. && shape.height() + 6. <= capacity,
-                    "{beat:?} at {w}x{h}, height {} in {capacity}",
+                    "{scene:?} at {w}x{h}, height {} in {capacity}",
                     shape.height()
                 );
             }

@@ -6,6 +6,7 @@ use super::{
     *,
 };
 use crate::game::{
+    PracticeQuote,
     jar::WATER,
     knight_captain::TRIGGER,
     story::{
@@ -41,6 +42,12 @@ fn water_offer_requires_the_completed_captain_and_a_solid_actor_on_grounded_cont
     let west = loc(32, 8, 1);
     let no_offer = |r: &mut Run| {
         let stats = r.stats;
+        assert!(PracticeQuote::open(&r.tower, r.hero, TurnRules::STANDARD).is_none());
+        assert!(
+            PracticeQuote::FIRST
+                .pay(&r.tower, r.hero, &mut r.stats, TurnRules::STANDARD)
+                .contains("No payment.")
+        );
         assert!(
             story::confirm(
                 &mut r.tower,
@@ -78,6 +85,12 @@ fn water_offer_requires_the_completed_captain_and_a_solid_actor_on_grounded_cont
             no_clip,
         };
         let before = r.stats;
+        assert!(PracticeQuote::open(&r.tower, r.hero, rules).is_none());
+        assert!(
+            PracticeQuote::FIRST
+                .pay(&r.tower, r.hero, &mut r.stats, rules)
+                .contains("No payment.")
+        );
         assert!(matches!(r.step_with(Right, rules), ActionResult::Bumped));
         assert!(
             story::confirm(
@@ -247,4 +260,126 @@ fn water_modal_decline_confirm_and_movement_share_one_input_boundary() {
         assert_eq!(state(&app), AppState::Playing);
         assert_eq!(app.world().get::<TilePos>(hero), Some(&r.hero.at));
     }
+}
+
+#[test]
+fn fixed_quote_owns_one_fresh_visible_decision_and_denies_slots_before_io() {
+    use crate::{
+        app_state::AppState::{self, *},
+        game::{Player, StatusMessage},
+        input::TurnIntent,
+    };
+    use KeyCode::{
+        ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Enter, Escape, F5, F9, KeyK, KeyN, KeyT,
+        NumpadEnter, Tab,
+    };
+    use bevy::{prelude::*, window::PrimaryWindow};
+    use std::fs;
+    let r = counter();
+    let mut t = super::boss_playback::Trial::new(&save(&r));
+    let window = t
+        .app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow))
+        .id();
+    let hero = t
+        .app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(t.app.world())
+        .unwrap();
+    let stats = |t: &super::boss_playback::Trial| *t.app.world().get::<PlayerStats>(hero).unwrap();
+    let q = PracticeQuote::FIRST;
+    let offer = AppState::Dialogue(WaterJarOffer);
+    assert!(t.frame(16, &[ArrowRight]).is_empty());
+    t.frame(16, &[KeyT, Enter]); // first applied offer must not opt in or roll
+    assert_eq!(t.state(), offer);
+    for keys in [[F5, KeyT], [F9, Enter]] {
+        t.frame(16, &keys);
+        assert_eq!(
+            t.app.world().resource::<StatusMessage>().0,
+            "Finish the current scene before saving or loading."
+        );
+        assert_eq!(fs::read(&t.path).unwrap(), t.ready);
+    }
+    t.app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+    t.frame(16, &[KeyT, Enter]);
+    t.frame(16, &[]);
+    assert_eq!(t.state(), offer);
+    t.app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+    // Include a conflicting prequeued confirm ahead of the actual keyboard edge.
+    t.app.world_mut().write_message(TurnIntent::Confirm);
+    t.frame(16, &[KeyT, NumpadEnter]);
+    t.frame(16, &[Enter]);
+    assert_eq!(t.state(), WaterPractice(q));
+    assert_eq!(stats(&t), r.stats);
+    for keys in [
+        &[ArrowLeft, ArrowRight, Enter][..],
+        &[KeyK, KeyN, Tab],
+        &[F9, NumpadEnter],
+        &[F5, Enter],
+    ] {
+        t.frame(16, keys);
+        t.frame(16, &[]);
+        assert_eq!(t.state(), WaterPractice(q));
+        assert_eq!(fs::read(&t.path).unwrap(), t.ready);
+    }
+    t.frame(16, &[ArrowUp, Enter]);
+    // Successive fresh edges in consecutive slow frames are all decisions,
+    // not repeated openings. The prior frame already displayed the new total.
+    t.frame(16, &[ArrowRight]);
+    assert_eq!(t.state(), WaterPractice(q.adjusted(Up)));
+    t.frame(16, &[ArrowLeft]);
+    assert_eq!(t.state(), WaterPractice(q.adjusted(Up).adjusted(Right)));
+    t.frame(16, &[ArrowDown]);
+    t.frame(16, &[]);
+    t.frame(16, &[ArrowRight, NumpadEnter]);
+    t.frame(16, &[]);
+    assert_eq!(t.state(), WaterPractice(q.adjusted(Right)));
+    t.app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+    t.frame(16, &[Enter]);
+    t.frame(16, &[]);
+    assert_eq!(stats(&t), r.stats);
+    t.app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+    t.frame(16, &[Escape, NumpadEnter, ArrowUp]);
+    t.frame(16, &[]);
+    assert_eq!(t.state(), Playing);
+    assert_eq!(stats(&t), r.stats);
+    t.frame(16, &[ArrowRight]);
+    t.frame(16, &[]);
+    t.frame(16, &[KeyT]);
+    t.frame(16, &[]);
+    assert_eq!(t.state(), WaterPractice(q));
+    t.frame(16, &[ArrowRight]);
+    t.frame(16, &[]);
+    // Physical key held across an update is not a second edge.
+    t.frame(16, &[NumpadEnter]);
+    t.app
+        .world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .clear();
+    t.app.update();
+    assert_eq!(t.state(), Playing);
+    let expected = PlayerStats {
+        gold: r.stats.gold - 600,
+        health: r.stats.health + 900,
+        attack: r.stats.attack + 40,
+        defense: r.stats.defense + 40,
+        ..r.stats
+    };
+    assert_eq!(stats(&t), expected);
+    assert_eq!(*t.app.world().get::<TilePos>(hero).unwrap(), r.hero.at);
+    assert_eq!(fs::read(&t.path).unwrap(), t.ready);
+    t.frame(16, &[F5]);
+    #[cfg(not(feature = "dev-tools"))]
+    {
+        let disk = fs::read(&t.path).unwrap();
+        let saved = load(serde_json::from_slice(&disk).unwrap()).unwrap();
+        assert_eq!((saved.hero, saved.stats), (r.hero, expected));
+        t.frame(16, &[F9, Enter]);
+        t.frame(16, &[F5]);
+        assert_eq!(fs::read(&t.path).unwrap(), disk);
+    }
+    #[cfg(feature = "dev-tools")]
+    assert_eq!(fs::read(&t.path).unwrap(), t.ready);
 }
