@@ -264,7 +264,9 @@ fn advance_turn(
             AppState::Dialogue(
                 story::StoryBeat::Finale(finale::CREDITS)
                     | story::StoryBeat::Captain(captain::CaptainBeat::Victory)
-                    | story::StoryBeat::Demon(DemonCue::Laugh | DemonCue::Farewell)
+                    | story::StoryBeat::Demon(
+                        DemonCue::Weakness | DemonCue::Laugh | DemonCue::Farewell
+                    )
                     | story::StoryBeat::VampireVictory(_)
                     | story::StoryBeat::KnightRetreat
                     | story::StoryBeat::Gauntlet(

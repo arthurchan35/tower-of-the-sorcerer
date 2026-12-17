@@ -1031,7 +1031,9 @@ pub(super) fn step_with_melee(
                     && (target != super::dragon::CENTER || enemy.id == super::dragon::ID)
                     && !super::flyer::GUARDS.contains(&target)
                 {
-                    physical_win = strikes;
+                    // Capture the active court role before defeat can change its phase.
+                    physical_win = strikes
+                        .map(|plan| (plan, super::demon::is_ring_guard(tower, target, enemy.id)));
                 }
                 stats.health -= hp_lost;
                 stats.gold += gold_gained;
@@ -1072,7 +1074,9 @@ pub(super) fn step_with_melee(
         }
         return ActionResult::GuardPulse { hp_lost };
     }
-    if let (Some(plan), ActionResult::Fought { dialogue, .. }) = (physical_win, &result) {
+    if let (Some((plan, ring_guard)), ActionResult::Fought { dialogue, .. }) =
+        (physical_win, &result)
+    {
         use super::melee::Ending;
         match (target, dialogue) {
             (super::finale::ACTOR, Some(StoryBeat::Finale(super::finale::CREDITS))) => {
@@ -1082,9 +1086,11 @@ pub(super) fn step_with_melee(
                 on_melee(plan, Ending::CaptainVictory);
             }
             // Only victory over the court's actual King (ID 33) returns this cue.
-            // Court guards, even the one that triggers Weakness, are not ordinary fights.
             (super::demon::BOSS, Some(StoryBeat::Demon(super::DemonCue::Laugh))) => {
                 on_melee(plan, Ending::DemonLaugh);
+            }
+            (_, Some(StoryBeat::Demon(super::DemonCue::Weakness))) if ring_guard => {
+                on_melee(plan, Ending::DemonWeakness);
             }
             // Only the true, active ID16 Vampire can return its first victory cue.
             (vampire::BOSS, Some(StoryBeat::VampireVictory(vampire::VictoryCue::Disbelief))) => {
@@ -1093,7 +1099,7 @@ pub(super) fn step_with_melee(
             (site, None)
                 if site != vampire::BOSS
                     && site != super::finale::ACTOR
-                    && !super::demon::owns(site) =>
+                    && (ring_guard || !super::demon::owns(site)) =>
             {
                 on_melee(plan, Ending::Field);
             }

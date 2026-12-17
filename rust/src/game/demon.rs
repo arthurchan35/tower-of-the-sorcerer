@@ -178,6 +178,11 @@ pub(super) fn owns(s: Location) -> bool {
     s == TRIGGER || s == BOSS || RING.contains(&s) || PRIZES.iter().any(|(p, _)| *p == s)
 }
 
+/// A combat role, narrower than the cells owned for checkpoint reconstruction.
+pub(super) fn is_ring_guard(tower: &Tower, site: Location, id: u32) -> bool {
+    id == GUARD && tower.demon.phase == Phase::Active && bit(site) != 0
+}
+
 fn bit(site: Location) -> u8 {
     RING.iter().position(|&s| s == site).map_or(0, |i| 1 << i)
 }
