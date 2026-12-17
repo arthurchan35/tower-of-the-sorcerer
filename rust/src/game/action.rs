@@ -1027,7 +1027,6 @@ pub(super) fn step_with_melee(
                 if (pulse == 0 || target.floor == 47)
                     && !rules.invulnerable
                     && !rules.no_clip
-                    && !flyer_high
                     && (target != octopus::CENTER || enemy.id == octopus::ID)
                     && (target != super::dragon::CENTER || enemy.id == super::dragon::ID)
                     && !super::flyer::GUARDS.contains(&target)

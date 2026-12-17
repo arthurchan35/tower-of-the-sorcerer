@@ -213,6 +213,24 @@ fn unshielded_hidden_enemy_spells_on_arrival_not_reveal_and_retreats_to_the_real
     ));
     assert_eq!(r.tower.down_flyer, Some(Phase::Pinned));
     assert_eq!(r.stats.health, before - 600);
+    // The overlay and disappearance belong to the moved body, not the original shutter.
+    let mut playback = super::boss_playback::Trial::new(&save(&r));
+    assert!(
+        playback
+            .frame(0, &[bevy::prelude::KeyCode::ArrowLeft])
+            .is_empty()
+    );
+    let battle = playback
+        .app
+        .world()
+        .resource::<crate::game::melee::Playback>()
+        .0
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        (battle.enemy, battle.landing),
+        (loc(41, 7, 9), [7, 9].into())
+    );
     assert!(matches!(
         r.step(Left),
         ActionResult::Fought {
@@ -670,3 +688,5 @@ mod upper_crossover;
 mod inner_east;
 
 mod connectors;
+
+mod playback;
