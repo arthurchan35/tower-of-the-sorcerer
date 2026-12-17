@@ -1,6 +1,8 @@
 use super::*;
 use crate::game::{CombatOutcome, captain::CaptainBeat::*};
 
+mod playback;
+
 fn is_gate(run: &Run, at: [i32; 2]) -> bool {
     matches!(
         run.tower.floor(10).get(at.into()),

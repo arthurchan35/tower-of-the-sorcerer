@@ -263,6 +263,7 @@ fn advance_turn(
             feedback.state.get(),
             AppState::Dialogue(
                 story::StoryBeat::Finale(finale::CREDITS)
+                    | story::StoryBeat::Captain(captain::CaptainBeat::Victory)
                     | story::StoryBeat::Demon(DemonCue::Laugh | DemonCue::Farewell)
                     | story::StoryBeat::VampireVictory(_)
                     | story::StoryBeat::KnightRetreat

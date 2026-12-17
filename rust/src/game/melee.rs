@@ -32,6 +32,7 @@ enum Beat {
 pub(super) enum Ending {
     Field,
     FinalCredits,
+    CaptainVictory,
     DemonLaugh,
     VampireDisbelief,
     KnightRetreat,
@@ -130,6 +131,7 @@ impl Battle {
             Ending::Gauntlet(Some(cue)) => StoryBeat::Gauntlet(cue),
             Ending::KnightRetreat => StoryBeat::KnightRetreat,
             Ending::FinalCredits => StoryBeat::Finale(finale::CREDITS),
+            Ending::CaptainVictory => StoryBeat::Captain(super::captain::CaptainBeat::Victory),
             Ending::DemonLaugh => StoryBeat::Demon(DemonCue::Laugh),
             Ending::VampireDisbelief => {
                 StoryBeat::VampireVictory(super::VampireVictoryCue::Disbelief)
