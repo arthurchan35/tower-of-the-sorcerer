@@ -532,7 +532,9 @@ pub(in crate::render) fn sync_status(
         status.0.clone()
     };
     text.set_if_neq(Text::new(bounded(&content, cols, lines)));
-    let silent = super::spoken(super::display_scene(*state.get(), &next)).is_some()
+    let scene = super::display_scene(*state.get(), &next);
+    let silent = super::spoken(scene).is_some()
+        || matches!(scene, AppState::WaterPractice(_))
         || matches!(
             state.get(),
             AppState::FinaleReveal | AppState::AmbushMotion | AppState::TunnelMotion

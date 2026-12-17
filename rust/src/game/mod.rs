@@ -24,6 +24,7 @@ mod flyer;
 mod freeze;
 pub(crate) mod gauntlet;
 mod jar;
+pub use jar::practice::PracticeQuote;
 mod mysterious_merchant;
 pub use gauntlet::Cue as GauntletCue;
 pub mod floor;
@@ -185,12 +186,19 @@ struct TurnFeedback<'w> {
 
 fn advance_turn(
     mut intents: MessageReader<TurnIntent>,
+    mut transitions: MessageReader<StateTransitionEvent<AppState>>,
     mut tower: ResMut<Tower>,
     mut current: ResMut<CurrentFloor>,
     mut feedback: TurnFeedback,
     #[cfg(feature = "dev-tools")] mut tools: Option<ResMut<crate::dev_tools::DevTools>>,
     mut player_q: Query<(&mut TilePos, &mut PlayerStats), With<Player>>,
 ) {
+    // A newly opened modal must be seen once. Changing its displayed quantity
+    // is not opening a new offer: a fresh edge on the next frame is still valid.
+    let entered_quote = transitions.read().last().is_some_and(|t| {
+        matches!(t.entered, Some(AppState::WaterPractice(_)))
+            && !matches!(t.exited, Some(AppState::WaterPractice(_)))
+    });
     feedback.stair.clear();
     if let Some(playback) = feedback.melee.as_mut()
         && playback.0.is_some()
@@ -485,8 +493,56 @@ fn advance_turn(
         .map_or(TurnRules::STANDARD, |tools| tools.0);
     #[cfg(not(feature = "dev-tools"))]
     let rules = TurnRules::STANDARD;
-    for intent in intents.read() {
-        let dir = match (feedback.state.get(), *intent) {
+    let mut batch = intents.read().copied();
+    let water_choice = match feedback.state.get() {
+        AppState::Dialogue(story::StoryBeat::WaterJarOffer) | AppState::WaterPractice(_) => {
+            if !matches!(*feedback.next_state, NextState::Unchanged) {
+                intents.clear();
+                return;
+            }
+            let quoted = matches!(feedback.state.get(), AppState::WaterPractice(_));
+            crate::input::water_choice(
+                batch.by_ref(),
+                quoted,
+                if quoted {
+                    entered_quote
+                } else {
+                    feedback.state.is_changed()
+                },
+            )
+        }
+        _ => None,
+    };
+    for intent in water_choice.into_iter().chain(batch) {
+        let dir = match (feedback.state.get(), intent) {
+            (AppState::Dialogue(story::StoryBeat::WaterJarOffer), TurnIntent::OpenPractice) => {
+                let next = PracticeQuote::open(&tower, location, rules).map_or_else(
+                    || {
+                        feedback.status.0 = jar::practice::UNAVAILABLE.into();
+                        AppState::Playing
+                    },
+                    AppState::WaterPractice,
+                );
+                feedback.next_state.set(next);
+                break;
+            }
+            (AppState::WaterPractice(quote), TurnIntent::AdjustPractice(dir)) => {
+                let after = quote.adjusted(dir);
+                if *quote != after {
+                    feedback.next_state.set(AppState::WaterPractice(after));
+                }
+                break;
+            }
+            (AppState::WaterPractice(quote), TurnIntent::Confirm) => {
+                feedback.status.0 = quote.pay(&tower, location, &mut next_stats, rules);
+                feedback.next_state.set(AppState::Playing);
+                break;
+            }
+            (AppState::WaterPractice(_), TurnIntent::Decline) => {
+                feedback.status.0 = "You leave without paying.".into();
+                feedback.next_state.set(AppState::Playing);
+                break;
+            }
             (AppState::CampaignComplete, TurnIntent::NewGame) => {
                 // Reset the live run only. The existing save remains the player's to load.
                 let fresh = Tower::bundled().expect("invalid bundled tower");

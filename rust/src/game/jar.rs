@@ -1,5 +1,6 @@
 //! The tower’s jars are solid, repeatable counters. A purchase changes only
 //! ordinary player stats; there is no pending roll or shop receipt to serialize.
+pub(super) mod practice;
 use std::ops::Range;
 
 use super::{
