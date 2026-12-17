@@ -228,7 +228,7 @@ fn a_fresh_artifact_opens_both_plain_connectors_not_the_reserved_north_gate() {
         Some(&Tile::Door(DoorColor::Yellow))
     );
     let snapshot = save(&r);
-    assert_eq!(snapshot["master_key"]["catalogue"], json!("v51"));
+    assert_eq!(snapshot["master_key"]["catalogue"], json!("v52"));
     restore(&mut r);
     for ver in ["v48", "v49"] {
         let mut v = snapshot.clone();

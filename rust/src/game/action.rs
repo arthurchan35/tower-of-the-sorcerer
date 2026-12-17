@@ -3,7 +3,9 @@ use super::combat::{CombatOutcome, StrikePlan, resolve_with_strikes};
 use super::floor::{Blocker, Direction, DoorColor, ItemKind, LetterWall, Stair, Tile, TilePos};
 use super::stats::PlayerStats;
 use super::story::StoryBeat;
-use super::tower::{Location, Tower, f43_high, f43_knights, f43_link, f47_treasury, f48_chamber};
+use super::tower::{
+    Location, Tower, f43_high, f43_knights, f43_link, f47_passage, f47_treasury, f48_chamber,
+};
 use super::wizard::{high, north_room};
 use super::{archmage, gauntlet, knight_captain, knight_vault, octopus, shield_trap, vampire};
 
@@ -273,8 +275,9 @@ pub(super) fn step_with_melee(
         return ActionResult::Bumped;
     }
 
-    if (super::tower::master_key::inside(site)
-        && !super::tower::master_key::contact(tower, *player, site, rules))
+    if !f47_passage::permitted(tower, *player, site, rules)
+        || (super::tower::master_key::inside(site)
+            && !super::tower::master_key::contact(tower, *player, site, rules))
         || (north_room::protects(tower, site)
             && !north_room::may_step(tower, *player, stats, rules))
         || (f47_treasury::inside(site) && !f47_treasury::may_enter(tower, *player, site, rules))
@@ -410,15 +413,10 @@ pub(super) fn step_with_melee(
             };
             player.at = to;
             stats.health -= pulse;
-            if pulse > 0 && site == high::APPROACH && high::shift(tower) {
-                ActionResult::WizardRetreated {
-                    hp_lost: pulse,
-                    changes: [high::ANCHOR, high::PIN],
-                }
-            } else if pulse > 0
+            if pulse > 0
                 && let Some(changes) = f43_high::flee(tower, site)
                     .or_else(|| north_room::flee(tower, site))
-                    .or_else(|| f47_treasury::flee(tower, site))
+                    .or_else(|| f47_passage::flee(tower, site))
                     .or_else(|| f48_chamber::flee(tower, site))
                     .or_else(|| super::down_flyer::flee(tower, site))
             {
@@ -649,9 +647,10 @@ pub(super) fn step_with_melee(
                     tower.clear(site);
                 }
                 player.at = landing;
-                if site.floor == 41 && pulse > 0 {
+                if matches!(site.floor, 41 | 47) && pulse > 0 {
                     stats.health -= pulse;
-                    let shift = super::down_flyer::flee(tower, site);
+                    let shift = f47_passage::flee(tower, site)
+                        .or_else(|| super::down_flyer::flee(tower, site));
                     ActionResult::WardedDoor {
                         at: to,
                         hp_lost: pulse,
@@ -669,7 +668,18 @@ pub(super) fn step_with_melee(
         Some(Tile::Stairs(_)) if tower.captain.awaiting_outro(site) => ActionResult::AwaitingThief,
         Some(Tile::Stairs(stair)) => match tower.landing(site) {
             Some(to) => {
-                if site.floor == super::wizard::EAST_ENTRY
+                if site == f47_passage::FOOT
+                    && (f47_passage::return_pad(tower).is_none()
+                        || (f47_passage::return_pad(tower) == Some(f47_passage::ALT)
+                            && *player != f47_passage::ALT))
+                {
+                    return ActionResult::Bumped;
+                }
+                if to.floor == 47 && site.floor == 48 {
+                    if let Err(reason) = f47_passage::admit(tower, to, stats, 0, None, false) {
+                        return reason;
+                    }
+                } else if site.floor == super::wizard::EAST_ENTRY
                     || to.floor == super::wizard::EAST_ENTRY
                     || super::tower::f46_passage::affected_return(tower, to, None).is_some()
                 {
@@ -867,13 +877,16 @@ pub(super) fn step_with_melee(
             tower.clear(site);
             player.at = to;
             if hit > 0
-                && (site == f48_chamber::POTION || super::down_flyer::wing::affected(tower, site))
+                && (site.floor == 47
+                    || site == f48_chamber::POTION
+                    || super::down_flyer::wing::affected(tower, site))
             {
                 ActionResult::WardedPickup {
                     at: to,
                     item: kind,
                     hp_lost: hit,
-                    shift: f48_chamber::flee(tower, site)
+                    shift: f47_passage::flee(tower, site)
+                        .or_else(|| f48_chamber::flee(tower, site))
                         .or_else(|| super::down_flyer::flee(tower, site)),
                 }
             } else {
@@ -954,7 +967,7 @@ pub(super) fn step_with_melee(
                         || (f43_high::rail(target) && enemy.id == high::ID)
                         || f43_knights::KNIGHTS.contains(&target)
                         || super::tower::master_key::inside(target)
-                        || f47_treasury::inside(target)
+                        || target.floor == 47
                         || f48_chamber::inside(target)
                         || west_attack::KNIGHTS.contains(&target)
                         || west_seal::GUARDS.contains(&target)
@@ -1011,7 +1024,7 @@ pub(super) fn step_with_melee(
                     hp_lost,
                 };
                 // The ward belongs to the landing, not another melee strike.
-                if (pulse == 0 || f47_treasury::inside(target))
+                if (pulse == 0 || target.floor == 47)
                     && !rules.invulnerable
                     && !rules.no_clip
                     && !flyer_high
@@ -1026,13 +1039,16 @@ pub(super) fn step_with_melee(
                 stats.gold += gold_gained;
                 player.at = to;
                 let (gate, dialogue) = tower.defeat_enemy(target, enemy.id);
-                let motion =
-                    if pulse > 0 && !flyer_high && super::down_flyer::wing::affected(tower, target)
-                    {
-                        super::down_flyer::flee(tower, target).map(GateOpening::Retreat)
-                    } else {
-                        None
-                    };
+                let motion = if pulse > 0 && target.floor == 47 {
+                    f47_passage::flee(tower, target).map(GateOpening::Retreat)
+                } else if pulse > 0
+                    && !flyer_high
+                    && super::down_flyer::wing::affected(tower, target)
+                {
+                    super::down_flyer::flee(tower, target).map(GateOpening::Retreat)
+                } else {
+                    None
+                };
                 (gate.or(motion), dialogue)
             } else {
                 (None, None)
@@ -1137,9 +1153,12 @@ fn plan_door_payment(
         down_flyer::{inner_east, northwest, southeast},
         wizard::{east_seal, west_attack},
     };
-    if let Some(plan) = f47_treasury::plan_door_payment(tower, from, site, stats)
-        .or_else(|| f48_chamber::plan_door_payment(tower, from, site, stats))
-    {
+    if site.floor == 47 {
+        let (landing, arrival) = f47_treasury::payment_berth(from, site).unwrap_or((site, true));
+        return f47_passage::admit(tower, landing, stats, 0, Some(site.at), arrival)
+            .map(|hit| (landing.at, hit));
+    }
+    if let Some(plan) = f48_chamber::plan_door_payment(tower, from, site, stats) {
         return plan.map(|landing| (landing.at, 0));
     }
 

@@ -1,23 +1,22 @@
 //! The west treasury has one external mouth. Neither the stair back from F48
 //! nor a future pickup is a witness for the first payment.
-mod egress;
+
 mod funding;
 mod history;
 pub(super) use history::Goal;
 mod rail;
-pub(in crate::game) use egress::{admit, minimum};
+
 #[cfg(test)]
 pub(super) use funding::funded;
 pub(super) use funding::{Credit, no_blue_crossing, witness};
-pub(in crate::game) use rail::{HIGH, UPPER, flee, validate};
+pub(in crate::game) use rail::{HIGH, UPPER, validate};
 
 use super::{Location, Tower, foothold};
-use crate::game::{ActionResult, Direction, PlayerStats, Tile, TilePos, TurnRules, wizard};
+#[cfg(test)]
+use crate::game::{ActionResult, PlayerStats};
+use crate::game::{Direction, Tile, TilePos, TurnRules, wizard};
 use anyhow::{Result, ensure};
-use std::{
-    cmp::Reverse,
-    collections::{BinaryHeap, HashSet},
-};
+use std::collections::HashSet;
 
 const fn on(floor: i32, col: i32, row: i32) -> Location {
     Location {
@@ -62,18 +61,25 @@ pub(super) const MOUTH: Location = site(0, 5);
 const BLUE_BERTH: Location = site(2, 3);
 
 /// The upper Yellow buys passage without stepping onto the live caster's rail.
+pub(in crate::game) fn payment_berth(from: Location, door: Location) -> Option<(Location, bool)> {
+    match door {
+        YELLOW | BLUE => Some((door, true)),
+        UPPER => Some((from, false)),
+        _ => None,
+    }
+}
+#[cfg(test)]
 pub(in crate::game) fn plan_door_payment(
     tower: &Tower,
     from: Location,
     door: Location,
     stats: &PlayerStats,
 ) -> Option<Result<Location, ActionResult>> {
-    let (landing, arrival) = match door {
-        YELLOW | BLUE => (door, true),
-        UPPER => (from, false),
-        _ => return None,
-    };
-    Some(admit(tower, landing, stats, 0, Some(door.at), arrival).map(|_| landing))
+    let (landing, arrival) = payment_berth(from, door)?;
+    Some(
+        super::f47_passage::admit(tower, landing, stats, 0, Some(door.at), arrival)
+            .map(|_| landing),
+    )
 }
 
 pub(in crate::game) fn inside(s: Location) -> bool {
@@ -108,6 +114,9 @@ fn empty(t: &Tower, s: Location) -> bool {
 /// return or new room as a seed. A displaced-but-still-live east High
 /// blocks the paid northwest corridor just as in the previous revision.
 pub(super) fn rooted(t: &Tower) -> bool {
+    if super::f47_passage::extended(t) {
+        return super::f47_passage::historically_open(t, MOUTH);
+    }
     super::f46_passage::Berth::Upstairs
         .routes(t)
         .next()
@@ -125,7 +134,7 @@ fn reached(t: &Tower) -> HashSet<Location> {
     foothold::walkable_avoiding(t, MOUTH, 47..=47, false, |s| !inside(s) && s != MOUTH)
 }
 
-fn payer(to: Location, from: TilePos) -> bool {
+pub(super) fn payer(to: Location, from: TilePos) -> bool {
     if to == YELLOW {
         from == MOUTH.at
     } else if to == BLUE {

@@ -169,7 +169,8 @@ fn east_guard_sprites_clear_once_and_a_refused_key_stays_on_screen() {
 #[test]
 fn northwest_payments_remove_only_the_authored_gates_and_leave_the_stair_on_screen() {
     use Direction::{Left, Up};
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, false);
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(47));
     app.world_mut().entity_mut(hero).insert((

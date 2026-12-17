@@ -8,8 +8,8 @@ use super::{
     f47_treasury, foothold,
 };
 use crate::game::{
-    DoorColor, Floor, ItemKind, Location, PlayerStats, Tile, TilePos, Tower, TurnRules, clock,
-    down_flyer, east_wing, flyer, guard_cache, knight_vault, magic_guard, wizard,
+    Blocker, DoorColor, Floor, ItemKind, Location, PlayerStats, Tile, TilePos, Tower, TurnRules,
+    clock, down_flyer, east_wing, flyer, guard_cache, knight_vault, magic_guard, wizard,
 };
 use anyhow::{Result, ensure};
 pub(super) use funding::wing_budgets;
@@ -103,6 +103,8 @@ enum Catalogue {
     WithNorthwest,
     #[serde(rename = "v51")]
     WithWings,
+    #[serde(rename = "v52")]
+    WithPassage,
 }
 impl Catalogue {
     fn original(&self) -> bool {
@@ -110,9 +112,13 @@ impl Catalogue {
     }
     fn includes(self, s: Location) -> bool {
         (self != Self::Original || s != f46_passage::CONNECTOR)
-            && (matches!(self, Self::WithNorthwest | Self::WithWings)
-                || s != wizard::north_room::SOUTH)
-            && (self == Self::WithWings || !down_flyer::wing::CONNECTORS.contains(&s))
+            && (matches!(
+                self,
+                Self::WithNorthwest | Self::WithWings | Self::WithPassage
+            ) || s != wizard::north_room::SOUTH)
+            && (matches!(self, Self::WithWings | Self::WithPassage)
+                || !down_flyer::wing::CONNECTORS.contains(&s))
+            && (self == Self::WithPassage || s != super::f47_passage::WEST_Y)
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -131,15 +137,26 @@ impl Use {
     pub(super) fn current_catalogue(&self) -> bool {
         matches!(
             self.catalogue,
-            Catalogue::WithNorthwest | Catalogue::WithWings
+            Catalogue::WithNorthwest | Catalogue::WithWings | Catalogue::WithPassage
         )
     }
     pub(super) fn includes_wings(&self) -> bool {
-        self.catalogue == Catalogue::WithWings
+        matches!(
+            self.catalogue,
+            Catalogue::WithWings | Catalogue::WithPassage
+        )
+    }
+    pub(super) fn mutable_ground(&self, p: Location) -> bool {
+        mutable_berth(p, self.catalogue)
+    }
+    pub(super) fn includes_passage(&self) -> bool {
+        self.catalogue == Catalogue::WithPassage
     }
     /// Recreate the pre-use board for both the original berth and prior
     /// acquisition. An older use cannot borrow a subsequently introduced door.
     pub(super) fn before<R>(&self, t: &mut Tower, evaluate: impl FnOnce(&mut Tower) -> R) -> R {
+        let prior_floor = (!self.includes_passage() && super::f47_passage::extended(t))
+            .then(|| t.floor(47).clone());
         let [west, upper, east] = down_flyer::wing::CONNECTORS;
         let later = [
             f46_passage::CONNECTOR,
@@ -147,6 +164,7 @@ impl Use {
             west,
             upper,
             east,
+            super::f47_passage::WEST_Y,
         ]
         .map(|p| (!self.catalogue.includes(p) && vacant(t, p)).then_some(p));
         let positions = || {
@@ -167,6 +185,28 @@ impl Use {
         } else {
             None
         };
+        if let Some(f) = &prior_floor {
+            use super::f47_passage::{Bodies, SLIME, WEST, WEST_Y};
+            let bodies = Bodies::read(f);
+            if let Some(p) = bodies.0[0] {
+                t.clear(Location { at: p, ..WEST })
+            }
+            t.set(WEST, Tile::Blocker(Blocker::DormantEnemy(27)));
+            t.set(SLIME, Tile::Blocker(Blocker::DormantEnemy(28)));
+            t.set(
+                WEST_Y,
+                Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)),
+            );
+            if let Some(p) = bodies.0[2]
+                && p != wizard::high::PIN.at
+                && p != wizard::high::ANCHOR.at
+            {
+                let moved = Location { at: p, ..WEST };
+                let actor = *f.get(p).unwrap();
+                t.clear(moved);
+                t.set(wizard::high::ANCHOR, actor);
+            }
+        }
         let result = evaluate(t);
         if let Some((p, body)) = returned {
             t.clear(wizard::north_room::ANCHOR);
@@ -174,6 +214,9 @@ impl Use {
         }
         for p in positions() {
             t.clear(p)
+        }
+        if let Some(f) = prior_floor {
+            t.floors.insert(47, f);
         }
         result
     }
@@ -279,7 +322,7 @@ pub(in crate::game) fn use_key(
     if !standard(r) {
         return Err(Refusal::Ground);
     }
-    let catalogue = Catalogue::WithWings;
+    let catalogue = Catalogue::WithPassage;
     let doors = candidates(t, from, stats, catalogue);
     if doors.is_empty() {
         return Err(Refusal::NoDoors);
@@ -349,7 +392,7 @@ fn use_ground(t: &Tower, origin: Location, catalogue: Catalogue) -> bool {
     }
     // The genuine F41 cut retires both bodies and separates the two old
     // stair landings. A physical, visited south return is not a new stair.
-    if catalogue == Catalogue::WithWings
+    if matches!(catalogue, Catalogue::WithWings | Catalogue::WithPassage)
         && origin.floor == 41
         && t.down_flyer.is_some_and(down_flyer::Phase::split)
     {
@@ -359,8 +402,14 @@ fn use_ground(t: &Tower, origin: Location, catalogue: Catalogue) -> bool {
                 .into_iter()
                 .any(|root| t.rooted_ground(root, origin));
     }
-    let fixed = matches!(catalogue, Catalogue::WithNorthwest | Catalogue::WithWings)
-        && origin.floor == wizard::north_room::GATE.floor
+    if origin.floor == 47 && catalogue == Catalogue::WithPassage && super::f47_passage::extended(t)
+    {
+        return vacant(t, origin) && super::f47_passage::historically_open(t, origin);
+    }
+    let fixed = matches!(
+        catalogue,
+        Catalogue::WithNorthwest | Catalogue::WithWings | Catalogue::WithPassage
+    ) && origin.floor == wizard::north_room::GATE.floor
         && wizard::north_room::settled_north(t.floor(origin.floor));
     ground(t, origin, |p| {
         mutable_berth(p, catalogue) && !(fixed && wizard::north_room::rail(p) && vacant(t, p))
@@ -371,9 +420,12 @@ fn use_ground(t: &Tower, origin: Location, catalogue: Catalogue) -> bool {
 /// a spend. Hand-use only from a berth whose route survives an authored closure.
 fn mutable_berth(s: Location, catalogue: Catalogue) -> bool {
     use crate::game::{guard_cache, knight_vault, shield_trap};
-    (matches!(catalogue, Catalogue::WithNorthwest | Catalogue::WithWings)
-        && wizard::north_room::rail(s))
-        || (catalogue == Catalogue::WithWings && down_flyer::wing::mobile_ground(s))
+    (matches!(
+        catalogue,
+        Catalogue::WithNorthwest | Catalogue::WithWings | Catalogue::WithPassage
+    ) && wizard::north_room::rail(s))
+        || (matches!(catalogue, Catalogue::WithWings | Catalogue::WithPassage)
+            && down_flyer::wing::mobile_ground(s))
         || s == knight_vault::REAR
         || knight_vault::SEALS.contains(&s)
         || s == shield_trap::WALL
@@ -417,8 +469,12 @@ pub(super) fn restore_use(
             && policy(s) != Policy::Hand),
         "invalid Master Key target"
     );
+    let historical = u.origin.floor == 47
+        && super::f47_passage::extended(t)
+        && !mutable_berth(u.origin, u.catalogue);
     ensure!(
-        u.before(t, |before| use_ground(before, u.origin, u.catalogue)
+        u.before(t, |before| (historical
+            || use_ground(before, u.origin, u.catalogue))
             && u.doors == candidates(before, u.origin, stats, u.catalogue)),
         "Master Key origin or exact batch not independently reachable"
     );
@@ -492,6 +548,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(count, [175, 62, 1]);
+        assert_eq!(count, [176, 62, 1]);
     }
 }

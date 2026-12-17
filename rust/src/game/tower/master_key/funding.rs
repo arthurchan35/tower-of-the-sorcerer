@@ -510,6 +510,86 @@ fn feasible_on(
     }
     false
 }
+/// A single funding owner for the earlier physical F46 transfer and any
+/// genuinely returned F47 refunds. The local search spends named gates once.
+fn passage_funded(
+    pre: &SourcesAt,
+    post: &SourcesAt,
+    cross: Vec<crossing::Path>,
+    prison: bool,
+    goal: &super::super::f47_passage::Goal,
+    plans: &[Itinerary],
+) -> bool {
+    let loose = (pre.loose.0, pre.loose.1 - i64::from(prison));
+    let later = Visit::gain((post.loose.0 - pre.loose.0, post.loose.1 - pre.loose.1));
+    let mut direct = BTreeSet::new();
+    let mut excursions = BTreeSet::new();
+    for path in cross {
+        let mut after = post.trades.clone();
+        if path.after.delta != (0, 0) {
+            after.option(14, path.after)
+        }
+        let mut options = HashMap::new();
+        for first in pre.trades.visits(0) {
+            let Some(gross) = first.apply(loose) else {
+                continue;
+            };
+            let Some(before) = path.prior.apply(gross) else {
+                continue;
+            };
+            for plan in plans {
+                let buy = Visit::toll((plan.pocket.0, plan.pocket.1 + 1)).then(later);
+                if let Some(exit) = plan.transfer_before {
+                    let Some(start) = Visit::toll(exit).apply(before) else {
+                        continue;
+                    };
+                    for old in pre.trades.visits(first.mask) {
+                        for &new in options
+                            .entry(old.mask)
+                            .or_insert_with(|| after.visits(old.mask))
+                            .iter()
+                        {
+                            let bridge = old
+                                .then(buy)
+                                .then(new)
+                                .then(Visit::toll(plan.transfer_after));
+                            excursions.insert((start, bridge.need, bridge.delta));
+                        }
+                    }
+                } else {
+                    for &v in options
+                        .entry(first.mask)
+                        .or_insert_with(|| after.visits(first.mask))
+                        .iter()
+                    {
+                        if let Some(w) = buy
+                            .then(v)
+                            .then(Visit::toll(plan.transfer_after))
+                            .apply(before)
+                        {
+                            direct.insert(w);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // More loose keys never forbid a path. Discard strictly dominated real
+    // direct wallets, not the costs of different, unearned excursions.
+    let mut max_b = -1;
+    for &w in direct.iter().rev() {
+        if w.1 > max_b {
+            max_b = w.1;
+            if goal.possible(w, None) {
+                return true;
+            }
+        }
+    }
+    excursions
+        .into_iter()
+        .rev()
+        .any(|(w, n, d)| goal.possible(w, Some((n, d))))
+}
 pub(in crate::game::tower) fn witness(
     t: &mut Tower,
     base: &Tower,
@@ -517,8 +597,12 @@ pub(in crate::game::tower) fn witness(
     prison: bool,
     power: i32,
     pre43: i32,
-    goal: Option<&f47_treasury::Goal>,
+    goals: (
+        Option<&f47_treasury::Goal>,
+        Option<&super::super::f47_passage::Goal>,
+    ),
 ) -> bool {
+    let (goal, passage) = goals;
     let modern = down_flyer::wing::active(t);
     let post = sources_at(t, base, &src, power, pre43, modern);
     let post_exits = Berth::Upstairs
@@ -544,7 +628,7 @@ pub(in crate::game::tower) fn witness(
         let plans = Itinerary::choices(
             t,
             &post_exits,
-            goal.is_some(),
+            goal.is_some() || passage.is_some(),
             receipt
                 .as_ref()
                 .is_some_and(|u| u.origin.floor > BLUE.floor),
@@ -557,6 +641,17 @@ pub(in crate::game::tower) fn witness(
             .into_iter()
             .map(crossing::Path::from)
             .collect();
+        if let Some(g) = passage {
+            return passage_funded(&pre, &post, basic, prison, g, &plans)
+                || passage_funded(
+                    &pre,
+                    &post,
+                    crossing::alternatives(t, base, pre43, receipt.as_ref()),
+                    prison,
+                    g,
+                    &plans,
+                );
+        }
         feasible(&pre, &post, basic, prison, can_visit, goal, &plans)
             || feasible(
                 &pre,

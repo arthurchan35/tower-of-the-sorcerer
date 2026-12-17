@@ -206,6 +206,7 @@ fn a_winning_fight_must_still_pay_the_west_return_and_never_borrows_gallery_loot
 #[test]
 fn every_west_cell_uses_the_same_real_return_but_only_the_live_mouth_casts_on_arrival() {
     let mut r = Run::new();
+    super::super::f47_passage::open_eastern_test_route(&mut r.tower);
     // All downstream casters survive. One accessible eastern potion reduces
     // the flat reserve from 401 to 201; the west gallery potion is not credit.
     r.tower.clear(wizard::POTION_GATE);

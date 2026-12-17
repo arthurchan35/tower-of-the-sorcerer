@@ -14,7 +14,8 @@ fn press(app: &mut App, key: KeyCode) {
 #[test]
 fn entry_cast_animated_guards_and_separate_potions_are_visible_with_ordinary_keys() {
     use KeyCode::{ArrowDown, ArrowLeft, ArrowRight, KeyW};
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, true);
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(48));
     app.world_mut().entity_mut(hero).insert((
@@ -128,7 +129,8 @@ fn entry_cast_animated_guards_and_separate_potions_are_visible_with_ordinary_key
 #[test]
 fn warded_yellow_door_disappears_before_the_player_steps_through_it() {
     use KeyCode::ArrowDown;
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, true);
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(48));
     app.world_mut().entity_mut(hero).insert((
@@ -189,7 +191,8 @@ fn warded_yellow_door_disappears_before_the_player_steps_through_it() {
 #[test]
 fn ordinary_bat_and_apprentice_sprites_clear_only_on_victory_and_stair_stays_visible() {
     use KeyCode::ArrowDown;
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, true);
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(48));
     // Scene fixture: the rule replay separately proves how to reach the ledge.
@@ -242,7 +245,8 @@ fn ordinary_bat_and_apprentice_sprites_clear_only_on_victory_and_stair_stays_vis
 #[test]
 fn both_blue_sprites_clear_on_separate_inputs_and_the_central_ward_still_hits() {
     use KeyCode::{ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U};
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, true);
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(48));
     // Headless input/scene fixture; the rules replay earns these stats from F1.
@@ -319,7 +323,8 @@ fn both_blue_sprites_clear_on_separate_inputs_and_the_central_ward_still_hits() 
 #[test]
 fn each_f49_guard_seal_redraws_only_on_its_own_second_victory() {
     use KeyCode::{ArrowLeft as L, ArrowRight as R, ArrowUp as U};
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, true);
     let hero = singleton::<With<Player>>(app.world_mut());
     app.insert_resource(CurrentFloor(49));
     // Presentation fixture, not an alternate way to enter the actual campaign.

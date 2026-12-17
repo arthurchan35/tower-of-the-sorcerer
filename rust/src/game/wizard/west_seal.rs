@@ -34,7 +34,7 @@ fn east_open(t: &Tower) -> bool {
         .all(|s| clear(t, s))
         && east_seal::rooted(t)
 }
-fn cleared_seals(t: &Tower) -> bool {
+pub(in crate::game) fn cleared_seals(t: &Tower) -> bool {
     [SEAL].into_iter().chain(GUARDS).all(|s| clear(t, s)) && east_open(t)
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

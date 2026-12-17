@@ -79,9 +79,17 @@ pub(in crate::game) fn validate_layout(f: &Floor) -> Result<()> {
 }
 
 /// Neither an F49 return nor a dev pose can be the first entrance. Require the
-/// real eastern High corridor, both old F47 payments, and the actual path up
-/// from F46, keeping this entire pocket closed during the origin proof.
+/// actual route from F46 through F47, keeping this pocket closed. Old boards
+/// retain the eastern sequence; the expanded passage has two genuine berths.
 fn rooted(t: &Tower) -> bool {
+    if super::f47_passage::extended(t) {
+        return [super::f47_passage::PRIMARY, super::f47_passage::ALT]
+            .into_iter()
+            .any(|p| super::f47_passage::historically_open(t, p))
+            && t.early_landing(47, 48).is_some_and(|entry| {
+                foothold::walkable_avoiding(t, entry, 48..=48, false, inside).contains(&MOUTH)
+            });
+    }
     [
         wizard::NW_YELLOW,
         wizard::NW_BLUE,

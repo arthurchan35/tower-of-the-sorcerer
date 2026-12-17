@@ -27,7 +27,7 @@ For a private **Linux x86-64 (glibc)** playtest, run `python3 rust/tools/package
 | J | On F1, spend the F41 Down Flyer to visit F0 once. Take the Lucky Coin before returning; it doubles future combat gold only. |
 | U | Use the western F45 Up Flyer on F43. Leaving F44 forfeits the visit; its two Elite Guards protect four potions and the Sacred Shield (+100 defense, immunity to wizard spells and Magic Guard halves). |
 | E | Use the F47 Earthquake scroll once on F37. It opens ordinary masonry, not doors, and leaves every treasure to be picked up separately. |
-| B | Use the carried Bomb beside the pinned High Wizard on F47. It grants no gold; elsewhere you keep it. |
+| B | Use the carried Bomb cardinally beside the eastern High Wizard on F47. It grants no gold; elsewhere you keep it. |
 | F | Use the reusable Freeze Charm on F13 or F26 to clear the lava directly above, below, left and right of you. |
 | H | Drink the carried Holy Water once to restore HP equal to current attack + defense. |
 | Tab / Esc | In a very small window, Tab opens the read-only inventory and advances through its pages; Tab on the last page or Esc closes it. |

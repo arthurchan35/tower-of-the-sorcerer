@@ -32,7 +32,8 @@ fn walk(app: &mut App, route: &str) {
 
 #[test]
 fn original_ring_weak_king_and_loose_treasures_use_same_scene_and_modal_keys() {
-    let mut app = game();
+    let mut app = late_scene();
+    original_upper_corridor(&mut app, true);
     let hero = singleton::<With<Player>>(app.world_mut());
     let label = singleton::<With<DialogueLabel>>(app.world_mut());
     let slot = manual::Slot::new("demon-stage");

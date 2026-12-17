@@ -61,22 +61,6 @@ pub(super) fn after_arrival(
     })
 }
 
-pub(in crate::game) fn flee(t: &mut Tower, at: Location) -> Option<[Location; 2]> {
-    if !inside(at) {
-        return None;
-    }
-    let floor = t.floor(47);
-    let (from, source) = body(floor)?;
-    let to = after_arrival(Some(from), at.at, false, |p| floor.get(p).is_none())?;
-    if from == to {
-        return None;
-    }
-    let pair = [Location { at: from, ..at }, Location { at: to, ..at }];
-    t.clear(pair[0]);
-    t.set(pair[1], source);
-    Some(pair)
-}
-
 #[cfg(test)]
 mod comparison {
     use super::*;

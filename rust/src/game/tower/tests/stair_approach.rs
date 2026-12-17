@@ -171,6 +171,7 @@ fn exact_apprentice_win_unwards_the_return_after_visiting_floor_49() {
 #[test]
 fn stair_approach_reserve_depends_on_the_actual_midpoint_pair_and_paid_cache() {
     let mut r = Run::new();
+    super::super::f47_passage::open_eastern_test_route(&mut r.tower);
     r.tower.clear(loc(48, 0, 4));
     r.tower.clear(wizard::POTION_GATE);
     r.tower.clear(loc(48, 8, 10));

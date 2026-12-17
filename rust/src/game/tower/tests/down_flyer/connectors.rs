@@ -81,7 +81,7 @@ fn true_key_releases_only_three_yellows_on_f41_and_old_catalogues_never_do() {
     assert_eq!((r.hero, r.stats), old);
     assert_eq!(r.tower.down_flyer, None);
     let used = save(&r);
-    assert_eq!(used["master_key"]["catalogue"], json!("v51"));
+    assert_eq!(used["master_key"]["catalogue"], json!("v52"));
     assert_eq!(save(&load(used.clone()).unwrap()), used);
     for cat in ["v48", "v49", "v50"] {
         let mut bad = used.clone();

@@ -165,7 +165,8 @@ fn west_only_payment_counts_the_top_potions_before_the_half_not_after_it() {
 
 #[test]
 fn shortcut_thresholds_follow_actual_casters_guard_and_potion_occupancy() {
-    let mut r = Run::new(); // Pure threshold matrix, not a playthrough.
+    let mut r = Run::new();
+    super::super::f47_passage::open_eastern_test_route(&mut r.tower); // Pure threshold matrix, not a playthrough.
     let sites = [
         loc(46, 9, 2),
         loc(47, 8, 6),

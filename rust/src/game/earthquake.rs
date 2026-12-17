@@ -49,18 +49,22 @@ pub(super) fn can_shop(tower: &Tower, hero: Location, rules: TurnRules) -> bool 
         && hero.at.in_bounds()
         && (hero.at.col - COUNTER.at.col).abs() + (hero.at.row - COUNTER.at.row).abs() == 1
         && tower.floor(hero.floor).get(hero.at).is_none()
-        && tower
-            .floor(wizard::NW_YELLOW.floor)
-            .get(wizard::NW_YELLOW.at)
-            .is_none()
-        && tower
-            .floor(wizard::high::ANCHOR.floor)
-            .get(wizard::high::ANCHOR.at)
-            .is_none()
-        && tower
-            .floor(wizard::high::PIN.floor)
-            .get(wizard::high::PIN.at)
-            .is_none()
+        && (if crate::game::tower::f47_passage::extended(tower) {
+            crate::game::tower::f47_passage::historically_open(tower, hero)
+        } else {
+            tower
+                .floor(wizard::NW_YELLOW.floor)
+                .get(wizard::NW_YELLOW.at)
+                .is_none()
+                && tower
+                    .floor(wizard::high::ANCHOR.floor)
+                    .get(wizard::high::ANCHOR.at)
+                    .is_none()
+                && tower
+                    .floor(wizard::high::PIN.floor)
+                    .get(wizard::high::PIN.at)
+                    .is_none()
+        })
 }
 
 pub(super) fn use_scroll(tower: &mut Tower, hero: Location, rules: TurnRules) -> Vec<Location> {

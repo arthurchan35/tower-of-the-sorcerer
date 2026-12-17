@@ -209,9 +209,14 @@ impl Jar {
 /// Test-only replay of an observed pair of random samples through the real transaction.
 #[cfg(test)]
 pub(super) fn replay_fire(stats: &mut PlayerStats, category: i32, amount: i32) {
+    replay_draw(&FIRE, stats, category, amount);
+}
+/// Deterministic, in-range samples at a live counter use the real paid transaction.
+#[cfg(test)]
+pub(super) fn replay_draw(jar: &Jar, stats: &mut PlayerStats, category: i32, amount: i32) {
     let mut draws = [category, amount].into_iter();
-    let result = FIRE.purchase_with(stats, || {
-        Some(FIRE.draw(|range| {
+    let result = jar.purchase_with(stats, || {
+        Some(jar.draw(|range| {
             let value = draws.next().unwrap();
             assert!(range.contains(&value));
             value

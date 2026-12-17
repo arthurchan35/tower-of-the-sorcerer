@@ -83,14 +83,12 @@ fn both_gates_persist_and_the_west_column_is_not_a_shortcut() {
             r.tower.floor(47).get([1, 5].into()),
             Some(&Tile::Door(DoorColor::Yellow))
         );
-        r.follow("D2");
-        assert!(matches!(
-            r.step(Down),
-            ActionResult::BlockedBy {
-                blocker: Blocker::DormantEnemy(27)
-            }
-        ));
-        r.follow("U6 R U R6");
+        // Moving toward the now-live western High would be a new 200-HP
+        // arrival. Preserve this eastern route's old, deliberately low HP.
+        r.follow("D");
+        assert_eq!(r.hero, loc(47, 0, 4));
+        assert!(matches!(r.tower.floor(47).get([0,2].into()),Some(Tile::Enemy(e)) if e.id==27));
+        r.follow("U5 R U R6");
         assert_eq!(
             (
                 r.hero,
