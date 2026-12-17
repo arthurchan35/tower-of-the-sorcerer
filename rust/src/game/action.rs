@@ -1029,7 +1029,6 @@ pub(super) fn step_with_melee(
                     && !rules.no_clip
                     && (target != octopus::CENTER || enemy.id == octopus::ID)
                     && (target != super::dragon::CENTER || enemy.id == super::dragon::ID)
-                    && !super::flyer::GUARDS.contains(&target)
                 {
                     // Capture the active court role before defeat can change its phase.
                     physical_win = strikes
