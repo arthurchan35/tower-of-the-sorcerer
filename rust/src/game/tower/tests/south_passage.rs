@@ -285,7 +285,7 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
     assert_eq!((floor.iter().count(), start), (72, [9, 0].into()));
     assert_eq!(
         floor.get([2, 0].into()),
-        Some(&Tile::Blocker(Blocker::SealedGate(DoorColor::Yellow)))
+        Some(&Tile::Door(DoorColor::Yellow))
     );
     assert_eq!(
         floor.get([3, 7].into()),
@@ -307,7 +307,10 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
     );
     assert_eq!(
         floor.get([0, 2].into()),
-        Some(&Tile::Blocker(Blocker::DormantEnemy(27)))
+        Some(&Tile::Enemy(EnemyTile {
+            id: 27,
+            stats: stats[&27]
+        }))
     );
     assert_eq!(
         floor.get([4, 9].into()),
@@ -341,7 +344,8 @@ fn all_73_original_placements_and_only_the_released_regions_are_playable() {
         .chain([[7, 7], [7, 8], [7, 9], [9, 8], [10, 8], [10, 9]].map(Into::into))
         .chain((1..=6).map(|x| [x, 10].into()))
         .chain([1, 3, 5].map(|x| [x, 9].into()))
-        .chain((3..=9).map(|y| [0, y].into()))
+        .chain((0..=9).map(|y| [0, y].into()))
+        .chain([[1, 0], [1, 1], [2, 0], [8, 8]].map(Into::into))
         .chain([[1, 5], [3, 3], [3, 7], [4, 7], [5, 7]].map(Into::into))
         .chain((3..=7).map(|y| [2, y].into()))
         .chain((4..=5).flat_map(|x| (3..=6).map(move |y| [x, y].into())))
@@ -403,11 +407,6 @@ fn no_clip_and_invulnerability_do_not_waive_a_matching_key_or_spell() {
         (r.hero, r.stats.health, r.stats.yellow_keys),
         (loc(47, 3, 0), 245, 1)
     );
-    assert!(matches!(
-        r.step_with(Left, rules),
-        ActionResult::BlockedBy {
-            blocker: Blocker::SealedGate(DoorColor::Yellow)
-        }
-    ));
+    assert!(matches!(r.step_with(Left, rules), ActionResult::Bumped));
     assert_eq!(r.stats.yellow_keys, 1);
 }

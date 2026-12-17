@@ -382,6 +382,7 @@ pub(super) fn validate_layout(id: i32, floor: &Floor) -> Result<()> {
         EAST_AISLE => north_room::validate_layout(floor),
         SOUTH_PASSAGE => {
             high::validate_layout(floor)?;
+            super::tower::f47_passage::validate(floor)?;
             super::tower::f47_treasury::validate(floor)
         }
         EAST_ENTRY => {
@@ -540,26 +541,6 @@ fn local_retreat_cost(id: i32, floor: &Floor, at: TilePos, defeated: Option<Tile
         // Walking home from north of the F48 Apprentice recrosses (10,4).
         // Starting on that square or in its cleared gallery incurs no extra hit.
         (EAST_ENTRY, _, _) if north_of_east_spell(at) => cost(10, 4),
-        // The F47 passage folds back through two adjacent squares of the same
-        // caster. At (4,1) an unclaimed potion is a guaranteed unwarded step
-        // left: its 200 HP pays both return pulses without another fight.
-        (SOUTH_PASSAGE, 3, 0 | 1) => cost(4, 1) + cost(5, 0),
-        (SOUTH_PASSAGE, 4, 1)
-            if floor.get([3, 1].into()) == Some(&Tile::Item(ItemKind::Potion(200))) =>
-        {
-            0
-        }
-        (SOUTH_PASSAGE, 4 | 5, 1) => cost(5, 0),
-        // The eastern key pocket has only one unassisted exit: back across
-        // (8,5), unless its own Apprentice has been defeated.
-        (SOUTH_PASSAGE, 7, 5 | 6) => cost(8, 5),
-        // Both northern corridors still exit through the same eastern
-        // Apprentice twice; a distant empty west tile is not a safe exit.
-        (SOUTH_PASSAGE, x, y)
-            if (x >= 7 && y >= 7) || northwest(at) || super::tower::f47_treasury::inside(s) =>
-        {
-            cost(7, 6) + cost(8, 5)
-        }
         // Both inner cells exit through (7,5). Its High is pinned against masonry
         // from either cast berth; never count an untouched potion as retreat HP.
         (EAST_AISLE, 6, 4 | 5) => cost(7, 5),
@@ -594,18 +575,14 @@ pub(super) fn retreat_cost(tower: &Tower, to: Location, defeated: Option<TilePos
     if f46_passage::affects(tower, to, defeated) {
         return f46_passage::cost(tower, to, defeated);
     }
+    if to.floor == SOUTH_PASSAGE {
+        return super::tower::f47_passage::cost(tower, to, defeated, false);
+    }
     let local = local_retreat_cost(to.floor, tower.floor(to.floor), to.at, defeated);
     // Follow the same authored return landings used during play. A new floor
     // cannot turn a still-live caster on an earlier floor into a free exit.
     let return_pad = match to.floor {
-        EAST_ENTRY => Location {
-            floor: SOUTH_PASSAGE,
-            at: [0, 9].into(),
-        },
-        SOUTH_PASSAGE => Location {
-            floor: EAST_AISLE,
-            at: [10, 1].into(),
-        },
+        EAST_ENTRY => super::tower::f47_passage::return_pad(tower)?,
         _ => return Some(local),
     };
     Some(local + retreat_cost(tower, return_pad, None)?)
@@ -676,9 +653,6 @@ pub(super) fn minimum_after(tower: &Tower, to: Location, removed: Option<TilePos
             && (2..=4).any(|y| floor.get(TilePos::new(5, y)).is_some())
             && super::magic_guard::f41_pair(floor);
         return flat + 1 + i32::from(last_half);
-    }
-    if super::tower::f47_treasury::inside(to) {
-        return super::tower::f47_treasury::minimum(tower, to, removed);
     }
     let Some(cost) = retreat_cost(tower, to, removed) else {
         return i32::MAX;
@@ -771,6 +745,14 @@ pub(super) fn admit(
     combat_loss: i32,
     removed: Option<TilePos>,
 ) -> Result<i32, super::ActionResult> {
+    if to.floor == SOUTH_PASSAGE {
+        return super::tower::f47_passage::admit(tower, to, stats, combat_loss, removed, true);
+    }
+    if matches!(to.floor, EAST_ENTRY | RED_ENTRY)
+        && !super::tower::f47_passage::upper_return(tower, stats)
+    {
+        return Err(super::ActionResult::Bumped);
+    }
     if super::down_flyer::wing::affected(tower, to) {
         return super::down_flyer::wing::admit(tower, to, stats, combat_loss, removed, true);
     }
@@ -781,9 +763,6 @@ pub(super) fn admit(
     }
     if super::tower::f48_chamber::inside(to) {
         return super::tower::f48_chamber::admit(tower, to, stats, combat_loss, removed, true);
-    }
-    if super::tower::f47_treasury::inside(to) {
-        return super::tower::f47_treasury::admit(tower, to, stats, combat_loss, removed, true);
     }
     if north_room::affected(tower, to) {
         return north_room::admit(tower, to, stats, combat_loss, removed);
@@ -827,8 +806,13 @@ pub(super) fn can_retreat(tower: &Tower, hero: Location, stats: &PlayerStats) ->
     if super::tower::f48_chamber::inside(hero) {
         return super::tower::f48_chamber::safe_standing(tower, hero, stats);
     }
-    if super::tower::f47_treasury::inside(hero) {
-        return super::tower::f47_treasury::admit(tower, hero, stats, 0, None, false).is_ok();
+    if hero.floor == SOUTH_PASSAGE {
+        return super::tower::f47_passage::admit(tower, hero, stats, 0, None, false).is_ok();
+    }
+    if matches!(hero.floor, EAST_ENTRY | RED_ENTRY)
+        && !super::tower::f47_passage::upper_return(tower, stats)
+    {
+        return false;
     }
     if north_room::affected(tower, hero) {
         return north_room::can_retreat(tower, hero, stats);

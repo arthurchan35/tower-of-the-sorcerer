@@ -142,6 +142,7 @@ fn all_three_casters_contribute_only_their_actual_hits_to_arrival_and_retreat() 
         for live47 in [false, true] {
             for live48 in [false, true] {
                 let mut r = Run::new();
+                super::super::f47_passage::open_eastern_test_route(&mut r.tower);
                 for (live, site) in [
                     (live46, loc(46, 9, 2)),
                     (live47, loc(47, 8, 6)),

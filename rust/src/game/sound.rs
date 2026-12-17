@@ -171,6 +171,16 @@ fn unsafe_warded_stair_reports_no_arrival_until_the_real_landing_is_admitted() {
     app.update();
     app.insert_resource(CurrentFloor(47));
     app.world_mut().resource_mut::<Tower>().vampire = vampire::Phase::Complete;
+    let mut map = app.world_mut().resource_mut::<Tower>();
+    // This listener scenario begins above F46: the ordinary three eastern
+    // doors must already have been paid. Never seed a synthetic first ascent.
+    for y in [3, 6, 8] {
+        map.clear(super::tower::Location {
+            floor: 46,
+            at: [10, y].into(),
+        });
+    }
+    super::tower::f47_passage::open_eastern_test_route(&mut map);
     let w = app.world_mut();
     let hero = w
         .query_filtered::<Entity, With<Player>>()

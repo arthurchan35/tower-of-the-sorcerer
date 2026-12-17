@@ -136,6 +136,7 @@ fn incoming(floor: &Floor, at: TilePos) -> i32 {
 #[test]
 fn every_open_cell_and_high_pair_state_preserves_the_exact_walk_home() {
     let mut r = Run::new(); // Geometry/HP thresholds only.
+    super::super::f47_passage::open_eastern_test_route(&mut r.tower);
     r.tower.clear(wizard::RED_GATE);
     let west = loc(49, 4, 1);
     let east = loc(49, 6, 1);

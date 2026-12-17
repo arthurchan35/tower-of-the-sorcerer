@@ -18,11 +18,7 @@ fn exterior(t: &Tower, immune: bool) -> Option<i32> {
         return None;
     }
     let landing = t.early_landing(47, 48)?.at;
-    let start = 1 + if immune {
-        0
-    } else {
-        wizard::retreat_cost(t, downstream, None)?
-    };
+    let start = 1 + super::super::f47_passage::cost(t, downstream, None, immune)?;
     // Only current ground on the center aisle or paid top-row detour may
     // certify the exit. Do not cross a loose item, or seed the F49 stair.
     let corridor = |p: TilePos| {

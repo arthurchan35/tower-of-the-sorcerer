@@ -139,7 +139,8 @@ const CORRIDOR_BATS: &str = "tower-f01-f50-v47";
 const MASTER_KEY: &str = "tower-f01-f50-v48";
 const WARD_PASSAGE: &str = "tower-f01-f50-v49";
 const NORTHWEST_ENTRY: &str = "tower-f01-f50-v50";
-pub(super) const CONTENT: &str = "tower-f01-f50-v51";
+const WINGS: &str = "tower-f01-f50-v51";
+pub(super) const CONTENT: &str = "tower-f01-f50-v52";
 
 /// Version 12 added the guard elder's order relative to the existing F6 elder.
 #[derive(Deserialize)]
@@ -191,6 +192,8 @@ pub(crate) struct Checkpoint {
     down_flyer: Option<down_flyer::Phase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wing_body: Option<TilePos>,
+    #[serde(default, skip_serializing_if = "f47_passage::Poses::empty")]
+    f47_highs: f47_passage::Poses,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     visited_f42: bool,
     #[serde(default, skip_serializing)]
@@ -388,7 +391,7 @@ fn validate_blue_balance(
         let after = staged.floor(site.floor).get(site.at);
         let change = match before {
             Some(Tile::Item(ItemKind::BlueKey)) if after.is_none() => 1,
-            Some(Tile::Door(DoorColor::Blue)) if after.is_none() => -1,
+            Some(Tile::Door(DoorColor::Blue)) if f47_passage::underlay_empty(staged, site) => -1,
             Some(Tile::Story(
                 StoryBeat::EarlyBlueKeyOffer | StoryBeat::BlueKeyOffer | StoryBeat::KeyBundleOffer,
             )) if before != after => 1,
@@ -404,7 +407,8 @@ fn validate_blue_balance(
     }
     // Both F41 Blue refunds are behind their own costs; neither can contribute
     // independent credit for two more F47 Blues. The F2 payment can be bypassed by the Dragon.
-    if staged.floor(47).get(f47_treasury::BLUE.at).is_none()
+    if !f47_passage::extended(staged)
+        && staged.floor(47).get(f47_treasury::BLUE.at).is_none()
         && matches!(
             staged.floor(47).get(f47_treasury::UPPER.at),
             Some(Tile::Door(_))
@@ -446,6 +450,14 @@ fn validate_blue_balance(
         "blue-key pickups, sales and paid doors do not balance"
     );
     Ok(external_blue)
+}
+
+pub(super) fn optional_red_tolls(t: &Tower) -> i64 {
+    puppet::DOORS
+        .iter()
+        .chain([&portal_corridor::DOOR, &flyer::RED])
+        .filter(|s| t.floor(s.floor).get(s.at).is_none())
+        .count() as i64
 }
 
 /// A key acquired later can balance today's wallet without having been
@@ -508,11 +520,7 @@ fn validate_red_balance(baseline: &Tower, staged: &Tower, wallet: u32, win_red: 
         whole_tower += delta;
     }
     use archmage::Epoch::*;
-    let optional_tolls = puppet::DOORS
-        .iter()
-        .chain([&portal_corridor::DOOR, &flyer::RED])
-        .filter(|s| staged.floor(s.floor).get(s.at).is_none())
-        .count() as i64;
+    let optional_tolls = optional_red_tolls(staged);
     let f25 = staged.archmage;
     let net = |date| f25.map_or(0, |r| r.net_until(date));
     if let Some(r) = f25 {
@@ -570,6 +578,7 @@ impl Checkpoint {
         );
         let baseline = Tower::bundled()?;
         let mut cells = Vec::new();
+        let f47_highs = f47_passage::Poses::read(tower);
         for site in board_cells(&baseline) {
             // Project all Quake walls from their source. The only ordinary
             // F37 wall delta still journaled is a real, independent Pickaxe use.
@@ -593,6 +602,7 @@ impl Checkpoint {
             }
             // The temporary summoned door overlays a permanently earned static opening.
             let actual = if (site == crate::game::guard_gate::F49_UPPER && demon.is_some())
+                || f47_highs.overlays(site)
                 || north_room::east_body(tower, site)
                 || (site.floor == 41 && tower.wing_body == Some(site.at))
             {
@@ -624,6 +634,7 @@ impl Checkpoint {
             stair_visits: tower.stair_visits,
             down_flyer: tower.down_flyer,
             wing_body: tower.wing_body,
+            f47_highs,
             visited_f42: tower.visited_f42,
             f6_merchant_note: None,
             f4_guard_note: None,
@@ -683,7 +694,8 @@ impl Checkpoint {
         ensure!(self.schema == SCHEMA, "incompatible save format");
         // Newer F49 saves inherit the earlier playable pockets and prizes.
         use crate::game::finale;
-        let wing_era = self.content == CONTENT;
+        let transfer_era = self.content == CONTENT;
+        let wing_era = transfer_era || self.content == WINGS;
         let second_entrance = wing_era || self.content == NORTHWEST_ENTRY;
         let passage_era = second_entrance || self.content == WARD_PASSAGE;
         let key_era = passage_era || self.content == MASTER_KEY;
@@ -911,6 +923,19 @@ impl Checkpoint {
         ensure!(
             f48_room_era || !room_claim,
             "F48 northwest chamber before its revision"
+        );
+        let new_claim =
+            claims(|s| [f47_passage::WEST_Y, f47_passage::WEST, f47_passage::SLIME].contains(&s))
+                || !self.f47_highs.empty();
+        ensure!(
+            self.f47_highs.validate()
+                && (transfer_era
+                    || !new_claim
+                        && self
+                            .master_key
+                            .as_ref()
+                            .is_none_or(|u| !u.includes_passage())),
+            "F47 bidirectional passage before its revision or invalid body pose"
         );
         let treasury_claim = claims(f47_treasury::inside);
         ensure!(
@@ -1573,8 +1598,8 @@ impl Checkpoint {
                 && self.stats.has_bomb == (bomb_taken && self.bomb_use.is_none())
                 && (self.bomb_use.is_none() || bomb_taken)
                 && (!bomb_taken || quake_spent || breach == Some(pickaxe_cache::NORTHWEST))
-                // The High Wizard must already be defeated to reach the scroll.
-                && (self.bomb_use.is_none() || breach == Some(pickaxe_cache::NORTHWEST)),
+                // The old merchant required East defeated; the new reverse route must prove its own earlier purchase.
+                && (self.bomb_use.is_none() || breach == Some(pickaxe_cache::NORTHWEST) || transfer_era && new_claim && quake_spent),
             "Pickaxe breach, Bomb and inventory do not agree"
         );
         // A displaced wizard always leaves its authored anchor empty. A
@@ -1582,17 +1607,22 @@ impl Checkpoint {
         // hydrate an arbitrary enemy ID or accept a second copy of the caster.
         let high_departed = empty(high::ANCHOR);
         let high_pinned = changes.get(&high::PIN) == Some(&Cell::Enemy(high::ID));
+        let extended = transfer_era && new_claim;
         ensure!(
-            (!high_departed || empty(high::GATE))
+            (!high_departed || empty(high::GATE) || extended)
                 && (!high_pinned || high_departed)
-                && (self.bomb_use.is_none() || (high_departed && !high_pinned))
-                && (self.hero != high::APPROACH || high_departed || wearing_sacred),
+                && !(high_pinned && self.f47_highs.east.is_some())
+                && (self.f47_highs.east.is_none() || high_departed)
+                && (self.f47_highs.west.is_none() || empty(f47_passage::WEST))
+                && (self.bomb_use.is_none()
+                    || (high_departed && !high_pinned && self.f47_highs.east.is_none()))
+                && (self.hero != high::APPROACH || high_departed || wearing_sacred || extended),
             "inconsistent High Wizard, yellow gate or Bomb history"
         );
         let yellow = empty(crate::game::wizard::NW_YELLOW);
         let blue = empty(crate::game::wizard::NW_BLUE);
         ensure!(
-            (!yellow || (high_departed && !high_pinned)) && (!blue || yellow),
+            extended || (!yellow || (high_departed && !high_pinned)) && (!blue || yellow),
             "F47 northwest gates must be reached and paid in order"
         );
         if high_pinned {
@@ -1838,6 +1868,16 @@ impl Checkpoint {
             if matches {
                 continue;
             }
+            if (site == f47_passage::WEST && self.f47_highs.west.is_some())
+                || (site == high::ANCHOR && self.f47_highs.east.is_some())
+            {
+                ensure!(
+                    cell(site) == Some(Cell::Empty),
+                    "F47 displaced High did not leave its anchor"
+                );
+                staged.clear(site);
+                continue;
+            }
             // Keep these rooms solid until their outside approaches have been proven below.
             if site == GATE
                 || f43_high::rail(site)
@@ -1912,7 +1952,7 @@ impl Checkpoint {
             }
             if site == earthquake::COUNTER {
                 ensure!(
-                    quake_era && yellow && high_departed && !high_pinned,
+                    quake_era && (extended || yellow && high_departed && !high_pinned),
                     "unearned F47 scroll"
                 );
                 match changes.get(&site) {
@@ -2080,7 +2120,7 @@ impl Checkpoint {
                             && knight_vault::GUARDS.contains(&(site, e.id))
                         {
                             self.stats.attack - knight_bonus
-                        } else if site == high::ANCHOR {
+                        } else if site == high::ANCHOR && !extended {
                             // This High is on the only way to F48. The Bomb
                             // and Jade need the same single-use Pickaxe.
                             self.stats.attack
@@ -2463,14 +2503,15 @@ impl Checkpoint {
             ensure!(
                 won_gauntlet
                     && farewell
-                    && foothold::merchant_reachable(
-                        &staged,
-                        earthquake::COUNTER,
-                        Location {
-                            floor: 46,
-                            at: [10, 0].into()
-                        }
-                    ),
+                    && (extended && f47_passage::upstream(&staged)
+                        || foothold::merchant_reachable(
+                            &staged,
+                            earthquake::COUNTER,
+                            Location {
+                                floor: 46,
+                                at: [10, 0].into()
+                            }
+                        )),
                 "unreachable F47 scroll merchant"
             );
         }
@@ -2553,6 +2594,7 @@ impl Checkpoint {
                 &self.stats,
             )?;
         }
+        self.f47_highs.place(&mut staged, &baseline)?;
         // F47 must see the already-proved real F46 crossing, including its live High.
         if treasury_claim {
             f47_treasury::project(&mut staged, empty, |s| {
@@ -2693,8 +2735,25 @@ impl Checkpoint {
                 self.stats.yellow_keys,
             )?);
         }
+        let upper_history = matches!(self.hero.floor, 48 | 49)
+            || changes.keys().any(|s| matches!(s.floor, 48 | 49))
+            || court.is_some();
         if highest_floor >= 19 {
-            let reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
+            let mut reachable = foothold::reachable(&staged, self.hero, &self.stats, max_floor)?;
+            if extended && upper_history && reachable.contains(&f47_passage::ENTRY) {
+                // An actual historical ascent is certified below from the earlier lower
+                // landing. A newly occupied old berth is not a retroactive obstruction.
+                reachable.extend(foothold::walkable(
+                    &staged,
+                    Location {
+                        floor: 48,
+                        at: [10, 1].into(),
+                    },
+                    48..=49,
+                    true,
+                    None,
+                ));
+            }
             if side
                 && knight_collected
                 && !foothold::west_before_sword(
@@ -2791,6 +2850,7 @@ impl Checkpoint {
                     // than a static flood with its movable High held fixed.
                     || f48_chamber::inside(self.hero) && reachable.contains(&f48_chamber::MOUTH)
                     || wing_history && down_flyer::history::upper_pose(self.hero) && reachable.contains(&down_flyer::NORTH)
+                    || extended && self.hero.floor==47 && reachable.contains(&f47_passage::ENTRY)
                     || reachable.contains(&self.hero))
                     && breach.is_none_or(|b| reachable.contains(&b.approach))
                     && changes
@@ -2806,6 +2866,8 @@ impl Checkpoint {
                             } else if wing_history && down_flyer::history::owns(*s) {
                                 // Historical contact was replayed with the real occupying body.
                                 *cell == Cell::Empty && reachable.contains(&down_flyer::NORTH)
+                            } else if extended && s.floor == 47 {
+                                reachable.contains(&f47_passage::ENTRY)
                             } else if f48_chamber::inside(*s) {
                                 reachable.contains(&f48_chamber::MOUTH)
                             } else if f47_treasury::inside(*s) {
@@ -2893,7 +2955,12 @@ impl Checkpoint {
                 "save contains an unreachable foothold cell"
             );
         }
-        if early_blue_era || bundle_era || red_sold || empty(late_thief::BLUE) || early_yellow_sold
+        if extended
+            || early_blue_era
+            || bundle_era
+            || red_sold
+            || empty(late_thief::BLUE)
+            || early_yellow_sold
         {
             let independent_blue = validate_blue_balance(
                 &baseline,
@@ -2902,11 +2969,23 @@ impl Checkpoint {
                 f41_keys_taken,
                 self.dragon.is_some(),
             )?;
-            if empty(f47_treasury::YELLOW) || treasury_sources.is_some() {
+            if extended || empty(f47_treasury::YELLOW) || treasury_sources.is_some() {
                 let yellow = f47_yellow.context("missing upper treasury Yellow budget")?;
-                let before_gem = self.stats.attack - late_gem;
+                let before_gem = self.stats.attack
+                    - late_gem
+                    - 3 * i32::from(extended && empty(f47_passage::site(5, 1)));
                 let before_f43 = before_gem - i32::from(jade_taken) * pickaxe_cache::JADE_BONUS;
-                let goal = empty(f47_treasury::YELLOW).then(|| {
+                let passage = extended.then(|| {
+                    f47_passage::Goal::read(
+                        &staged,
+                        &baseline,
+                        self.hero,
+                        &self.stats,
+                        upper_history,
+                        took_sacred_shield,
+                    )
+                });
+                let goal = (!extended && empty(f47_treasury::YELLOW)).then(|| {
                     f47_treasury::Goal::new(
                         &baseline,
                         &staged,
@@ -2916,13 +2995,20 @@ impl Checkpoint {
                         before_gem,
                     )
                 });
-                if let Some(goal) = goal.as_ref() {
-                    let credits = f47_treasury::Credit {
-                        independent_y: yellow.independent,
-                        inner_y: yellow.f41_inner,
-                        independent_b: independent_blue,
-                        prison_blue: self.dragon.is_none(),
-                    };
+                let credits = f47_treasury::Credit {
+                    independent_y: yellow.independent,
+                    inner_y: yellow.f41_inner,
+                    independent_b: independent_blue,
+                    prison_blue: self.dragon.is_none(),
+                };
+                if let Some(p) = &passage
+                    && treasury_sources.is_none()
+                {
+                    ensure!(
+                        f47_passage::funded(p, &staged, &baseline, credits, before_gem, before_f43),
+                        "F47 passage lacks a rooted funded history"
+                    );
+                } else if let Some(goal) = goal.as_ref() {
                     ensure!(
                         f47_treasury::witness(
                             &staged, &baseline, credits, before_gem, before_f43, goal
@@ -2939,7 +3025,7 @@ impl Checkpoint {
                             self.dragon.is_none(),
                             before_gem,
                             before_f43,
-                            goal.as_ref()
+                            (goal.as_ref(), passage.as_ref())
                         ),
                         "F46 treasury lacks an independently funded earlier route"
                     );

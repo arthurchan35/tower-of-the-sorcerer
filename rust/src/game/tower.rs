@@ -9,6 +9,7 @@ pub(super) mod f43_high;
 pub(super) mod f43_knights;
 pub(super) mod f43_link;
 pub(super) mod f46_passage;
+pub(super) mod f47_passage;
 pub(super) mod f47_treasury;
 pub(super) mod f48_chamber;
 mod foothold;
@@ -594,6 +595,12 @@ impl Tower {
             && self.vampire != vampire::Phase::Complete
         {
             return None;
+        }
+        if stair.floor == 48 && stair.at == [10, 0].into() {
+            return self
+                .links
+                .get(&stair)
+                .and_then(|_| f47_passage::return_pad(self));
         }
         self.links
             .get(&stair)

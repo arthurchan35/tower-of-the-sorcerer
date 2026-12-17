@@ -31,54 +31,29 @@ fn row(rows: &mut [MapResourceInfo], floor: i32, at: [i32; 2]) -> &mut MapResour
 }
 
 #[test]
-fn bundled_holds_project_only_the_expected_families() {
-    use std::collections::BTreeMap;
-    let tower = Tower::bundled().unwrap();
-    let mut by_floor = BTreeMap::new();
-    for r in map().into_iter().filter(|r| r.port_status == Deferred) {
-        let at = TilePos::from_origin_centered(r.point.x, r.point.y);
-        let Some(Tile::Blocker(blocker)) = tower.floor(r.level).get(at) else {
-            panic!(
-                "held {:?} {} on F{} at {at:?} is live",
-                r.kind, r.id, r.level
-            );
-        };
-        let kind = match (r.kind, blocker) {
-            (ResourceKind::Environment, Blocker::SealedGate(c)) if Some(*c) == key_color(r.id) => 0,
-            (ResourceKind::Enemy, Blocker::DormantEnemy(id)) if *id == r.id => 1,
-            (ResourceKind::Item, Blocker::DormantItem(id)) if *id == r.id => 2,
-            (ResourceKind::Actor, Blocker::OldMan) if r.id == 45 => 3,
-            other => panic!("mismatched source and held contact: {other:?}"),
-        };
-        by_floor.entry(r.level).or_insert([0; 4])[kind] += 1;
-    }
-    // Migration inventory, not a second list of playable coordinates.
-    assert_eq!(by_floor, BTreeMap::from([(47, [1, 2, 0, 0])]));
+fn all_authored_rows_are_live_by_default_and_no_hold_remains() {
+    assert_eq!(map().len(), 3743);
+    assert!(map().iter().all(|r| r.port_status == AsAuthored));
 }
 
 #[test]
 fn removing_one_hold_selects_the_ordinary_builder_not_a_floor_switch() {
     let stats = stats();
-    for (id, at, expected) in [
-        (47, [2, 0], Tile::Door(DoorColor::Yellow)),
-        (
-            47,
-            [8, 8],
-            Tile::Enemy(EnemyTile {
-                id: 28,
-                stats: stats[&28],
-            }),
-        ),
-    ] {
-        let mut rows = map();
-        let src = row(&mut rows, id, at);
-        assert_eq!(src.port_status, Deferred);
-        src.port_status = AsAuthored;
-        assert_eq!(
-            read(id, &rows, &stats).unwrap().get(at.into()),
-            Some(&expected)
-        );
-    }
+    // A reader without a mandatory event owner can retain a typed hold.
+    // The whole tower separately rejects any hold on the three real F47 roles.
+    let mut rows = map();
+    let at = [5, 1]; // the ordinary attack gem, not a required transfer actor
+    assert_eq!(row(&mut rows, 47, at).port_status, AsAuthored);
+    row(&mut rows, 47, at).port_status = Deferred;
+    assert_eq!(
+        read(47, &rows, &stats).unwrap().get(at.into()),
+        Some(&Tile::Blocker(Blocker::DormantItem(7)))
+    );
+    row(&mut rows, 47, at).port_status = AsAuthored;
+    assert_eq!(
+        read(47, &rows, &stats).unwrap().get(at.into()),
+        Some(&Tile::Item(ItemKind::RED_GEM))
+    );
 }
 
 #[test]
@@ -162,6 +137,9 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
         (46, [2, 10], Environment, 1, "F46 northwest Blue root"),
         (46, [2, 7], Environment, 1, "F46 northwest Blue root"),
         (46, [1, 7], Enemy, 26, "F46 northwest Blue root"),
+        (47, [2, 0], Environment, 1, "F47 bidirectional passage"),
+        (47, [0, 2], Enemy, 27, "F47 bidirectional passage"),
+        (47, [8, 8], Enemy, 28, "F47 bidirectional passage"),
         (47, [7, 9], Enemy, 27, "F47 east High"),
         (47, [7, 7], Environment, 1, "F47 east High"),
         (47, [3, 7], Environment, 1, "F47 treasury"),
@@ -197,19 +175,4 @@ fn full_load_rejects_deferred_inputs_of_live_authored_events() {
         accepted.is_empty(),
         "authored roles accepted a port hold: {accepted:?}"
     );
-
-    // The southwest High is still a legitimate ordinary port hold.
-    {
-        let at = [0, 2];
-        assert_eq!(
-            pristine.floor(47).get(at.into()),
-            Some(&Tile::Blocker(Blocker::DormantEnemy(27)))
-        );
-        let mut rows = original.clone();
-        row(&mut rows, 47, at).port_status = AsAuthored;
-        assert!(matches!(
-            load_all(&rows).unwrap().floor(47).get(at.into()),
-            Some(Tile::Enemy(e)) if e.id == 27
-        ));
-    }
 }

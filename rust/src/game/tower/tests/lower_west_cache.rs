@@ -144,6 +144,7 @@ fn two_paid_yellows_then_eleven_ordinary_strikes_and_separate_prizes() {
 #[test]
 fn every_lower_square_uses_the_same_flat_and_half_retreat_without_spending_ground_treasure() {
     let mut r = Run::new();
+    super::super::f47_passage::open_eastern_test_route(&mut r.tower);
     let guard = loc(48, 6, 8);
     let original = |r: &Run, s: Location| *r.tower.floor(s.floor).get(s.at).unwrap();
     let guards = original(&r, guard);

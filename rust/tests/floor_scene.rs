@@ -43,6 +43,100 @@ fn game() -> App {
     game_with_melee(false)
 }
 
+/// A real F20 victory owns the upper stair network. Keep the focused F47–49
+/// rendering tests on the existing `vampire_chapter::at_floor21` v1 save
+/// (11 observed Fire Jar draws), without pre-consuming F15's Octopus
+/// or any of the late scenes' own doors, encounters, rewards or items.
+fn late_scene() -> App {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tower_of_the_sorcerer::game::save_slot::SaveSlot;
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let slot = manual::Slot::new(&format!(
+        "late-scene-{}",
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(
+        &slot.0,
+        include_bytes!("fixtures/f21-vampire-complete.json"),
+    )
+    .unwrap();
+    let mut app = game();
+    let original = app.world_mut().remove_resource::<SaveSlot>().unwrap();
+    app.insert_resource(SaveSlot::at(slot.0.clone()));
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::F9);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.update();
+    assert_eq!(app.world().resource::<CurrentFloor>().0, 21);
+    let hero = singleton::<With<Player>>(app.world_mut());
+    assert_eq!(app.world().get::<TilePos>(hero), Some(&[5, 9].into()));
+    app.insert_resource(original);
+    app
+}
+
+/// Focused presentation fixtures still own their scene-specific stats and
+/// actions. Before placing a hero above F46, earn the same original ordinary
+/// return corridor with an isolated actor through the public rule resolver.
+fn original_upper_corridor(app: &mut App, to_f48: bool) {
+    use tower_of_the_sorcerer::game::{Location, PlayerStats, TurnRules, step_player};
+    let mut tower = app.world_mut().resource_mut::<Tower>();
+    let mut at = Location {
+        floor: 46,
+        at: [10, 9].into(),
+    };
+    let mut setup = PlayerStats {
+        health: 20_000,
+        attack: 600,
+        defense: 500,
+        yellow_keys: 12,
+        blue_keys: 2,
+        ..default()
+    };
+    let mut walk = |s: &str| {
+        for part in s.split_whitespace() {
+            let (k, n) = part.split_at(1);
+            let d = match k {
+                "R" => Direction::Right,
+                "L" => Direction::Left,
+                "U" => Direction::Up,
+                "D" => Direction::Down,
+                _ => unreachable!(),
+            };
+            for _ in 0..n.parse::<usize>().unwrap_or(1) {
+                step_player(&mut tower, &mut setup, &mut at, d, TurnRules::STANDARD);
+            }
+        }
+        at
+    };
+    assert_eq!(
+        walk("D9"),
+        Location {
+            floor: 47,
+            at: [9, 0].into()
+        }
+    );
+    assert_eq!(
+        walk("L2 U3 R3 U2 L3 U"),
+        Location {
+            floor: 47,
+            at: [7, 6].into()
+        }
+    );
+    if to_f48 {
+        assert_eq!(
+            walk("U4 L7"),
+            Location {
+                floor: 48,
+                at: [10, 1].into()
+            }
+        );
+    }
+}
+
 fn game_with_melee(present: bool) -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))

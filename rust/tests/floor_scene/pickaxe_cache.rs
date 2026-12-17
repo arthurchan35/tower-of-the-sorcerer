@@ -23,8 +23,7 @@ fn press(app: &mut App, codes: &[KeyCode]) {
         .reset_all();
 }
 
-fn armed_at(floor: i32, approach: TilePos) -> (App, Entity, Entity) {
-    let mut app = game();
+fn armed_at(mut app: App, floor: i32, approach: TilePos) -> (App, Entity, Entity) {
     let hero = singleton::<With<Player>>(app.world_mut());
     let gear = singleton::<With<EquipmentLabel>>(app.world_mut());
     // An actual Octopus victory and center pickup supply the tool. Only skip
@@ -45,6 +44,9 @@ fn armed_at(floor: i32, approach: TilePos) -> (App, Entity, Entity) {
         app.world().get::<Text>(gear).unwrap().as_str(),
         "Pickaxe [P]"
     );
+    if floor == 48 {
+        original_upper_corridor(&mut app, true);
+    }
     app.insert_resource(CurrentFloor(floor));
     app.world_mut().entity_mut(hero).insert(approach);
     app.update();
@@ -55,7 +57,7 @@ fn armed_at(floor: i32, approach: TilePos) -> (App, Entity, Entity) {
 fn pressing_p_at_the_north_entrance_redraws_only_that_wall_then_collects_a_real_red_key() {
     let approach = TilePos::new(6, 10);
     let wall = TilePos::new(6, 9);
-    let (mut app, hero, gear) = armed_at(37, approach);
+    let (mut app, hero, gear) = armed_at(game(), 37, approach);
     let mut expected = tile_entities(app.world_mut());
     expected.remove(&wall).unwrap();
     let mut changes = app
@@ -92,7 +94,7 @@ fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells()
     let approach = TilePos::new(0, 6);
     let wall = TilePos::new(1, 6);
     let bomb = TilePos::new(4, 6);
-    let (mut app, hero, gear) = armed_at(37, approach);
+    let (mut app, hero, gear) = armed_at(late_scene(), 37, approach);
     let pre = tile_entities(app.world_mut());
     let art = app.world().get::<Sprite>(pre[&bomb]).unwrap();
     let expected = app
@@ -160,6 +162,7 @@ fn earned_pickaxe_and_bomb_are_modal_exclusive_and_redraw_only_their_own_cells()
     // Only travel is shortened: both item acquisition and use pass through
     // the real keyboard/Game/Render schedules. The donor Wizard must replace
     // only its own old sprite, then disappear once without paying melee gold.
+    original_upper_corridor(&mut app, false);
     app.insert_resource(CurrentFloor(47));
     app.world_mut().entity_mut(hero).insert((
         TilePos::new(7, 6),
@@ -241,7 +244,7 @@ fn the_jade_wall_and_pickup_send_two_distinct_updates_to_the_scene_and_hud() {
     let approach = TilePos::new(10, 1);
     let wall = TilePos::new(9, 1);
     let sword = TilePos::new(7, 1);
-    let (mut app, hero, gear) = armed_at(48, approach);
+    let (mut app, hero, gear) = armed_at(late_scene(), 48, approach);
     let mut tiles = tile_entities(app.world_mut());
     let drawn = app.world().get::<Sprite>(tiles[&sword]).unwrap();
     let atlas = app

@@ -688,11 +688,14 @@ fn advance_turn(
                 break;
             }
             (AppState::Playing, TurnIntent::UseBomb) => {
-                if wizard::high::use_bomb(&mut tower, &mut next_stats, location) {
-                    feedback.changed.write(TileChanged(wizard::high::PIN));
+                if let Some(target) =
+                    wizard::high::detonate(&mut tower, &mut next_stats, location, rules)
+                {
+                    feedback.changed.write(TileChanged(target));
                     feedback.status.0 = "The Bomb destroys the High Wizard. No gold drops.".into();
                 } else if next_stats.has_bomb {
-                    feedback.status.0 = "No pinned High Wizard here. You keep the Bomb.".into();
+                    feedback.status.0 =
+                        "No reachable eastern High Wizard here. You keep the Bomb.".into();
                 }
                 break;
             }

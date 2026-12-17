@@ -156,6 +156,7 @@ fn ordinary_guard_combat_pays_its_own_gold_only_and_the_pair_depends_on_which_gu
 #[test]
 fn every_partial_cache_uses_the_surviving_spells_not_an_unpaid_gate_or_double_counted_heal() {
     let mut r = Run::new();
+    super::super::f47_passage::open_eastern_test_route(&mut r.tower);
     let sites = [
         loc(46, 9, 2),
         loc(47, 8, 6),
