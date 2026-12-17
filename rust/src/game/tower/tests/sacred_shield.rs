@@ -380,3 +380,5 @@ fn a_later_ground_shield_changes_immunity_not_the_earned_sacred_bonus() {
         ActionResult::WizardPulse { hp_lost: 100 }
     ));
 }
+
+mod playback;
